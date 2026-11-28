@@ -227,6 +227,15 @@ function sharedSabr(id, callbacks = {}, client = 'WEB') {
 const prefetching = new Set();
 // Passive startup telemetry: no timers, no extra requests, no audio policy changes.
 let perfLoad = null;
+let startupWatch = null;
+let lastInput = null;
+for (const type of ['pointerdown','click']) document.addEventListener(type, e => {
+  const now=performance.now();
+  const stamp=e.timeStamp>1e12?e.timeStamp-performance.timeOrigin:e.timeStamp;
+  const delay=Math.max(0,now-stamp);
+  if(type==='click')lastInput={at:now,delay};
+  if(delay>=100)console.info('[perf-input]',JSON.stringify({type,delayMs:Math.round(delay),target:e.target?.closest?.('button')?.getAttribute('aria-label')||e.target?.tagName||''}));
+}, {capture:true,passive:true});
 function perfMark(stage, extra = {}) {
   const p = perfLoad;
   if (!p || p.token !== loadToken) return;
@@ -424,6 +433,7 @@ async function load(startAt = 0) {
   if (!track) return;
   if(!listened || listened.track.id!==track.id) beginListen(track);
   if(listened) listened.last=null;
+  startupWatch?.cancel();
   const previousPerf=perfLoad;
   const token = ++loadToken;
   perfLoad={token,id:track.id,at:performance.now(),played:false};
@@ -467,21 +477,35 @@ async function load(startAt = 0) {
       forgetReady(track.id);
     }
     // 2) SABR streamed into MediaSource (starts after a few seconds of audio)
+    let watchdogRetried=false;
     for (const sc of ['WEB', 'MWEB']) {
       if (token !== loadToken) return;
-      let ctl = null, firstChunk = true;
+      let ctl = null, firstChunk = true, receivedBytes=0, expired=false, timer=null, watch=null;
       perfMark('sabr-start',{client:sc,reuse:inflight.has(sc+':'+track.id),...perfResources()});
       try {
-        const r = await sharedSabr(track.id, {
+        const download = sharedSabr(track.id, {
           onMeta: (m) => {
-            if (token !== loadToken) return;
+            if (token !== loadToken || expired) return;
             perfMark('sabr-meta',{client:sc});
             if (m.durationMs) setTime({ duration: m.durationMs / 1000 });
             ctl = makeMse(m, startAt, token);
           },
-          onChunk: (c) => { if (token === loadToken) { if(firstChunk){firstChunk=false;perfMark('sabr-first-chunk',{client:sc,bytes:c.byteLength||0});} ctl?.push(c); } },
-          onProgress: (b) => { if (token === loadToken && !state.playing) set({ error: 'Ładuję utwór… ' + (b / 1048576).toFixed(1) + ' MB' }); },
+          onChunk: (c) => { if (token === loadToken && !expired) { receivedBytes+=c.byteLength||0; if(receivedBytes>=16384)clearTimeout(timer); if(firstChunk){firstChunk=false;perfMark('sabr-first-chunk',{client:sc,bytes:c.byteLength||0});} ctl?.push(c); } },
+          onProgress: (b) => { if (token === loadToken && !expired && !state.playing) set({ error: 'Ładuję utwór… ' + (b / 1048576).toFixed(1) + ' MB' }); },
         }, sc);
+        const key=sc+':'+track.id, job=inflight.get(key);
+        const guard=new Promise((_,reject)=>{
+          watch={cancel(){clearTimeout(timer);expired=true;reject(new Error('Startup superseded'));}};
+          startupWatch=watch;
+          if(!watchdogRetried && receivedBytes<16384)timer=setTimeout(()=>{
+            if(token!==loadToken || perfLoad?.played || receivedBytes>=16384)return;
+            expired=true;watchdogRetried=true;
+            perfMark('sabr-watchdog',{client:sc,bytes:receivedBytes});
+            if(job && inflight.get(key)===job){inflight.delete(key);job.listeners.clear();job.controller.abort();}
+            reject(Object.assign(new Error('SABR startup watchdog'),{startupWatchdog:true}));
+          },3000);
+        });
+        const r=await Promise.race([download,guard]).finally(()=>{clearTimeout(timer);if(startupWatch===watch)startupWatch=null;});
         if (token !== loadToken) return;
         perfMark('sabr-complete',{client:sc,bytes:audioBytes(r)});
         announce(track.id, r);
@@ -490,6 +514,7 @@ async function load(startAt = 0) {
         log.push('SABR ' + sc + ': media ' + (el.error?.code ?? 'timeout'));
       } catch (e) {
         if (token !== loadToken) return;
+        if(e?.startupWatchdog){ctl?.dispose();if(activeMse===ctl)activeMse=null;log.push('SABR startup watchdog '+sc);continue;}
         if (e?.guestLimit) {
           // Not signed in: YouTube only gives guests the first ~70 s. Let that play, then explain.
           ctl?.end();
@@ -635,6 +660,7 @@ export function toggle() {
 }
 
 export async function next(auto = false) {
+  if(!auto){const now=performance.now();console.info('[perf-input]',JSON.stringify({type:'next',index:state.index,clickDelayMs:lastInput&&now-lastInput.at<1000?Math.round(lastInput.delay):null,handlerGapMs:lastInput&&now-lastInput.at<1000?Math.round(now-lastInput.at):null}));lastInput=null;}
   if (auto && state.repeat === 'one') { flushListen(); beginListen(current()); el.currentTime = 0; el.play().catch(() => {}); return; }
   if (state.index < state.queue.length - 1) return smartJump(state.index + 1,auto);
   if (state.repeat === 'all' && state.queue.length) return smartJump(0,auto);
