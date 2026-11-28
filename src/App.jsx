@@ -904,7 +904,7 @@ function TrackMenu() {
       <div className="tm-grid">
         <button onClick={()=>act(()=>addNext(t))}><svg viewBox="0 0 24 24"><path d="M3 5h14M3 10h14M3 15h8m5-2 5 4-5 4z"/></svg>Zagraj następny</button>
         <button onClick={()=>act(()=>addLast(t))}><svg viewBox="0 0 24 24"><path d="M3 5h18M3 10h18M3 15h9m5-3v8m-4-4h8"/></svg>Dodaj do kolejki</button>
-        <button onClick={()=>act(()=>openAddSheet(t))}><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h12M4 15h8m6-2v8m-4-4h8"/></svg>Do playlisty</button>
+        <button onClick={()=>act(()=>openAddSheet(t))}><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h12M4 15h8m6-2v8m-4-4h8"/></svg>Dodaj do playlisty</button>
         <button className={pinned?'tm-pinned':''} onClick={()=>{tap();togglePin(t);setEntry({...entry});}}><svg viewBox="0 0 24 24"><path d="m9 3 12 12-4 1-3 3-4-4-6 6m5-18-1 5-5 5 3 3 5-5"/></svg>{pinned?'Odepnij':'Przypnij'}</button>
       </div>
       <div className="tm-list">
@@ -912,7 +912,6 @@ function TrackMenu() {
         {action('M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3z','Music Discovery','Odkryj podobne utwory',()=>act(()=>openDiscovery(t)))}
         {fromPlayer&&hasNativeAutomix()&&<button className="tm-action tm-smart" role="switch" aria-checked={automix} onClick={()=>{tap();setNativeAutomix(!automix);}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14m4-10v6m4-12v18m4-16v14m4-10v6M22 5v14"/></svg><span><b>Automix · beta</b><small>{automix?'Aktywny dla gotowych utworów':'Dwa kanały · miks około 2 sekund'}</small></span><i className={'tm-switch'+(automix?' on':'')}/></button>}
         {fromPlayer&&<button className="tm-action tm-smart" role="switch" aria-checked={smart} onClick={()=>{tap();setSmartTransition(!smart);}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l3-6 4 12 4-9 3 3h3"/></svg><span><b>Smart Transition</b><small>{smart?'Aktywne · pomijanie wykrytej ciszy':'Płynniejsza zmiana utworów · opcjonalne'}</small></span><i className={'tm-switch'+(smart?' on':'')}/></button>}
-        {fromPlayer&&action('M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6M10 15v6','Narzędzia odtwarzacza','Drop · prędkość · timer · auto',()=>act(()=>window.dispatchEvent(new Event('mtb-tools'))))}
         {action('M4 19V9m5 10V5m6 14v-7m5 7V3','Szczegóły i statystyki',details?'Zwiń':'Audio · Twoje odsłuchy',()=>{tap();setDetails(v=>!v);})}
       </div>
       {details&&<div className="tm-details">
@@ -1491,7 +1490,7 @@ function CarDashboard({onClose}){
 }
 
 // Drop jump + playback speed, above the scrubber
-function NpTools() {
+function NpTools({open}) {
   const p = usePlayer();
   const t = current();
   const [, force] = useState(0);
@@ -1499,8 +1498,6 @@ function NpTools() {
   const drop = t && dropTime(t.id);
   const rate = p.rate || 1;
   const label = `${rate}×`;
-  const [open, setOpen] = useState(false);
-  useEffect(() => { const f = () => setOpen((x) => !x); window.addEventListener('mtb-tools', f); return () => window.removeEventListener('mtb-tools', f); }, []);
   const nextRate = () => { tap(); const i = RATES.indexOf(rate); setRate(RATES[(i + 1) % RATES.length]); };
   if (p.mode === 'video' || !open) return null;
   return (
@@ -1797,6 +1794,8 @@ function NowPlaying({ open, onClose, onOpen, sheetRef }) {
   const sheet = sheetRef;
   const [showQueue, setShowQueue] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
+  const [showTools, setShowTools] = useState(false);
+  useEffect(()=>{if(!open||p.mode==='video')setShowTools(false);},[open,p.mode]);
   const [slide, setSlide] = useState('');
   const g = useRef(null);
   const [beat, setBeatState] = useState(beatOn());
@@ -2000,10 +1999,10 @@ function NowPlaying({ open, onClose, onOpen, sheetRef }) {
               onClick={() => { if (t.artistId) { onClose(); onOpen({ type: 'artist', id: t.artistId }); } }}
             ><Marquee text={t.subtitle} /></div>
           </div>
-          <button className={`icon-btn more-btn ${(p.rate || 1) !== 1 || p.sleep ? 'dot' : ''}`} onClick={() => { tap(); openTrackMenu(t,true); }} aria-label="Więcej opcji">
+          <button className="icon-btn more-btn" onClick={() => { tap(); openTrackMenu(t,true); }} aria-label="Więcej opcji">
             <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2" fill="currentColor" /><circle cx="12" cy="12" r="2" fill="currentColor" /><circle cx="19" cy="12" r="2" fill="currentColor" /></svg>
           </button>
-          <button className="icon-btn" onClick={() => { tap(); openAddSheet(t); }} aria-label="Dodaj do playlisty">{Icon.addList}</button>
+          <button className={`icon-btn more-btn ${showTools?'lit':''} ${(p.rate||1)!==1||p.sleep?'dot':''}`} disabled={p.mode==='video'} style={p.mode==='video'?{opacity:.35}:undefined} aria-label="Narzędzia odtwarzacza" aria-expanded={showTools&&p.mode==='audio'} onClick={()=>{tap();setShowTools(v=>!v);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M3 5h5m5 0h8M3 12h10m5 0h3M3 19h3m5 0h10"/><circle cx="10.5" cy="5" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="19" r="2.5"/></svg></button>
           <button className={`icon-btn like ${liked ? 'on' : ''}`} onClick={() => { tap(ImpactStyle.Medium); toggleLike(t); }}>{liked ? Icon.heart : Icon.heartO}</button>
         </div>
         {p.error && <div className="np-error">{p.error}</div>}
@@ -2014,7 +2013,7 @@ function NowPlaying({ open, onClose, onOpen, sheetRef }) {
           </div>
         )}
         <Visualizer />
-        <NpTools />
+        <NpTools open={showTools} />
         <Scrubber />
         <div className="np-controls np-transport" role="group" aria-label="Sterowanie muzyką">
           <button className={'transport-key secondary'+(p.shuffle?' lit':'')} aria-label="Losowo" aria-pressed={p.shuffle} onClick={(e) => { animateControl(e.currentTarget,"shuffle"); tap(); toggleShuffle(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l10 12h4m-3-3 3 3-3 3M3 18h4l3-4m4-4 3-4h4m-3-3 3 3-3 3"/></svg></button>
