@@ -83,8 +83,14 @@ function u8ToB64(u8) {
   return btoa(s);
 }
 
+let httpActive=0,httpPeak=0,httpDiscarded=0;
+export const httpDiagnostics=()=>({httpActive,httpPeak,httpDiscarded});
+function checkAbort(signal){if(signal?.aborted)throw new DOMException('Cancelled','AbortError');}
 async function nativeFetch(input, init) {
+  const signal=init?.signal||(input instanceof Request?input.signal:undefined);
+  checkAbort(signal);
   const { url, method, headers, body, binary } = await readRequest(input, init);
+  checkAbort(signal);
   applyAuth(headers, await authHeaders(url));
   let data = body;
   let dataType;
@@ -98,7 +104,12 @@ async function nativeFetch(input, init) {
     try { data = JSON.parse(body); } catch { /* keep string */ }
   }
   const binResp = /googlevideo\.com|ytimg\.com|googleusercontent\.com|ggpht\.com/.test(url);
-  const r = await CapacitorHttp.request({ url, method, headers, data, dataType, responseType: binResp ? 'arraybuffer' : 'text' });
+  checkAbort(signal);
+  httpActive++;httpPeak=Math.max(httpPeak,httpActive);
+  let r;
+  try{r=await CapacitorHttp.request({url,method,headers,data,dataType,responseType:binResp?'arraybuffer':'text'});}
+  finally{httpActive--;}
+  if(signal?.aborted){httpDiscarded++;checkAbort(signal);}
   if (binResp) {
     const b64 = typeof r.data === 'string' ? r.data : '';
     const bin = atob(b64);
@@ -698,7 +709,7 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
   const runSession = (startTimeMs, snapshot) => new Promise((resolve, reject) => {
     const sabr = new SabrStream({
       videoId: id,
-      fetchFunction: fetchFn,
+      fetchFunction: (input,init)=>{check();const combined=signal&&init?.signal&&typeof AbortSignal.any==='function'?AbortSignal.any([signal,init.signal]):signal||init?.signal;return fetchFn(input,{...init,signal:combined});},
       serverAbrStreamingUrl: cfg.serverAbrStreamingUrl,
       videoPlaybackUstreamerConfig: cfg.videoPlaybackUstreamerConfig,
       poToken: po_token,
@@ -730,7 +741,7 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
       onMeta?.(meta);
     }
     if (videoStream) {
-      (async () => { const r = videoStream.getReader(); for (;;) { const { done } = await r.read(); if (done) break; } })().catch(() => {});
+      (async () => { const r = videoStream.getReader(); try{for (;;) { const { done } = await r.read(); if (done) break; }}finally{try{r.releaseLock();}catch{}} })().catch(() => {});
     }
     const reader = audioStream.getReader();
     const abort = () => { Promise.resolve(sabr.abort()).catch(()=>{}); reader.cancel().catch(()=>{}); };

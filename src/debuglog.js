@@ -45,7 +45,7 @@ for (const lvl of ['log', 'info', 'warn', 'error', 'debug']) {
     orig(...args);
   };
 }
-try { Logger.getInstance().setLogLevels(LogLevel.ERROR, LogLevel.WARN, LogLevel.INFO, LogLevel.DEBUG); } catch { /* */ }
+try { const verbose=localStorage.getItem('mtb_sabr_debug')==='1';Logger.getInstance().setLogLevels(LogLevel.ERROR,LogLevel.WARN,LogLevel.INFO,...(verbose?[LogLevel.DEBUG]:[])); } catch { /* */ }
 
 export const getLogs = () => {
   flush();

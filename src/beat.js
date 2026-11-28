@@ -126,34 +126,48 @@ async function analyseNow(id, parts, mime) {
     const bytes = await new Blob(parts, { type: (mime || '').split(';')[0] }).arrayBuffer();
     const finishDecode = profJob('beat.decode');
     const decoded = await new OAC(1, RATE, RATE).decodeAudioData(bytes).finally(()=>finishDecode(bytes.byteLength));
-    // Render one filter at a time (mono) so memory stays small even for long songs.
+    // Decode once; filter in cooperative slices instead of nine offline contexts.
     const obsolete = () => energyLevel() >= 3 || document.hidden || current()?.id !== id;
     if (obsolete()) return;
     const edges=measureEdges(decoded);
     rememberEdges(id,edges);
     const B = BAND_HZ.length;
-    const renderFilter = async (type, hz, q) => {
-      const off = new OAC(1, decoded.length, RATE);
-      const src = off.createBufferSource();
-      src.buffer = decoded;
-      const f = off.createBiquadFilter();
-      f.type = type; f.frequency.value = hz; if (q) f.Q.value = q;
-      src.connect(f); f.connect(off.destination); src.start();
-      const finishFilter = profJob('beat.filter.'+hz);
-      return (await off.startRendering().finally(()=>finishFilter())).getChannelData(0);
+    const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
+    const rate=decoded.sampleRate,frame=Math.max(1,Math.round(rate*.02));
+    // Biquad filtering directly into RMS frames, no full filtered audio buffers.
+    const filterRms=async(type,hz,q=1)=>{
+      const finish=profJob('beat.filter.'+hz);
+      try{
+        const omega=2*Math.PI*Math.min(hz,rate*.499)/rate,c=Math.cos(omega),sn=Math.sin(omega);
+        const alpha=sn/(2*(type==='bandpass'?q:Math.pow(10,q/20)));
+        const a0=1+alpha,a1=-2*c/a0,a2=(1-alpha)/a0;
+        const b0=(type==='lowpass'?(1-c)/2:type==='highpass'?(1+c)/2:alpha)/a0;
+        const b1=type==='bandpass'?0:(type==='lowpass'?2*b0:-2*b0),b2=type==='bandpass'?-b0:b0;
+        const out=new Float32Array(Math.floor(decoded.length/frame));
+        let z1=0,z2=0,deadline=performance.now()+6;
+        for(let i=0;i<out.length;i++){
+          let sum=0;
+          for(let j=i*frame,end=j+frame;j<end;j++){
+            let x=0;for(const ch of channels)x+=ch[j];x/=channels.length;
+            const y=b0*x+z1;z1=b1*x-a1*y+z2;z2=b2*x-a2*y;sum+=y*y;
+          }
+          out[i]=Math.sqrt(sum/frame);
+          if((i&63)===63&&performance.now()>=deadline){
+            await new Promise(resolve=>setTimeout(resolve,0));
+            if(obsolete())return null;
+            deadline=performance.now()+6;
+          }
+        }
+        return out;
+      }finally{finish();}
     };
-    const rms = (ch) => {
-      const n = Math.floor(ch.length / FRAME), out = new Float32Array(n);
-      for (let i = 0; i < n; i++) { let s2 = 0; for (let j = i * FRAME, e = j + FRAME; j < e; j++) s2 += ch[j] * ch[j]; out[i] = Math.sqrt(s2 / FRAME); }
-      return out;
-    };
-    const bassEnergy = rms(await renderFilter('lowpass', 150));
-    if (obsolete()) return;
+    const bassEnergy=await filterRms('lowpass',150);
+    if (!bassEnergy||obsolete()) return;
     const bands = [];
     for (let b = 0; b < B; b++) {
       const hz = BAND_HZ[b];
-      const e = rms(await renderFilter(hz < 100 ? 'lowpass' : hz > 3500 ? 'highpass' : 'bandpass', hz, 1.1));
-      if (obsolete()) return;
+      const e=await filterRms(hz<100?'lowpass':hz>3500?'highpass':'bandpass',hz,1.1);
+      if(!e||obsolete())return;
       const sorted = e.slice().sort();
       const p = sorted[Math.floor(sorted.length * 0.985)] || 1e-6;
       for (let i = 0; i < e.length; i++) e[i] = Math.min(1, Math.pow(e[i] / p, 0.8));
@@ -234,7 +248,9 @@ const SAMPLE_MS = 1000 / 30;
 let prevL = null, nextL = null, readAt = 0, blend = [], lastKey = '', slow = 0, good = 0, prevNow = 0;
 let motion=1,motionTarget=1;
 function wakeRender() {
-  if (!raf && !document.hidden && document.documentElement.classList.contains('np-open') && (enabled || frameSubs.size)) raf = requestAnimationFrame(loop);
+  const visible=!document.hidden&&document.documentElement.classList.contains('np-open');
+  if(!visible){if(raf)cancelAnimationFrame(raf);raf=0;lastT=0;prevNow=0;return;}
+  if(!raf&&(enabled||frameSubs.size))raf=requestAnimationFrame(loop);
 }
 export function onFrame(f) { frameSubs.add(f); wakeRender(); return () => frameSubs.delete(f); }
 window.addEventListener('mtb-render-wake', wakeRender);

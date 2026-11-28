@@ -177,6 +177,7 @@ function useHold(onHold) {
   const tm = useRef(null);
   const fired = useRef(false);
   const clear = () => { clearTimeout(tm.current); tm.current = null; };
+  useEffect(()=>()=>clearTimeout(tm.current),[]);
   return {
     onTouchStart: () => { fired.current = false; clear(); tm.current = setTimeout(() => { fired.current = true; tap(ImpactStyle.Medium); onHold(); }, 480); },
     onTouchMove: clear, onTouchEnd: clear, onTouchCancel: clear,
@@ -1518,7 +1519,7 @@ function GeometryScene({ kind, id }) {
       drawn = true;
       profEnd('canvas.'+kind, prof);
     });
-    return () => { off(); observer.disconnect(); paletteObserver.disconnect(); window.removeEventListener('mtb-energy', resize); };
+    return () => { off(); observer.disconnect(); paletteObserver.disconnect(); window.removeEventListener('mtb-energy', resize); canvas.width=1;canvas.height=1; };
   }, [kind,id]);
   return <canvas ref={ref} className={'sc-geometry geometry-'+kind} />;
 }
@@ -1623,7 +1624,7 @@ function NowPlaying({ open, onClose, onOpen, sheetRef }) {
   const [, bumpBeat] = useState(0);
   useEffect(() => onBeat((v) => { setBeatState(v); bumpBeat((x) => x + 1); }), []);
   useEffect(() => { restoreBeat(); }, []);
-  useLayoutEffect(() => { setBeatTarget(sheet.current); }, [t?.id, p.mode, open, showLyrics, showQueue]);
+  useLayoutEffect(() => {setBeatTarget(open?sheet.current:null);return()=>setBeatTarget(null);}, [t?.id,p.mode,open,showLyrics,showQueue]);
   // Only one screen animates at a time: the player when open, the app behind it otherwise.
   useEffect(() => { document.documentElement.classList.toggle('np-open', !!open); window.dispatchEvent(new Event('mtb-render-wake')); }, [open]);
 
@@ -1964,10 +1965,10 @@ export default function App() {
   useEffect(() => {
     if(npOpen || tab !== 'home' || stack.length) return;
     const refresh = () => { if(document.hidden || !homeNeedsRefresh.current || Date.now()-homeLastListenRefresh.current<60000 || Date.now()-scrollAt.current<700 || (scroller.current?.scrollTop||0)>80) return; homeNeedsRefresh.current=false; homeLastListenRefresh.current=Date.now(); bump('home'); };
-    refresh();
+    const settle=setTimeout(refresh,850);
     const timer=setInterval(refresh,15000);
     document.addEventListener('visibilitychange',refresh);
-    return () => {clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+    return () => {clearTimeout(settle);clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
   }, [npOpen,tab,stack.length]);
   const scroller = useRef();
   const sheetRef = useRef();

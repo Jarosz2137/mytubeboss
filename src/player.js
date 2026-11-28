@@ -244,7 +244,7 @@ function perfMark(stage, extra = {}) {
 function perfResources() {
   let pendingBytes=0;
   for(const job of inflight.values()) for(const c of job.chunks) pendingBytes+=c.byteLength||0;
-  return {jobs:inflight.size,prefetch:prefetching.size,cacheEntries:ready.size,cacheKB:Math.round(readyBytes/1024),pendingKB:Math.round(pendingBytes/1024),mse:!!activeMse,native:!!nativeSession};
+  return {jobs:inflight.size,prefetch:prefetching.size,cacheEntries:ready.size,cacheKB:Math.round(readyBytes/1024),pendingKB:Math.round(pendingBytes/1024),...ytmod.httpDiagnostics(),mse:!!activeMse,native:!!nativeSession};
 }
 async function prefetchNext() {
   if (energyLevel() >= 2) return;
@@ -280,7 +280,7 @@ function makeMse(meta, startAt, token) {
   const ms = new MS();
   let disposed = false, objectUrl = null;
   const queue = [];
-  let sb = null, ended = false, first = true;
+  let sb = null, ended = false, first = true, quotaBlocked=false;
   try { media.disableRemotePlayback = true; } catch { /* */ }
   media.removeAttribute('src');
   if (MS !== window.MediaSource && 'srcObject' in media) {
@@ -290,7 +290,17 @@ function makeMse(meta, startAt, token) {
   }
   const pump = () => {
     if (disposed || token !== loadToken || !sb || sb.updating) return;
-    if (queue.length) { try { sb.appendBuffer(queue.shift()); } catch (e) { console.warn('[mse] append failed', e?.message); } return; }
+    if(queue.length){
+      try{sb.appendBuffer(queue[0]);queue.shift();quotaBlocked=false;}
+      catch(e){
+        if(e?.name==='QuotaExceededError'){
+          if(!quotaBlocked)console.warn('[mse] quota: retaining segments');
+          quotaBlocked=true;
+          try{const cutoff=media.currentTime-20;if(cutoff>0&&sb.buffered.length&&sb.buffered.start(0)<cutoff)sb.remove(sb.buffered.start(0),cutoff);}catch{}
+        }else console.warn('[mse] append failed',e?.message);
+      }
+      return;
+    }
     if (ended && ms.readyState === 'open') { try { ms.endOfStream(); } catch { /* */ } }
   };
   const onOpen = () => {
@@ -311,14 +321,18 @@ function makeMse(meta, startAt, token) {
       }
       pump();
   };
+  const retryQuota=()=>{if(quotaBlocked)pump();};
+  media.addEventListener('timeupdate',retryQuota);media.addEventListener('seeking',retryQuota);
   ms.addEventListener('sourceopen', onOpen, { once: true });
   console.info('[mse] using', MS === window.MediaSource ? 'MediaSource' : 'ManagedMediaSource');
   activeMse = { push(c) { if (!disposed) { queue.push(c); pump(); } }, end() { ended = true; pump(); }, dispose() {
     disposed = true; queue.length = 0;
     ms.removeEventListener('sourceopen',onOpen);
     sb?.removeEventListener('updateend',onUpdate);
+    media.removeEventListener('timeupdate',retryQuota);media.removeEventListener('seeking',retryQuota);
     try { if (sb?.updating && ms.readyState === 'open') sb.abort(); } catch {}
-    try { if (media.srcObject === ms) media.srcObject = null; } catch {}
+    try { if(sb&&ms.readyState==='open')ms.removeSourceBuffer(sb); } catch {}
+    try { if (media.srcObject === ms) {media.srcObject=null;media.load();} } catch {}
     if (objectUrl) { if (media.src === objectUrl) { media.removeAttribute('src'); media.load(); } URL.revokeObjectURL(objectUrl); }
     sb = null;
   }};
@@ -477,7 +491,6 @@ async function load(startAt = 0) {
       forgetReady(track.id);
     }
     // 2) SABR streamed into MediaSource (starts after a few seconds of audio)
-    let watchdogRetried=false;
     for (const sc of ['WEB', 'MWEB']) {
       if (token !== loadToken) return;
       let ctl = null, firstChunk = true, receivedBytes=0, expired=false, timer=null, watch=null;
@@ -497,9 +510,9 @@ async function load(startAt = 0) {
         const guard=new Promise((_,reject)=>{
           watch={cancel(){clearTimeout(timer);expired=true;reject(new Error('Startup superseded'));}};
           startupWatch=watch;
-          if(!watchdogRetried && receivedBytes<16384)timer=setTimeout(()=>{
+          if(receivedBytes<16384)timer=setTimeout(()=>{
             if(token!==loadToken || perfLoad?.played || receivedBytes>=16384)return;
-            expired=true;watchdogRetried=true;
+            expired=true;
             perfMark('sabr-watchdog',{client:sc,bytes:receivedBytes});
             if(job && inflight.get(key)===job){inflight.delete(key);job.listeners.clear();job.controller.abort();}
             reject(Object.assign(new Error('SABR startup watchdog'),{startupWatchdog:true}));
@@ -522,7 +535,7 @@ async function load(startAt = 0) {
           set({ guestLimited: true });
           return;
         }
-        if (state.playing) {
+        if (perfLoad?.token===token&&perfLoad.played) {
           // Stream stopped mid-song (anonymous sessions get cut after ~1 min):
           // continue from the same spot via HLS instead of going silent.
           // Keep what's already buffered playing; only switch if an HLS stream exists.
