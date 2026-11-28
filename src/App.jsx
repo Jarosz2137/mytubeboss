@@ -11,7 +11,7 @@ import {
   usePlayer, current, playList, addNext, addLast, getAudioDetails, setSmartTransition, hasNativeAutomix, setNativeAutomix, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
   cycleRepeat, toggleShuffle, toggleLike, useTime, togglePip, pickOutput, dismissLoginPrompt, pipIfVideo, RATES, setRate, setSleep, readListeningHistory,
 } from './player.js';
-import { setBeat, beatOn, onBeat, setBeatTarget, restoreBeat, beatStatus, bandLevels, onFrame, dropTime, onDrop } from './beat.js';
+import { setBeat, beatOn, onBeat, setBeatTarget, restoreBeat, beatStatus, bandLevels, onFrame, dropTime, onDrop, beatGrid, beatStructure, beatSection } from './beat.js';
 import { onOta, otaState, applyNow, BUILD, recheck } from './ota.js';
 import { canGoogleLogin, googleSignIn } from './googleLogin.js';
 import { loadLocal, onLocal, localLists, getLocal, createLocal, addToLocal, removeFromLocal, renameLocal, deleteLocal, localCard, isLocalId, onAddSheet, openAddSheet } from './local.js';
@@ -799,6 +799,20 @@ function DiscoverySheet(){
     </div>
   </div>;
 }
+const SECTION_LABEL={intro:'Spokojny początek',build:'Narastanie',peak:'Wysoka energia',break:'Wyciszenie',outro:'Spokojne zakończenie',steady:'Stabilna energia'};
+const SECTION_COLOR={intro:'#6b8298',build:'#e8ac69',peak:'#d8a0f4',break:'#5d9caa',outro:'#6b8298',steady:'#8c8d9f'};
+function TrackBeatDetails({id}){
+  const time=useTime(s=>Math.floor(s.time));
+  const [,refresh]=useState(0);
+  useEffect(()=>onBeat(()=>refresh(x=>x+1)),[]);
+  const p=beatStructure(id),grid=beatGrid(id),playing=current()?.id===id;
+  const active=playing?beatSection(id,time):null;
+  return <div className="tm-beat-details">
+    <div className="tm-beat-head"><span>BEAT / STRUKTURA</span><b>{grid?Math.round(grid.bpm)+' BPM':'BPM —'}</b></div>
+    {p?<><div className="tm-beat-timeline" aria-label="Mapa energii utworu">{p.sections.map((x,i)=><i key={i} style={{flexGrow:x.end-x.start,background:SECTION_COLOR[x.kind]||'#888'}}/>)}{playing&&<em style={{left:Math.max(0,Math.min(100,time/p.duration*100))+'%'}}/>}</div><div className="tm-beat-caption"><span>{active?SECTION_LABEL[active.kind]:'Mapa energii utworu'}</span><small>{p.sections.length} fragmentów</small></div></>:<p className="tm-beat-caption">Brak analizy BEAT dla tego utworu.</p>}
+    <small className="tm-beat-disclaimer">Szacowana struktura energii, nie rozpoznane zwrotki ani refreny.</small>
+  </div>;
+}
 function TrackMenu() {
   const smart=usePlayer(s=>s.smartTransition);
   const automix=usePlayer(s=>s.nativeAutomix);
@@ -843,6 +857,7 @@ function TrackMenu() {
         <div><small>Czas słuchania</small><b>{stats&&!stats.error?fmt(Math.floor(stats.sec)):'…'}</b></div>
         <div><small>Format audio</small><b>{media?.mime?.split(';')[0]||'Brak danych'}</b></div>
         <div><small>Rozmiar transferu</small><b>{media?.bytes?(media.bytes/1048576).toFixed(2)+' MB':'Brak danych'}</b></div>
+        <TrackBeatDetails id={t.id}/>
       </div>}
     </div>
   </div>;
@@ -1428,7 +1443,7 @@ function GeometryScene({ kind, id }) {
       g.addColorStop(0,color); g.addColorStop(.3,color); g.addColorStop(1,'transparent');
       glow.fillStyle = g; glow.fillRect(0,0,32,32);
     }
-    const off = onFrame((levels, now) => {
+    const off = onFrame((levels, now, motion = 1) => {
       if (profIsolated('scene')) return;
       if (!w || !h || !sheet?.classList.contains('open')) { last = 0; return; }
       const playing = sheet.classList.contains('is-playing');
@@ -1438,7 +1453,7 @@ function GeometryScene({ kind, id }) {
       if (last && now-last < 15) return;
       const prof = profStart();
       last = now;
-      if (playing) elapsed += dt / 1000;
+      if (playing) elapsed += dt / 1000 * (sheet.classList.contains('beat-on')?motion:1);
       if (colorDirty) {
         color = getComputedStyle(canvas).color; colorDirty = false;
       }
@@ -1448,7 +1463,8 @@ function GeometryScene({ kind, id }) {
       kick = Math.max(b, kick * .82);
       bass += (b-bass)*.35; mid += (m-mid)*.35;
       const unit = Math.max(w,h)*1.15/200;
-      const pulse = kind === 'hex' ? 1+bass*.14+kick*.1 : kind === 'prism' ? 1+mid*.18+kick*.1 : 1+kick*.06;
+      const intensity=reactive?Math.min(1.18,motion):1;
+      const pulse = kind === 'hex' ? 1+(bass*.14+kick*.1)*intensity : kind === 'prism' ? 1+(mid*.18+kick*.1)*intensity : 1+kick*.06*intensity;
       ctx.setTransform(ratio,0,0,ratio,0,0);
       ctx.clearRect(0,0,w,h);
       ctx.translate(w/2,h*.38);

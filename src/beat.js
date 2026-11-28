@@ -1,3 +1,4 @@
+import { analyseStructure, sectionAt, motionAt } from './beatStructure.js';
 import { estimateBeatGrid } from './beatGrid.js';
 import { measureEdges, rememberEdges } from './transition.js';
 import { energyLevel } from './energy.js';
@@ -13,6 +14,15 @@ import { audioElement, current } from './player.js';
 const RATE = 8000, FRAME = 160; // 20 ms frames
 const envs = new Map(); // track id -> Float32Array (0..1) bass kick envelope (BEAT)
 const spectra = new Map(); // track id -> Float32Array[] one level envelope per band (visualizer)
+const structures=new Map();
+export const beatStructure=id=>structures.get(id)||null;
+export const beatSection=(id,time)=>sectionAt(beatStructure(id),time);
+function keepStructure(id,bands,env,existing){
+  const valid=existing?.version===1&&existing.energy instanceof Float32Array&&Array.isArray(existing.sections)&&existing.duration>0;
+  const p=valid?existing:analyseStructure(bands,env);
+  if(p){structures.delete(id);structures.set(id,p);while(structures.size>12)structures.delete(structures.keys().next().value);}
+  return p;
+}
 const grids = new Map();
 export const beatGrid = id => grids.get(id) || null;
 function keepGrid(id,env,existing){const grid=existing || estimateBeatGrid(env);if(grid){grids.delete(id);grids.set(id,grid);while(grids.size>24)grids.delete(grids.keys().next().value);}return grid;}
@@ -59,13 +69,13 @@ async function readAnalysis(id) {
     req.onsuccess=()=>resolve(req.result || null); req.onerror=()=>resolve(null);
   });
 }
-async function saveAnalysis(id,env,bands,drop,edges,grid) {
-  const bytes=env.byteLength+bands.reduce((n,b)=>n+b.byteLength,0);
+async function saveAnalysis(id,env,bands,drop,edges,grid,structure) {
+  const bytes=env.byteLength+bands.reduce((n,b)=>n+b.byteLength,0)+(structure?.energy?.byteLength||0)+(structure?.sections?.length||0)*48;
   if(bytes>4*1024*1024) return;
   const d=await db(); if(!d) return;
   const tx=d.transaction(['tracks','metadata'],'readwrite'), store=tx.objectStore('tracks'), meta=tx.objectStore('metadata');
   const at=Date.now();
-  store.put({id,env,bands,drop,edges,grid,bytes,at});
+  store.put({id,env,bands,drop,edges,grid,structure,bytes,at});
   meta.put({id,bytes,at});
   const req=meta.getAll();
   req.onsuccess=()=>{
@@ -103,6 +113,7 @@ async function analyseNow(id, parts, mime) {
       envs.set(id,hit.env); spectra.set(id,hit.bands);
       rememberEdges(id,hit.edges);
       keepGrid(id,hit.env,hit.grid);
+      keepStructure(id,hit.bands,hit.env,hit.structure);
       if(Number.isFinite(hit.drop)) drops.set(id,hit.drop);
       while(envs.size>3) envs.delete(envs.keys().next().value);
       while(spectra.size>3) spectra.delete(spectra.keys().next().value);
@@ -181,7 +192,9 @@ async function analyseNow(id, parts, mime) {
     pending.delete(id);
     while (envs.size > 3) envs.delete(envs.keys().next().value);
     const grid=keepGrid(id,env);
-    void saveAnalysis(id,env,bands,drops.get(id),edges,grid).catch(()=>{});
+    const structure=keepStructure(id,bands,env);
+    void saveAnalysis(id,env,bands,drops.get(id),edges,grid,structure).catch(()=>{});
+    if(structure)console.info('[beat] structure',id,structure.sections.length,'sections');
     console.info('[beat] analysed', id, n, 'frames');
     if (current()?.id === id) status('');
   } catch (e) {
@@ -219,6 +232,7 @@ function put(st, k, v) { if (Math.abs((lastV[k] ?? -9) - v) < 0.004) return; las
 const frameSubs = new Set();
 const SAMPLE_MS = 1000 / 30;
 let prevL = null, nextL = null, readAt = 0, blend = [], lastKey = '', slow = 0, good = 0, prevNow = 0;
+let motion=1,motionTarget=1;
 function wakeRender() {
   if (!raf && !document.hidden && document.documentElement.classList.contains('np-open') && (enabled || frameSubs.size)) raf = requestAnimationFrame(loop);
 }
@@ -232,7 +246,7 @@ function loop(now = 0) {
   if ((!enabled && !frameSubs.size) || document.hidden || !document.documentElement.classList.contains('np-open')) { lastT = 0; prevNow = 0; return; }
   if (audioElement.paused) {
     lastT = 0; prevNow = 0; prevL = nextL = null; lastKey = '';
-    cur = 1; kick = 0; sm.bass = sm.mid = sm.high = 0;
+    cur = 1; kick = 0; sm.bass = sm.mid = sm.high = 0;motion=motionTarget=1;
     for (const el of targets) {
       el.style.setProperty('--pulse','1');
       for (const k of ['--bass','--mid','--high','--kick']) el.style.setProperty(k,'0');
@@ -248,7 +262,9 @@ function loop(now = 0) {
   // every 120 Hz frame in between just blends the two samples.
   const key = (current()?.id || '') + (audioElement.paused ? 'p' : '');
   if (now - readAt >= SAMPLE_MS || key !== lastKey) {
+    if(key!==lastKey){motion=motionTarget=1;prevL=nextL=null;}
     lastKey = key;
+    motionTarget=enabled&&energyLevel()<2&&!document.documentElement.classList.contains('lite')?motionAt(beatStructure(current()?.id),audioElement.currentTime):1;
     prevL = nextL; nextL = bandLevels(SAMPLE_MS / 1000); readAt = now;
     if (!prevL || !nextL || prevL.length !== nextL.length) prevL = nextL;
   }
@@ -259,7 +275,8 @@ function loop(now = 0) {
     for (let k = 0; k < nextL.length; k++) L[k] = prevL[k] + (nextL[k] - prevL[k]) * a;
   }
   const subscriberStart = profStart();
-  frameSubs.forEach((f) => f(L, now));
+  motion+=(motionTarget-motion)*(1-Math.pow(.94,fk));
+  frameSubs.forEach((f) => f(L, now, motion));
   profEnd('beat.subscribers', subscriberStart);
   // Adaptive quality: if frames keep coming late, drop the heavy effects (weaker / hot phones).
   // <~22 fps counts as slow; a steady 30 fps cap from iOS (heat / low power) is fine
@@ -277,7 +294,7 @@ function loop(now = 0) {
     const x = audioElement.currentTime * 50, i = Math.floor(x), f = x - i;
     v = (env[i] || 0) * (1 - f) + (env[i + 1] || 0) * f;
   }
-  cur = Math.max(1 + v * 0.11, 1 + (cur - 1) * Math.pow(0.86, fk));
+  cur = Math.max(1 + v * 0.11 * Math.min(1.16,motion), 1 + (cur - 1) * Math.pow(0.86, fk));
   kick = Math.max(v, kick * Math.pow(0.82, fk)); // fast-decaying flash on every bass hit
   // Whole scene: bass / mid / high energy, fast attack and slow release so quiet parts calm down.
   let bass = 0, mid = 0, high = 0;

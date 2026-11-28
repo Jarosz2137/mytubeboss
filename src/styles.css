@@ -1339,3 +1339,14 @@ html, body, #root { overflow-x:hidden; width:100%; max-width:100%; }
 .dna-artists b { font-size:15px; }
 .dna-view .wr-txt b { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .dna-note { margin:10px 0 16px; }
+
+/* BEAT 2.0: compact structure preview in track details, no extra render loop. */
+.tm-details .tm-beat-details { grid-column:1/-1; display:block; min-width:0; padding:12px; }
+.tm-beat-head,.tm-beat-caption { display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between;gap:8px; }
+.tm-beat-head span { font-size:10px;letter-spacing:.13em;color:var(--fg2);font-weight:750; }
+.tm-beat-head b { font-size:14px; }
+.tm-details .tm-beat-timeline { display:flex;flex-direction:row;position:relative;gap:1px;height:13px;border-radius:4px;overflow:hidden;margin:12px 0 8px;padding:0;background:#333; }
+.tm-beat-timeline i { flex-basis:0;min-width:0;height:100%; }
+.tm-beat-timeline em { position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 4px #fff; }
+.tm-beat-caption { font-size:12px; }
+.tm-beat-disclaimer { display:block;margin-top:8px;font-size:10px;color:var(--fg2);line-height:1.4; }
