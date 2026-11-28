@@ -206,9 +206,10 @@ function sharedSabr(id, callbacks = {}, client = 'WEB') {
       onMeta: m => { job.meta = m; emit('onMeta', m); },
       onChunk: c => { profileBytes += c.byteLength || c.length || 0; job.chunks.push(c); emit('onChunk', c); },
       onProgress: n => { job.progress = n; emit('onProgress', n); },
-    }, client, job.controller.signal)).finally(() => {
+    }, client, job.controller.signal,()=>current()?.id===id?0:1)).finally(() => {
       finishDownload(profileBytes);
       if (inflight.get(key) === job) inflight.delete(key);
+      job.listeners.clear();job.chunks.length=0;
     });
   } else {
     console.info('[sabr] reuse in-flight', id, client);
@@ -490,7 +491,14 @@ async function load(startAt = 0) {
       if (await tryPlay(blobOf(pre), startAt, token)) { done(); return; }
       forgetReady(track.id);
     }
-    // 2) SABR streamed into MediaSource (starts after a few seconds of audio)
+    // Only coalesce cold network starts during rapid skips, never clicks or cached playback.
+    if(!inflight.has('WEB:'+track.id)&&previousPerf&&!previousPerf.played&&
+       (performance.now()-previousPerf.at<350||ytmod.httpDiagnostics().httpActive>=3)){
+      perfMark('skip-network-settle');
+      await new Promise(resolve=>setTimeout(resolve,120));
+      if(token!==loadToken)return;
+    }
+    // 2) SABR streamed into MediaSource
     for (const sc of ['WEB', 'MWEB']) {
       if (token !== loadToken) return;
       let ctl = null, firstChunk = true, receivedBytes=0, expired=false, timer=null, watch=null;
@@ -672,23 +680,33 @@ export function toggle() {
   else el.pause();
 }
 
+let radioPending=null;
 export async function next(auto = false) {
   if(!auto){const now=performance.now();console.info('[perf-input]',JSON.stringify({type:'next',index:state.index,clickDelayMs:lastInput&&now-lastInput.at<1000?Math.round(lastInput.delay):null,handlerGapMs:lastInput&&now-lastInput.at<1000?Math.round(now-lastInput.at):null}));lastInput=null;}
   if (auto && state.repeat === 'one') { flushListen(); beginListen(current()); el.currentTime = 0; el.play().catch(() => {}); return; }
   if (state.index < state.queue.length - 1) return smartJump(state.index + 1,auto);
   if (state.repeat === 'all' && state.queue.length) return smartJump(0,auto);
-  // End of queue -> radio from the current track.
-  const t = current();
-  if (!t) return;
-  try {
-    const more = await upNext(t.id);
-    if (more.length) {
-      set({ queue: [...state.queue, ...more] });
-      jump(state.index + 1);
-    }
-  } catch (e) {
-    console.warn('radio failed', e);
+  // End of queue: one request and one advance for this exact boundary.
+  const t=current(),queue=state.queue,index=state.index,token=loadToken;
+  if(!t)return;
+  if(radioPending?.queue===queue&&radioPending.index===index&&radioPending.token===token){
+    return radioPending.promise;
   }
+  const job={queue,index,token,promise:null};
+  radioPending=job;
+  console.info('[radio] start',t.id,index);
+  job.promise=Promise.resolve().then(()=>upNext(t.id)).then(more=>{
+    if(radioPending!==job||state.queue!==queue||state.index!==index||loadToken!==token){
+      console.info('[radio] stale response ignored',t.id);return;
+    }
+    if(!more.length)return;
+    set({queue:[...queue,...more]});
+    console.info('[radio] ready',more.length);
+    smartJump(index+1,auto);
+  }).catch(e=>console.warn('radio failed',e?.message||e)).finally(()=>{
+    if(radioPending===job)radioPending=null;
+  });
+  return job.promise;
 }
 
 export function prev() {

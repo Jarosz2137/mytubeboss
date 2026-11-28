@@ -83,9 +83,44 @@ function u8ToB64(u8) {
   return btoa(s);
 }
 
-let httpActive=0,httpPeak=0,httpDiscarded=0;
-export const httpDiagnostics=()=>({httpActive,httpPeak,httpDiscarded});
-function checkAbort(signal){if(signal?.aborted)throw new DOMException('Cancelled','AbortError');}
+let httpActive=0,httpPeak=0,httpDiscarded=0,httpQueueDropped=0;
+const httpQueue=[];
+const HTTP_MAX=4;
+export const httpDiagnostics=()=>({httpActive,httpPeak,httpDiscarded,httpQueued:httpQueue.length,httpQueueDropped});
+const abortError=()=>new DOMException('Cancelled','AbortError');
+function checkAbort(signal){if(signal?.aborted)throw abortError();}
+function pumpHttp(){
+  while(httpActive<HTTP_MAX){
+    let best=-1,priority=Infinity;
+    for(let i=0;i<httpQueue.length;i++){
+      const n=httpQueue[i].priority();
+      // Leave capacity for audio/player traffic during artwork and feed requests.
+      if(n>=2&&httpActive>=2)continue;
+      if(n<priority){priority=n;best=i;}
+    }
+    if(best<0)return;
+    const job=httpQueue.splice(best,1)[0];
+    job.signal?.removeEventListener('abort',job.cancel);
+    if(job.signal?.aborted){httpQueueDropped++;job.reject(abortError());continue;}
+    httpActive++;httpPeak=Math.max(httpPeak,httpActive);
+    let released=false;
+    job.resolve(()=>{if(released)return;released=true;httpActive--;pumpHttp();});
+  }
+}
+function acquireHttp(signal,priority){
+  return new Promise((resolve,reject)=>{
+    if(signal?.aborted){httpQueueDropped++;reject(abortError());return;}
+    const job={signal,priority,resolve,reject,cancel:null};
+    job.cancel=()=>{
+      const i=httpQueue.indexOf(job);
+      if(i<0)return;
+      httpQueue.splice(i,1);httpQueueDropped++;reject(abortError());pumpHttp();
+    };
+    httpQueue.push(job);
+    signal?.addEventListener('abort',job.cancel,{once:true});
+    pumpHttp();
+  });
+}
 async function nativeFetch(input, init) {
   const signal=init?.signal||(input instanceof Request?input.signal:undefined);
   checkAbort(signal);
@@ -105,11 +140,14 @@ async function nativeFetch(input, init) {
   }
   const binResp = /googlevideo\.com|ytimg\.com|googleusercontent\.com|ggpht\.com/.test(url);
   checkAbort(signal);
-  httpActive++;httpPeak=Math.max(httpPeak,httpActive);
+  const priority=typeof init?.mtbPriority==='function'?init.mtbPriority:()=>/googlevideo\.com|\/youtubei\/v1\/player(?:[?/#]|$)/.test(url)?1:2;
+  const release=await acquireHttp(signal,priority);
   let r;
-  try{r=await CapacitorHttp.request({url,method,headers,data,dataType,responseType:binResp?'arraybuffer':'text'});}
-  finally{httpActive--;}
-  if(signal?.aborted){httpDiscarded++;checkAbort(signal);}
+  try{
+    checkAbort(signal);
+    r=await CapacitorHttp.request({url,method,headers,data,dataType,responseType:binResp?'arraybuffer':'text'});
+    if(signal?.aborted){httpDiscarded++;checkAbort(signal);}
+  }finally{release();}
   if (binResp) {
     const b64 = typeof r.data === 'string' ? r.data : '';
     const bin = atob(b64);
@@ -124,9 +162,10 @@ async function nativeFetch(input, init) {
 async function devFetch(input, init) {
   const { url, method, headers, body, binary } = await readRequest(input, init);
   applyAuth(headers, await authHeaders(url));
-  if (binary) return fetch('/__proxy?u=' + encodeURIComponent(url), { method, headers, body: binary });
+  const signal=init?.signal||(input instanceof Request?input.signal:undefined);
+  if (binary) return fetch('/__proxy?u=' + encodeURIComponent(url), { method, headers, body: binary, signal });
   if (headers.cookie) { headers['x-yt-cookie'] = headers.cookie; delete headers.cookie; }
-  return fetch('/__proxy?u=' + encodeURIComponent(url), { method, headers, body });
+  return fetch('/__proxy?u=' + encodeURIComponent(url), { method, headers, body, signal });
 }
 
 /* ---------------- player id ---------------- */
@@ -665,7 +704,7 @@ export async function sabrAudioBlobUrl(id, onProgress, client = 'WEB') {
 }
 
 // Streams the audio track; calls onMeta once (full mime + duration) and onChunk per piece.
-export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal) {
+export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal, priority=()=>1) {
   const check = () => { if (signal?.aborted) throw new DOMException('Cancelled','AbortError'); };
   check();
   const { yt: mainYT, minter, po_token, fetchFn, binding, visitorData, freshYT } = await getPlayYT();
@@ -675,7 +714,9 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
   // Logged in we keep the account binding that already works; anonymous uses the video ID.
   const gvsBinding = binding && binding !== visitorData ? binding : id;
   const loadInfo = async () => {
-    const info = await yt.getBasicInfo(id, await opts(minter, id, { client }));
+    check();
+    const options=await opts(minter,id,{client});check();
+    const info=await yt.getBasicInfo(id,options);check();
     const url = info.streaming_data?.server_abr_streaming_url;
     return {
       info,
@@ -709,7 +750,7 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
   const runSession = (startTimeMs, snapshot) => new Promise((resolve, reject) => {
     const sabr = new SabrStream({
       videoId: id,
-      fetchFunction: (input,init)=>{check();const combined=signal&&init?.signal&&typeof AbortSignal.any==='function'?AbortSignal.any([signal,init.signal]):signal||init?.signal;return fetchFn(input,{...init,signal:combined});},
+      fetchFunction: (input,init)=>{check();const combined=signal&&init?.signal&&typeof AbortSignal.any==='function'?AbortSignal.any([signal,init.signal]):signal||init?.signal;return fetchFn(input,{...init,signal:combined,mtbPriority:priority});},
       serverAbrStreamingUrl: cfg.serverAbrStreamingUrl,
       videoPlaybackUstreamerConfig: cfg.videoPlaybackUstreamerConfig,
       poToken: po_token,
