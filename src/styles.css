@@ -956,8 +956,6 @@ h1.big { font-size: 36px; margin: 22px 0 16px; background: linear-gradient(90deg
 }
 
 /* ===== WRUUM WRUUM ===== */
-.car-entry{align-self:center;min-height:44px;padding:8px 18px;font-size:12px;font-weight:850;letter-spacing:.12em;border:1px solid #ffffff36;border-radius:12px;background:#111119b3;color:#fff;margin-top:8px}
-.car-entry span{margin-left:8px;color:#ffbe72}
 .car{position:fixed;inset:0;z-index:350;color:#fff;background:radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--c1,#ff5e8a) 22%,#101013),#08080b 65%);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(8px,2vh,20px);padding:calc(var(--safe-top) + 10px) calc(var(--safe-r) + 16px) calc(var(--safe-bot) + 12px) calc(var(--safe-l) + 16px);overflow:auto;overscroll-behavior:contain}
 .car-header{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .car-brand{min-width:0;display:grid;gap:4px}.car-brand small{color:#babac7;font-size:10px;font-weight:700;letter-spacing:.13em}.car-brand strong{font-size:clamp(19px,5.5vw,28px);font-weight:900;letter-spacing:-.04em}
@@ -968,7 +966,7 @@ h1.big { font-size: 36px; margin: 22px 0 16px; background: linear-gradient(90deg
 .car-sub,.car-upnext{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.car-sub{font-size:clamp(15px,4vw,20px);color:#c3c3cf;margin-top:6px}
 .car-progress{margin-top:12px}.car-progress-line{height:5px;background:#ffffff25;border-radius:5px;overflow:hidden}.car-progress-line i{display:block;width:100%;height:100%;background:#ffcb83;transform-origin:left}
 .car-progress>div:last-child{display:flex;justify-content:space-between;font-size:12px;font-variant-numeric:tabular-nums;color:#c3c3cf;margin-top:5px}
-.car-upnext{font-size:14px;color:#c3c3cf;margin-top:10px}.car-gesture{font-size:11px;color:#a6a6b0;margin-top:5px}
+.car-neighbours{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px;text-align:left}.car-neighbours>div{min-width:0;background:#ffffff0b;border-radius:9px;padding:7px 9px;display:grid;gap:3px}.car-neighbours span{color:#b4b4c1;font-size:11px}.car-neighbours b{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.car-gesture{font-size:11px;color:#a6a6b0;margin-top:5px}
 .car-controls{min-width:0;display:grid;gap:10px}.car-ctl{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:10px;align-items:center}
 .car-ctl button{height:clamp(66px,12vh,106px);border-radius:22px;background:#ffffff15;display:grid;place-items:center}.car-ctl button svg{width:36px;height:36px;fill:currentColor}.car-ctl .car-play{height:clamp(78px,14vh,124px);background:#fff;color:#0a0a0c}.car-ctl .car-play svg{width:48px;height:48px}
 .car-secondary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.car-secondary button{min-width:0;min-height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:14px;background:#ffffff12;font-size:11px;font-weight:700;overflow-wrap:anywhere;padding:5px 2px}.car-secondary svg{width:24px;height:24px}.car-secondary button:nth-child(n+2) svg{fill:none}.car-secondary button.on{color:#ffcb83;background:#ffcb8320}.car-secondary button.voice-on{color:#100909;background:#ff9b83}.car button:disabled{opacity:.42;cursor:default}.car button:active:not(:disabled){filter:brightness(.85)}
@@ -1191,7 +1189,9 @@ html.np-open .scroller .mq-track, html.bg-idle .mq-track { will-change: auto; }
 
 /* Match mini player to full-size coverflow transport. */
 .mini .mini-transport svg { display:block; width:27px; height:27px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
-.mini .mini-transport { color:#fff; }
+.mini .mini-transport { color:#fff; flex:0 0 40px; width:40px; height:44px; }
+.mini { gap:6px; }
+@media(max-width:360px){.mini{gap:4px;padding-inline:6px}.mini .mini-transport{flex-basis:36px;width:36px}.mini .mini-cover{width:42px}}
 .mini .mini-transport:active { opacity:.65; }
 
 /* Persistent recent searches; same quiet line-icon language as the player. */

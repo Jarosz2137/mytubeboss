@@ -464,7 +464,6 @@ function HomeView({ onOpen, fresh, onInitialReady }) {
           <div className="greet">{greeting()}</div>
           <Wordmark showEgzey={false} />
           <NowChip />
-          <button className="car-entry" onClick={()=>{tap();window.dispatchEvent(new Event('mtb-car'));}}>WRUUM WRUUM <span aria-hidden="true">↗</span></button>
         </div>
       </div>
       {chips.length > 0 && (
@@ -1283,6 +1282,7 @@ function MiniPlayer({ hidden, onDrag, onDragEnd }) {
         <div className="mini-title"><Marquee text={t.title} /></div>
         <div className="mini-sub">{p.error ? p.error : t.subtitle}</div>
       </div>
+      <button className="icon-btn mini-transport" aria-label="Poprzedni utwór" onClick={(e) => { e.stopPropagation(); animateControl(e.currentTarget,"prev"); tap(); prev(); }}><svg viewBox="0 0 32 32" aria-hidden="true"><g><path d="M24 7 11 12v8l13 5z" opacity=".28"/><path d="M19 5 6 11v10l13 6z" opacity=".55"/><path d="M14 4 2.5 10v12L14 28z"/></g></svg></button>
       <button className="icon-btn mini-transport" aria-label={p.playing ? 'Pauza' : 'Odtwórz'} onClick={(e) => { e.stopPropagation(); animateControl(e.currentTarget,"toggle"); tap(); toggle(); }}>{p.loading ? <span className="spin" /> : <svg viewBox="0 0 32 32" aria-hidden="true">{p.playing?<><path d="M8 5 13 7v18l-5 2z"/><path d="m24 5-5 2v18l5 2z"/></>:<><path d="m9 4 16 12L9 28z"/><path d="m5 8 0 16" opacity=".4"/></>}</svg>}</button>
       <button className="icon-btn mini-transport" aria-label="Następny utwór" onClick={(e) => { e.stopPropagation(); animateControl(e.currentTarget,"next"); tap(); next(); }}><svg viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(32 0) scale(-1 1)"><path d="M24 7 11 12v8l13 5z" opacity=".28"/><path d="M19 5 6 11v10l13 6z" opacity=".55"/><path d="M14 4 2.5 10v12L14 28z"/></g></svg></button>
     </div>
@@ -1364,7 +1364,9 @@ function CarMode({onEnter}){
   return on?<CarDashboard onClose={()=>{tap();setOn(false);}}/>:null;
 }
 function CarDashboard({onClose}){
-  const p=usePlayer(),t=current(),upcoming=p.queue[p.index+1];
+  const p=usePlayer(),t=current();
+  const previous=p.index>0?p.queue[p.index-1]:null;
+  const upcoming=p.queue[p.index+1]||(p.repeat==='all'&&p.queue.length?p.queue[0]:null);
   const [history,setHistory]=useState(null);
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
@@ -1473,7 +1475,7 @@ function CarDashboard({onClose}){
       <button className="car-x" onClick={onClose} aria-label="Zamknij WRUUM WRUUM">×</button></div></header>
     <div className="car-main" onPointerDown={down} onPointerUp={up} onPointerCancel={()=>{gesture.current=null;}}>
       <Cover key={t?.id||'empty'} src={t?.thumb} className="car-cover"/>
-      <div className="car-meta"><div className="car-state">{p.loading?'ŁADOWANIE':p.playing?'TERAZ GRA':'GOTOWY DO DROGI'}</div><div className="car-title">{t?.title||'Wybierz muzykę'}</div><div className="car-sub">{t?.subtitle||'Twoje hity z Music DNA'}</div><CarProgress/><div className="car-upnext">{upcoming?'Następny: '+upcoming.title:t?'Radio przygotuje kolejne utwory':'Uruchom swoje hity'}</div><div className="car-gesture">← następny · poprzedni →</div></div>
+      <div className="car-meta"><div className="car-state">{p.loading?'ŁADOWANIE':p.playing?'TERAZ GRA':'GOTOWY DO DROGI'}</div><div className="car-title">{t?.title||'Wybierz muzykę'}</div><div className="car-sub">{t?.subtitle||'Twoje hity z Music DNA'}</div><CarProgress/><div className="car-neighbours"><div><span>Poprzedni</span><b>{previous?.title||(t?'Początek kolejki':'—')}</b></div><div><span>Następny</span><b>{upcoming?.title||(t?'Kolejne utwory z radia':'—')}</b></div></div><div className="car-gesture">Przesuń w lewo: następny · w prawo: poprzedni</div></div>
     </div>
     <div className="car-controls"><div className="car-ctl">
       <button disabled={!t} onClick={()=>{tap();prev();}} aria-label="Poprzedni">{Icon.prev}</button>
