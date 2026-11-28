@@ -45,10 +45,12 @@ const subs = new Set();
 const set = (patch) => {
   if (Object.keys(patch).every(k => Object.is(state[k],patch[k]))) return;
   const before=state.queue[state.index]?.id;
+  const radioChanged=['queue','index','repeat','mode','playing','guestLimited'].some(k=>k in patch&&!Object.is(state[k],patch[k]));
   state = { ...state, ...patch };
   const after=state.queue[state.index]?.id;
   if(before!==after)window.dispatchEvent(new Event('mtb-track-change'));
   subs.forEach((f) => f());
+  if(radioChanged)queueMicrotask(scheduleRadio);
 };
 const subscribePlayer = f => { subs.add(f); return () => subs.delete(f); };
 const subscribeTime = f => { tsubs.add(f); return () => tsubs.delete(f); };
@@ -188,7 +190,7 @@ function reuseReady(id) {
   return entry.r;
 }
 window.addEventListener('mtb-energy',trimReady);
-ytmod.onAuthEvent(()=>{ready.clear();readyBytes=0;clearEdges();nativeFailed.clear();resetNativeNext();});
+ytmod.onAuthEvent(()=>{ready.clear();readyBytes=0;clearEdges();nativeFailed.clear();resetNativeNext();resetRadio();});
 
 // Share in-flight downloads by track and client, replaying buffered chunks to a new consumer.
 const inflight = new Map();
@@ -683,33 +685,84 @@ export function toggle() {
   else el.pause();
 }
 
-let radioPending=null;
+// Endless Radio: fetch only recommendations, not audio, before the queue runs out.
+const RADIO_AHEAD=5, RADIO_DELAY=180, RADIO_RETRY_MS=30000;
+let radioPending=null,radioTimer=null,radioTimerQueue=null,radioGeneration=0;
+let radioAttemptQueue=null,radioAttemptAt=0;
+const radioInFlight=new Set();
+function resetRadio(){
+  radioGeneration++;radioPending=null;radioAttemptQueue=null;
+  clearTimeout(radioTimer);radioTimer=null;radioTimerQueue=null;
+}
+function radioEligible(){
+  return state.index>=0&&state.queue.length-1-state.index<=RADIO_AHEAD&&
+    state.repeat==='off'&&state.mode==='audio'&&!state.guestLimited&&
+    energyLevel()<2&&(!document.hidden||state.playing)&&navigator.onLine!==false;
+}
+function scheduleRadio(){
+  if(!radioEligible()||radioInFlight.size||
+     (radioAttemptQueue===state.queue&&performance.now()-radioAttemptAt<RADIO_RETRY_MS)){
+    clearTimeout(radioTimer);radioTimer=null;radioTimerQueue=null;return;
+  }
+  if(radioTimer!==null&&radioTimerQueue===state.queue)return;
+  clearTimeout(radioTimer);
+  const queue=state.queue;
+  radioTimerQueue=queue;
+  radioTimer=setTimeout(()=>{
+    radioTimer=null;radioTimerQueue=null;
+    if(state.queue===queue&&radioEligible()&&!radioInFlight.size&&
+       !(radioAttemptQueue===queue&&performance.now()-radioAttemptAt<RADIO_RETRY_MS)){
+      void requestRadio(queue,null);
+    }
+  },RADIO_DELAY);
+}
+function requestRadio(queue,boundary){
+  if(radioPending?.queue===queue&&radioPending.generation===radioGeneration){
+    if(boundary&&!radioPending.boundary)radioPending.boundary=boundary;
+    return radioPending.promise;
+  }
+  const seed=queue[queue.length-1];
+  if(!seed?.id)return Promise.resolve();
+  clearTimeout(radioTimer);radioTimer=null;radioTimerQueue=null;
+  const job={queue,generation:radioGeneration,boundary,promise:null};
+  radioPending=job;radioInFlight.add(job);
+  radioAttemptQueue=queue;radioAttemptAt=performance.now();
+  console.info('[radio]',boundary?'start':'preload start',seed.id,'remaining',queue.length-1-state.index);
+  job.promise=Promise.resolve().then(()=>upNext(seed.id)).then(more=>{
+    if(radioPending!==job||state.queue!==queue||radioGeneration!==job.generation){
+      console.info('[radio] stale response ignored',seed.id);return;
+    }
+    const b=job.boundary;
+    const advance=!!b&&state.index===b.index&&loadToken===b.token&&state.repeat!=='all'&&
+      !(b.auto&&state.repeat==='one');
+    if(!advance&&(state.repeat!=='off'||state.mode!=='audio'||state.guestLimited))return;
+    const seen=new Set(queue.map(t=>t.id));
+    const unique=(more||[]).filter(t=>t?.id&&!seen.has(t.id)&&seen.add(t.id));
+    if(!unique.length){console.info('[radio] no new tracks',seed.id);return;}
+    const extended=[...queue,...unique];
+    // Avoid repeatedly requesting tiny recommendation batches.
+    radioAttemptQueue=extended;radioAttemptAt=performance.now();
+    set({queue:extended});
+    console.info('[radio]',b?'ready':'preload ready',unique.length,'remaining',extended.length-1-state.index);
+    if(advance)smartJump(b.index+1,b.auto);
+    else if(state.playing&&state.index===queue.length-1)void prefetchNext();
+  }).catch(e=>console.warn('radio failed',e?.message||e)).finally(()=>{
+    radioInFlight.delete(job);
+    if(radioPending===job)radioPending=null;
+    scheduleRadio();
+  });
+  return job.promise;
+}
+document.addEventListener('visibilitychange',scheduleRadio);
+window.addEventListener('mtb-energy',scheduleRadio);
 export async function next(auto = false) {
   if(!auto){const now=performance.now();console.info('[perf-input]',JSON.stringify({type:'next',index:state.index,clickDelayMs:lastInput&&now-lastInput.at<1000?Math.round(lastInput.delay):null,handlerGapMs:lastInput&&now-lastInput.at<1000?Math.round(now-lastInput.at):null}));lastInput=null;}
   if (auto && state.repeat === 'one') { flushListen(); beginListen(current()); el.currentTime = 0; el.play().catch(() => {}); return; }
   if (state.index < state.queue.length - 1) return smartJump(state.index + 1,auto);
   if (state.repeat === 'all' && state.queue.length) return smartJump(0,auto);
-  // End of queue: one request and one advance for this exact boundary.
-  const t=current(),queue=state.queue,index=state.index,token=loadToken;
-  if(!t)return;
-  if(radioPending?.queue===queue&&radioPending.index===index&&radioPending.token===token){
-    return radioPending.promise;
-  }
-  const job={queue,index,token,promise:null};
-  radioPending=job;
-  console.info('[radio] start',t.id,index);
-  job.promise=Promise.resolve().then(()=>upNext(t.id)).then(more=>{
-    if(radioPending!==job||state.queue!==queue||state.index!==index||loadToken!==token){
-      console.info('[radio] stale response ignored',t.id);return;
-    }
-    if(!more.length)return;
-    set({queue:[...queue,...more]});
-    console.info('[radio] ready',more.length);
-    smartJump(index+1,auto);
-  }).catch(e=>console.warn('radio failed',e?.message||e)).finally(()=>{
-    if(radioPending===job)radioPending=null;
-  });
-  return job.promise;
+  // Join an early request if the listener reaches the boundary before it finishes.
+  if(!current())return;
+  return requestRadio(state.queue,{index:state.index,token:loadToken,auto});
 }
 
 export function prev() {
