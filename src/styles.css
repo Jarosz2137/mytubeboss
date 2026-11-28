@@ -1295,3 +1295,47 @@ html, body, #root { overflow-x:hidden; width:100%; max-width:100%; }
 .tm-switch.on { background:color-mix(in srgb,var(--c1,#bbb) 36%,#29292d);border-color:color-mix(in srgb,var(--c1,#bbb) 55%,transparent); }
 .tm-switch.on::after { transform:translateX(16px);background:#fff; }
 @media(prefers-reduced-motion:reduce){.tm-switch::after{transition:none}}
+
+/* Music DNA: a static, local-data editorial dashboard. */
+.lt-dna { background:linear-gradient(145deg,#493875,#22243f 58%,#15404b); }
+.dna-view { --dna:#c3a2ff; }
+.dna-view .wr-kicker { color:var(--dna); }
+.dna-title { display:flex;align-items:center;gap:8px; }
+.dna-title h1.big { flex:1;margin:8px 0 16px;font-size:32px;line-height:1.04;letter-spacing:-.05em; }
+.dna-title button { width:42px;height:42px;flex:none;display:grid;place-items:center;color:var(--fg2); }
+.dna-title button svg { width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round; }
+.dna-ranges { display:flex;gap:8px;margin-bottom:16px; }
+.dna-ranges button { flex:1;min-height:36px;border:1px solid rgba(255,255,255,.1);border-radius:8px;color:var(--fg2);font-size:13px;font-weight:650; }
+.dna-ranges button.on { border-color:#a68bd5;color:#f5eaff;background:#30253e; }
+.dna-hero { position:relative;overflow:hidden;padding:20px 17px 14px;border:1px solid #59476f;border-radius:20px;background:linear-gradient(135deg,#30233f,#191925 72%); }
+.dna-helix { position:absolute;right:-16px;top:-2px;width:160px;height:144px;color:#b49aff;opacity:.55;pointer-events:none; }
+.dna-hero-content { position:relative;z-index:1;max-width:76%;min-height:140px; }
+.dna-hero-content small { font-size:10px;font-weight:750;letter-spacing:.14em;color:var(--dna); }
+.dna-hero h2 { margin:9px 0 8px;font-size:27px;line-height:1.08;letter-spacing:-.04em; }
+.dna-hero p { color:#c6bbd1;font-size:13px;line-height:1.45;margin:0 0 12px; }
+.dna-counts { position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid rgba(255,255,255,.1);padding-top:12px;gap:8px; }
+.dna-counts div { display:flex;flex-direction:column;gap:4px; }
+.dna-counts b { font-size:25px;font-weight:750; }
+.dna-counts small { font-size:11px;color:#c6bbd1; }
+.dna-section { margin:22px 0; }
+.dna-section h2 { font-size:21px;letter-spacing:-.02em;margin:0 0 12px; }
+.dna-metrics,.dna-clock,.dna-artists,.dna-empty { background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:15px; }
+.dna-metric+.dna-metric { margin-top:17px; }
+.dna-metric>div:first-child,.dna-clock-top { display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px; }
+.dna-metric strong { font-size:19px;font-variant-numeric:tabular-nums; }
+.dna-meter { height:6px;border-radius:8px;background:rgba(255,255,255,.09);margin:8px 0 6px;overflow:hidden; }
+.dna-meter i { display:block;height:100%;border-radius:8px; }
+.dna-metric small,.dna-clock small,.dna-note,.dna-empty p { font-size:11px;color:var(--fg2);line-height:1.5; }
+.dna-clock-top b { font-size:24px;color:var(--dna); }
+.dna-hour-bars { display:flex;align-items:flex-end;gap:3px;height:65px;margin-top:12px; }
+.dna-hour-bars i { flex:1;background:#51465e;border-radius:3px 3px 0 0; }
+.dna-hour-bars i.on { background:var(--dna); }
+.dna-clock>small { display:block;margin-top:10px; }
+.dna-artists>div { display:flex;align-items:center;gap:12px;padding:10px 0; }
+.dna-artists>div+div { border-top:1px solid rgba(255,255,255,.07); }
+.dna-artists>div>span:nth-child(2) { flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px; }
+.dna-artists small { display:block;font-size:11px;color:var(--fg2);margin-top:4px; }
+.dna-rank { flex:none;color:var(--dna);font-size:12px;font-weight:750;font-variant-numeric:tabular-nums; }
+.dna-artists b { font-size:15px; }
+.dna-view .wr-txt b { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.dna-note { margin:10px 0 16px; }

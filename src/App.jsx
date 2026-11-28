@@ -1,3 +1,4 @@
+import { buildMusicDNA } from './musicDNA.js';
 import { energyLevel } from './energy.js';
 import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } from './profiler.js';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, memo } from 'react';
@@ -108,6 +109,7 @@ function kindOf(item) {
   if (isLocalId(id)) return 'local';
   if (item.type === 'downloads') return 'downloads';
   if (item.type === 'wrapped') return 'wrapped';
+  if (item.type === 'music-dna') return 'music-dna';
   if (yt.isPlayable(item)) return 'track';
   if (item.type === 'artist' || item.type === 'library_artist' || id.startsWith('UC')) return 'artist';
   if (item.type === 'album' || id.startsWith('MPR')) return 'album';
@@ -534,6 +536,38 @@ function SearchView({ onOpen }) {
 
 // Playlists stored on the phone + import from Spotify / Apple Music.
 // ---- Boss Wrapped: your stats any day of the year (from history kept on the phone) ----
+function MusicDNAView(){
+  const [rows,setRows]=useState(null);
+  const [range,setRange]=useState(30);
+  const [refresh,setRefresh]=useState(0);
+  useEffect(()=>{
+    let live=true;
+    readListeningHistory().then(x=>{if(live)setRows(x);}).catch(()=>{if(live)setRows([]);});
+    return()=>{live=false;};
+  },[refresh]);
+  if(!rows)return <div className="view"><Loader/></div>;
+  const d=buildMusicDNA(rows,range);
+  const metrics=[['Różnorodność',d.variety,'Unikalne utwory / odtworzenia'],['Powroty',d.repeat,'Czas kolejnych odsłuchów tych samych utworów'],['Nocny rytm',d.night,'Czas sesji rozpoczętych między 22:00 a 06:00']];
+  return <div className="view dna-view">
+    <div className="wr-kicker">BOSS / MUSIC DNA</div>
+    <div className="dna-title"><h1 className="big">Twój kod muzyczny.</h1><button aria-label="Odśwież profil" onClick={()=>{tap();setRefresh(x=>x+1);}}><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M20 12a8 8 0 1 0-3 6"/></svg></button></div>
+    <div className="dna-ranges">{[[7,'7 dni'],[30,'30 dni'],[0,'Całość']].map(([n,label])=><button key={n} className={range===n?'on':''} aria-pressed={range===n} onClick={()=>{tap();setRange(n);}}>{label}</button>)}</div>
+    {!d.plays?<div className="dna-empty"><b>Twój profil dopiero powstaje.</b><p>Posłuchaj kilku utworów przez co najmniej 30 sekund. DNA wykorzystuje zapisane odsłuchy, nie przypuszczenia.</p></div>:<>
+      <section className="dna-hero">
+        <svg className="dna-helix" viewBox="0 0 180 144" aria-hidden="true">
+          {Array.from({length:15},(_,i)=>{const y=9+i*9,x=90+46*Math.sin(i*.48),z=180-x;return <g key={i}><line x1={x} y1={y} x2={z} y2={y} stroke="currentColor" opacity=".22"/><circle cx={x} cy={y} r={3.5} fill="currentColor"/><circle cx={z} cy={y} r={3} fill="#e1c4ff" opacity=".7"/></g>;})}
+        </svg>
+        <div className="dna-hero-content"><small>SYGNATURA ODSŁUCHÓW</small><h2>{d.title}</h2><p>{d.plays<5?'Potrzeba co najmniej 5 odsłuchów, aby opisać wzorzec.':d.title==='Powracający'?'Dużą część czasu poświęcasz kolejnym odsłuchom znanych utworów.':d.title==='Odkrywca'?'W tym okresie często wybierasz różne utwory.':'Łączysz powroty do muzyki z różnorodnymi wyborami.'}</p></div>
+        <div className="dna-counts"><div><b>{d.unique}</b><small>utworów</small></div><div><b>{d.plays}</b><small>odsłuchów</small></div><div><b>{d.days}</b><small>aktywnych dni</small></div></div>
+      </section>
+      <section className="dna-section"><h2>Wzorce słuchania</h2><div className="dna-metrics">{metrics.map(([label,val,note],i)=><div className="dna-metric" key={label}><div><b>{label}</b><strong>{val}%</strong></div><div className="dna-meter"><i style={{width:val+'%',background:['#c3a2ff','#ffba78','#75d9e3'][i]}}/></div><small>{note}</small></div>)}</div></section>
+      <section className="dna-section"><h2>Twój rytm dnia</h2><div className="dna-clock"><div className="dna-clock-top"><span>Najwięcej czasu</span><b>{String(d.peak).padStart(2,'0')}:00</b></div><div className="dna-hour-bars">{d.hours.map((v,i)=><i key={i} style={{height:Math.max(3,100*v/(Math.max(...d.hours)||1))+'%'}} className={i===d.peak?'on':''}/>)}</div><div className="wr-hours-l"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div><small>Według godziny rozpoczęcia sesji.</small></div></section>
+      {d.artists.length>0&&<section className="dna-section"><h2>Twoja orbita</h2><div className="dna-artists">{d.artists.map((x,i)=><div key={x.name}><span className="dna-rank">{String(i+1).padStart(2,'0')}</span><span>{x.name}<small>{Math.round(x.sec/60)} min</small></span><b>{x.share}%</b></div>)}</div><p className="dna-note">Udział w czasie kwalifikowanych odsłuchów z oznaczonym wykonawcą. Wspólne wykonania liczone razem.</p></section>}
+      {d.ranked.length>0&&<section className="dna-section"><div className="sec-head"><h2>Twój rdzeń</h2><button className="sec-play" onClick={()=>{tap();playList(d.ranked.slice(0,12),0);}}>{Icon.play} Odtwórz</button></div><div className="wr-list">{d.ranked.slice(0,5).map((t,i)=><button className="wr-row" key={t.id} onClick={()=>{tap();playList(d.ranked.slice(0,12),i);}}><span className="dna-rank">{String(i+1).padStart(2,'0')}</span><Cover src={t.thumb} className="row-cover"/><span className="wr-txt"><b>{t.title}</b><small>{t.subtitle}</small></span><span className="wr-n">{t.plays}×</span></button>)}</div></section>}
+    </>}
+    <p className="dna-note">Dane lokalne z Boss Wrapped. Wzorce dotyczą wybranego okresu, nie określają gatunków ani osobowości. Odsłuch kwalifikowany po 30 sekundach.</p>
+  </div>;
+}
 function WrappedView({ onOpen }) {
   const [h, setH] = useState(null);
   const [range, setRange] = useState(30);
@@ -636,6 +670,9 @@ function LocalShelf({ onOpen, signedIn = false }) {
         </button>
         <button className="lt lt-wrap" onClick={() => { tap(); onOpen({ type: 'wrapped', id: 'wrapped' }); }}>
           <span className="lt-ico">✦</span><span className="lt-t">Boss Wrapped</span><span className="lt-s">Twoje statystyki</span>
+        </button>
+        <button className="lt lt-dna" onClick={()=>{tap();onOpen({type:'music-dna',id:'music-dna'});}}>
+          <span className="lt-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M5 2c0 10 14 10 14 20M19 2C19 12 5 12 5 22M8 5h8M8 19h8M9 10h6M9 14h6"/></svg></span><span className="lt-t">Music DNA</span><span className="lt-s">Twój kod muzyczny</span>
         </button>
         <div className="lt lt-stat" aria-hidden="true">
           <span className="lt-num">{lists.length}</span><span className="lt-s">{lists.length === 1 ? 'playlista' : 'playlist'} w telefonie</span>
@@ -2009,6 +2046,7 @@ export default function App() {
         {top?.kind === 'local' && <LocalCollection key={top.id} id={top.id} onOpen={open} onBack={back} />}
         {top?.kind === 'downloads' && <DownloadsView key="dl" onOpen={open} />}
         {top?.kind === 'wrapped' && <WrappedView key="wr" onOpen={open} />}
+        {top?.kind === 'music-dna' && <MusicDNAView key="dna"/>}
       </main>
       <MiniPlayer hidden={npOpen} onDrag={dragSheet} onDragEnd={endDragSheet} />
       <nav className="tabs">
