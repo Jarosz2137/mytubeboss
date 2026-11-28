@@ -33,6 +33,10 @@ if ! grep -q "class MTBEnergyPlugin" "$DELEGATE"; then
   printf '\n' >> "$DELEGATE"
   cat native/ios/MTBEnergy.swift >> "$DELEGATE"
 fi
+if ! grep -q "class MTBAutomixPlugin" "$DELEGATE"; then
+  printf '\n' >> "$DELEGATE"
+  cat native/ios/MTBAutomix.swift >> "$DELEGATE"
+fi
 STORY="ios/App/App/Base.lproj/Main.storyboard"
 perl -pi -e 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="MTBBridgeViewController" customModule="App" customModuleProvider="target"/' "$STORY"
 grep -q "MTBBridgeViewController" "$STORY" && echo "Google login plugin wired"
