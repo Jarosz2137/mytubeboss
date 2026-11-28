@@ -44,7 +44,10 @@ let state = {
 const subs = new Set();
 const set = (patch) => {
   if (Object.keys(patch).every(k => Object.is(state[k],patch[k]))) return;
+  const before=state.queue[state.index]?.id;
   state = { ...state, ...patch };
+  const after=state.queue[state.index]?.id;
+  if(before!==after)window.dispatchEvent(new Event('mtb-track-change'));
   subs.forEach((f) => f());
 };
 const subscribePlayer = f => { subs.add(f); return () => subs.delete(f); };

@@ -1,6 +1,8 @@
 import { analyseStructure, sectionAt, motionAt } from './beatStructure.js';
 import { estimateBeatGrid } from './beatGrid.js';
-import { measureEdges, rememberEdges } from './transition.js';
+import { rememberEdges } from './transition.js';
+import { computeBeat, BAND_HZ } from './beatCompute.js';
+import { traceBegin } from './lagTrace.js';
 import { energyLevel } from './energy.js';
 import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } from './profiler.js';
 // BEAT: pulse the cover to the bass of the playing song.
@@ -11,7 +13,7 @@ import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } 
 import { Preferences } from '@capacitor/preferences';
 import { audioElement, current } from './player.js';
 
-const RATE = 8000, FRAME = 160; // 20 ms frames
+const RATE = 8000; // 20 ms frames
 const envs = new Map(); // track id -> Float32Array (0..1) bass kick envelope (BEAT)
 const spectra = new Map(); // track id -> Float32Array[] one level envelope per band (visualizer)
 const structures=new Map();
@@ -30,7 +32,7 @@ const drops = new Map(); // track id -> seconds of the drop/chorus
 const dropSubs = new Set();
 export const dropTime = (id) => drops.get(id);
 export const onDrop = (f) => { dropSubs.add(f); return () => dropSubs.delete(f); };
-export const BAND_HZ = [55, 110, 220, 440, 880, 1600, 2800, 3700];
+export { BAND_HZ };
 const busy = new Set();
 let raf = 0, target = null, cur = 1, enabled = false;
 const subs = new Set();
@@ -73,11 +75,14 @@ async function saveAnalysis(id,env,bands,drop,edges,grid,structure) {
   const bytes=env.byteLength+bands.reduce((n,b)=>n+b.byteLength,0)+(structure?.energy?.byteLength||0)+(structure?.sections?.length||0)*48;
   if(bytes>4*1024*1024) return;
   const d=await db(); if(!d) return;
+  const endTrace=traceBegin('beat.idb.write','async');
   const tx=d.transaction(['tracks','metadata'],'readwrite'), store=tx.objectStore('tracks'), meta=tx.objectStore('metadata');
+  tx.addEventListener('complete',endTrace,{once:true});tx.addEventListener('abort',endTrace,{once:true});
+  const endSync=traceBegin('beat.idb.enqueue','sync');
   const at=Date.now();
   store.put({id,env,bands,drop,edges,grid,structure,bytes,at});
   meta.put({id,bytes,at});
-  const req=meta.getAll();
+  const req=meta.getAll();endSync();
   req.onsuccess=()=>{
     let total=0;
     req.result.sort((a,b)=>b.at-a.at).forEach((v,i)=>{
@@ -87,7 +92,43 @@ async function saveAnalysis(id,env,bands,drop,edges,grid,structure) {
   };
 }
 
-let analysing = false, queued = null;
+let analysing=false,queued=null,worker=null,workerJob=null;
+function disposeWorker(){
+  if(worker){worker.terminate();worker=null;}
+}
+function cancelWorkerIfStale(){
+  if(workerJob&&(document.hidden||current()?.id!==workerJob.id||energyLevel()>=3)){
+    const job=workerJob;workerJob=null;disposeWorker();
+    job.reject(new DOMException('Cancelled','AbortError'));
+    console.info('[beat-worker] cancelled',job.id);
+  }
+}
+window.addEventListener('mtb-track-change',cancelWorkerIfStale);
+document.addEventListener('visibilitychange',cancelWorkerIfStale);
+window.addEventListener('mtb-energy',cancelWorkerIfStale);
+function runWorker(id,decoded){
+  return new Promise((resolve,reject)=>{
+    try{
+      if(!worker)worker=new Worker(new URL('./beat.worker.js',import.meta.url),{type:'module'});
+      worker.onmessage=({data})=>{
+        if(!workerJob||data.id!==workerJob.id)return;
+        const job=workerJob;workerJob=null;
+        if(data.error)job.reject(Error(data.error));else job.resolve(data);
+      };
+      worker.onerror=e=>{
+        const job=workerJob;workerJob=null;disposeWorker();
+        job?.reject(Error(e.message||'worker failed'));
+      };
+      const end=traceBegin('beat.pcm.transfer','sync');
+      try{
+        // AudioBuffer backing memory belongs to WebKit; transfer a dedicated PCM copy.
+        const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i).slice());
+        workerJob={id,resolve,reject};
+        worker.postMessage({id,channels,rate:decoded.sampleRate},channels.map(ch=>ch.buffer));
+      }finally{end();}
+    }catch(e){workerJob=null;disposeWorker();reject(e);}
+  });
+}
 function analyse(id, parts, mime) {
   if (energyLevel() >= 3 || !id || envs.has(id) || !parts?.length || document.hidden || current()?.id !== id) return;
   queued = { id, parts, mime };
@@ -126,92 +167,39 @@ async function analyseNow(id, parts, mime) {
     const bytes = await new Blob(parts, { type: (mime || '').split(';')[0] }).arrayBuffer();
     const finishDecode = profJob('beat.decode');
     const decoded = await new OAC(1, RATE, RATE).decodeAudioData(bytes).finally(()=>finishDecode(bytes.byteLength));
-    // Decode once; filter in cooperative slices instead of nine offline contexts.
-    const obsolete = () => energyLevel() >= 3 || document.hidden || current()?.id !== id;
-    if (obsolete()) return;
-    const edges=measureEdges(decoded);
-    rememberEdges(id,edges);
-    const B = BAND_HZ.length;
-    const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
-    const rate=decoded.sampleRate,frame=Math.max(1,Math.round(rate*.02));
-    // Biquad filtering directly into RMS frames, no full filtered audio buffers.
-    const filterRms=async(type,hz,q=1)=>{
-      const finish=profJob('beat.filter.'+hz);
-      try{
-        const omega=2*Math.PI*Math.min(hz,rate*.499)/rate,c=Math.cos(omega),sn=Math.sin(omega);
-        const alpha=sn/(2*(type==='bandpass'?q:Math.pow(10,q/20)));
-        const a0=1+alpha,a1=-2*c/a0,a2=(1-alpha)/a0;
-        const b0=(type==='lowpass'?(1-c)/2:type==='highpass'?(1+c)/2:alpha)/a0;
-        const b1=type==='bandpass'?0:(type==='lowpass'?2*b0:-2*b0),b2=type==='bandpass'?-b0:b0;
-        const out=new Float32Array(Math.floor(decoded.length/frame));
-        let z1=0,z2=0,deadline=performance.now()+6;
-        for(let i=0;i<out.length;i++){
-          let sum=0;
-          for(let j=i*frame,end=j+frame;j<end;j++){
-            let x=0;for(const ch of channels)x+=ch[j];x/=channels.length;
-            const y=b0*x+z1;z1=b1*x-a1*y+z2;z2=b2*x-a2*y;sum+=y*y;
-          }
-          out[i]=Math.sqrt(sum/frame);
-          if((i&63)===63&&performance.now()>=deadline){
-            await new Promise(resolve=>setTimeout(resolve,0));
-            if(obsolete())return null;
-            deadline=performance.now()+6;
-          }
-        }
-        return out;
-      }finally{finish();}
-    };
-    const bassEnergy=await filterRms('lowpass',150);
-    if (!bassEnergy||obsolete()) return;
-    const bands = [];
-    for (let b = 0; b < B; b++) {
-      const hz = BAND_HZ[b];
-      const e=await filterRms(hz<100?'lowpass':hz>3500?'highpass':'bandpass',hz,1.1);
-      if(!e||obsolete())return;
-      const sorted = e.slice().sort();
-      const p = sorted[Math.floor(sorted.length * 0.985)] || 1e-6;
-      for (let i = 0; i < e.length; i++) e[i] = Math.min(1, Math.pow(e[i] / p, 0.8));
-      bands.push(e);
-    }
-    spectra.set(id, bands);
-    // Drop / chorus: the biggest sustained jump in overall energy (4 s windows), after the intro.
-    try {
-      const n = bands[0].length, W = 200; // 200 frames = 4 s
-      const energy = new Float32Array(n);
-      for (let i = 0; i < n; i++) { let e = 0; for (const b of bands) e += b[i]; energy[i] = e; }
-      const pre = new Float32Array(n + 1);
-      for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + energy[i];
-      const avg = (a, b) => (pre[Math.min(n, b)] - pre[Math.max(0, a)]) / Math.max(1, Math.min(n, b) - Math.max(0, a));
-      let best = -1, bestI = -1;
-      for (let i = Math.floor(n * 0.12); i < n * 0.85; i += 10) {
-        const jump = avg(i, i + W) - avg(i - W, i);
-        const score = jump + avg(i, i + W) * 0.25;
-        if (score > best) { best = score; bestI = i; }
-      }
-      if (bestI > 0) drops.set(id, bestI / 50);
-      while (drops.size > 20) drops.delete(drops.keys().next().value);
-    } catch { /* no drop */ }
-    dropSubs.forEach((f) => f());
-    while (spectra.size > 3) spectra.delete(spectra.keys().next().value);
-    const n = bassEnergy.length;
-    const energy = bassEnergy;
-    // onset = energy above the local (0.5 s) average, normalised by a high percentile
-    const env = new Float32Array(n);
-    let avg = energy[0] || 0;
-    for (let i = 0; i < n; i++) { avg = avg * 0.96 + energy[i] * 0.04; env[i] = Math.max(0, energy[i] - avg * 1.08); }
-    const sorted = env.slice().sort();
-    const p = sorted[Math.floor(sorted.length * 0.97)] || 1e-6;
-    for (let i = 0; i < n; i++) env[i] = Math.min(1, env[i] / p);
-    envs.set(id, env);
-    pending.delete(id);
-    while (envs.size > 3) envs.delete(envs.keys().next().value);
-    const grid=keepGrid(id,env);
-    const structure=keepStructure(id,bands,env);
-    void saveAnalysis(id,env,bands,drops.get(id),edges,grid,structure).catch(()=>{});
-    if(structure)console.info('[beat] structure',id,structure.sections.length,'sections');
-    console.info('[beat] analysed', id, n, 'frames');
+    const obsolete=()=>energyLevel()>=3||document.hidden||current()?.id!==id;
+    if(obsolete())return;
+    let result;
+    const finishWorker=profJob('beat.worker');
+    try{
+      const data=await runWorker(id,decoded);
+      result=data.result;
+      console.info('[beat-worker] complete',JSON.stringify({id,ms:data.workerMs,stages:data.stages}));
+    }catch(e){
+      if(obsolete()||e?.name==='AbortError')return;
+      console.warn('[beat-worker] fallback',e?.message);
+      const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
+      result=await computeBeat(channels,decoded.sampleRate,{obsolete,yieldWork:true});
+    }finally{finishWorker();}
+    if(obsolete())return;
+    const applyEnd=traceBegin('beat.apply','sync');
+    const {env,bands,drop,edges,grid,structure}=result;
+    try{
+      envs.set(id,env);spectra.set(id,bands);rememberEdges(id,edges);
+      if(grid){grids.delete(id);grids.set(id,grid);while(grids.size>24)grids.delete(grids.keys().next().value);}
+      if(structure){structures.delete(id);structures.set(id,structure);while(structures.size>12)structures.delete(structures.keys().next().value);}
+      if(Number.isFinite(drop))drops.set(id,drop);
+      while(envs.size>3)envs.delete(envs.keys().next().value);
+      while(spectra.size>3)spectra.delete(spectra.keys().next().value);
+      while(drops.size>20)drops.delete(drops.keys().next().value);
+      pending.delete(id);dropSubs.forEach(f=>f());
+      void saveAnalysis(id,env,bands,drops.get(id),edges,grid,structure).catch(()=>{});
+      if(structure)console.info('[beat] structure',id,structure.sections.length,'sections');
+      console.info('[beat] analysed',id,env.length,'frames');
+    }finally{applyEnd();}
     if (current()?.id === id) status('');
   } catch (e) {
+    if(e?.name==='AbortError')return;
     console.warn('[beat] analyse failed', e?.message || e);
     if (current()?.id === id) status('nie da się przeanalizować tego utworu');
   } finally { busy.delete(id); finishProfile(); }

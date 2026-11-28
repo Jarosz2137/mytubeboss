@@ -1,3 +1,4 @@
+import {traceBegin,lagTrace} from './lagTrace.js';
 import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } from './profiler.js';
 // Lifecycle probe: logs what is actually alive in each app state, so "Kopiuj logi" shows
 // whether anything keeps working in the background (instead of guessing).
@@ -42,14 +43,23 @@ const during = () => {
 // Main-thread lag: a 250 ms timer that fires late = the CPU was busy with our JS / layout.
 let lagSum = 0, lagN = 0, lagMax = 0, expect = performance.now() + 250;
 setInterval(() => {
-  const now = performance.now(), lag = Math.max(0, now - expect);
-  expect = now + 250;
+  const now=performance.now(),from=expect,lag=Math.max(0,now-from);
+  expect=now+250;
   if (document.hidden || !visible) return;
   lagSum += lag; lagN++; if (lag > lagMax) lagMax = lag;
-  if (lag > 120) console.log(`[life] SKOK: wątek zablokowany ${Math.round(lag)} ms, w trakcie: ${during()}`);
+  if(lag>120){
+    console.log(`[life] SKOK: wątek zablokowany ${Math.round(lag)} ms, ostatnie logi: ${during()}`);
+    const trace=lagTrace(from,now);
+    for(const [kind,items] of Object.entries(trace)){
+      // Separate bounded records, so the Blackbox does not truncate the evidence.
+      if(!items.length)console.info('[lag-trace]',kind,'none');
+      else for(const item of items)console.info('[lag-trace]',kind,JSON.stringify(item));
+    }
+  }
 }, 250);
 
 function snapshot(tag) {
+  const endTrace=traceBegin('life.snapshot','sync');
   const start = performance.now();
   const anims = document.getAnimations?.() || [];
   const active = anims.filter((a) => a.playState === 'running');
@@ -74,6 +84,7 @@ function snapshot(tag) {
   profReport(anims);
   const overhead = performance.now()-start;
   if (overhead > 8) console.info('[life] snapshot overhead '+overhead.toFixed(2)+' ms');
+  endTrace();
   frames = 0; slowF = 0; worstF = 0; frameMs = 0; samples = []; lastF = null; windowStart = performance.now(); lagSum = 0; lagN = 0; lagMax = 0;
 }
 
@@ -90,3 +101,10 @@ document.addEventListener('visibilitychange', () => {
 });
 ['play', 'pause'].forEach((ev) => audioElement.addEventListener(ev, () => snapshot(`audio ${ev}`)));
 probe = setInterval(() => snapshot(document.hidden ? 'w tle (co 30 s)' : 'na wierzchu (co 30 s)'), 30000);
+
+// WebKit may not implement Long Tasks; never assume that absence means no stalls.
+try{
+  if(globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')){
+    new PerformanceObserver(list=>{for(const entry of list.getEntries())console.info('[lag-longtask]',JSON.stringify({start:Math.round(entry.startTime),ms:Math.round(entry.duration),name:entry.name}));}).observe({type:'longtask',buffered:true});
+  }
+}catch{}

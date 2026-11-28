@@ -1,3 +1,4 @@
+import {traceBegin} from './lagTrace.js';
 // Keeps the last few hundred console lines so they can be copied from the app.
 import { Logger, LogLevel } from 'googlevideo/utils';
 
@@ -16,7 +17,8 @@ const redact = s => s.replace(/https?:\/\/[^\s"<>]+/g,'[url]').slice(0,700);
 function flush() {
   if(timer !== null) { clearTimeout(timer); timer=null; }
   if(!dirty) return;
-  try { localStorage.setItem(KEY, JSON.stringify({session,at:new Date().toISOString(),hidden:document.hidden,lines:trail})); dirty=false; } catch {}
+  const end=traceBegin('blackbox.flush','sync');
+  try { localStorage.setItem(KEY, JSON.stringify({session,at:new Date().toISOString(),hidden:document.hidden,lines:trail})); dirty=false; } catch {} finally{end();}
 }
 function record(line, urgent=false) {
   trail.push(redact(line)); if(trail.length>100) trail.shift();

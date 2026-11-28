@@ -1,3 +1,4 @@
+import {traceBegin,tracePoint} from './lagTrace.js';
 import { buildMusicDNA } from './musicDNA.js';
 import { energyLevel } from './energy.js';
 import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } from './profiler.js';
@@ -1626,7 +1627,7 @@ function NowPlaying({ open, onClose, onOpen, sheetRef }) {
   useEffect(() => { restoreBeat(); }, []);
   useLayoutEffect(() => {setBeatTarget(open?sheet.current:null);return()=>setBeatTarget(null);}, [t?.id,p.mode,open,showLyrics,showQueue]);
   // Only one screen animates at a time: the player when open, the app behind it otherwise.
-  useEffect(() => { document.documentElement.classList.toggle('np-open', !!open); window.dispatchEvent(new Event('mtb-render-wake')); }, [open]);
+  useEffect(() => {const end=traceBegin('view.player.css-switch','sync');try{document.documentElement.classList.toggle('np-open',!!open);window.dispatchEvent(new Event('mtb-render-wake'));}finally{end();}},[open]);
 
   // Move the single <video> engine into view when in video mode.
   useEffect(() => {
@@ -1958,7 +1959,23 @@ export default function App() {
   const [fresh, setFresh] = useState({ home: 0, search: 0, library: 0 });
   const bump = (t) => setFresh((f) => ({ ...f, [t]: (f[t] || 0) + 1 }));
   const [stack, setStack] = useState([]);
-  const [npOpen, setNpOpen] = useState(false);
+  const [npOpen, setNpOpenState]=useState(false);
+  const viewTrace=useRef(null);
+  const setNpOpen=next=>{
+    if(next===npOpen)return;
+    viewTrace.current?.end();
+    viewTrace.current={next,end:traceBegin(next?'view.open.request':'view.close.request','async')};
+    setNpOpenState(next);
+  };
+  useLayoutEffect(()=>{
+    const job=viewTrace.current;
+    tracePoint(npOpen?'view.open.commit':'view.close.commit');
+    if(!job||job.next!==npOpen)return;
+    job.end();viewTrace.current=null;
+    const end=traceBegin(npOpen?'view.open.next-frame':'view.close.next-frame','async');
+    const raf=requestAnimationFrame(()=>end());
+    return()=>{cancelAnimationFrame(raf);end();};
+  },[npOpen]);
   const homeNeedsRefresh = useRef(false);
   const homeLastListenRefresh = useRef(0);
   useEffect(() => { const mark = () => { homeNeedsRefresh.current = true; }; window.addEventListener('mtb-listened', mark); return () => window.removeEventListener('mtb-listened', mark); }, []);

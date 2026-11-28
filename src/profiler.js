@@ -1,3 +1,4 @@
+import {traceBegin} from './lagTrace.js';
 // Opt-in diagnostics; synchronous timings are CPU-side, async timings are elapsed wall time.
 let enabled = false;
 const stats = new Map(), jobs = new Map(), isolated = new Set();
@@ -8,9 +9,10 @@ export function profEnd(name, start, bytes = 0) {
   s.n++; s.total+=ms; s.max=Math.max(s.max,ms); s.bytes+=bytes; stats.set(name,s);
 }
 export function profJob(name) {
-  if (!enabled) return () => {};
-  const start=performance.now(), token={name,start}; jobs.set(token,token);
-  return (bytes=0) => { jobs.delete(token); profEnd(name,start,bytes); };
+  const traceEnd=traceBegin(name,'async');
+  if(!enabled)return traceEnd;
+  const start=performance.now(), token={name,start};jobs.set(token,token);
+  return (bytes=0)=>{traceEnd();jobs.delete(token);profEnd(name,start,bytes);};
 }
 export function profReport(anims) {
   if (!enabled) return;
