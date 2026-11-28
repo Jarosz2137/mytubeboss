@@ -8,7 +8,7 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { useCoverColors, coverColors } from './colors.js';
 import { getLogs, clearLogs } from './debuglog.js';
 import {
-  usePlayer, current, playList, addNext, addLast, getAudioDetails, setSmartTransition, hasNativeAutomix, setNativeAutomix, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
+  usePlayer, discoveryAudioBusy, current, playList, addNext, addLast, getAudioDetails, setSmartTransition, hasNativeAutomix, setNativeAutomix, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
   cycleRepeat, toggleShuffle, toggleLike, useTime, togglePip, pickOutput, dismissLoginPrompt, pipIfVideo, RATES, setRate, setSleep, readListeningHistory,
 } from './player.js';
 import { setBeat, beatOn, onBeat, setBeatTarget, restoreBeat, beatStatus, bandLevels, onFrame, dropTime, onDrop, beatGrid, beatStructure, beatSection } from './beat.js';
@@ -761,7 +761,20 @@ function DiscoverySheet(){
   const activeId=usePlayer(s=>s.queue[s.index]?.id);
   useEffect(()=>{
     if(!activeId)return;
-    discoverTracks(activeId).catch(()=>{});
+    let cancelled=false, timer;
+    const run=()=>{
+      if(cancelled||current()?.id!==activeId)return;
+      const cached=discoveryCache.get(activeId);
+      if(cached&&Date.now()-cached.at<300000)return;
+      if(discoveryPending.has(activeId))return;
+      if(document.hidden||discoveryAudioBusy()||discoveryPending.size){
+        timer=setTimeout(run,750);
+        return;
+      }
+      discoverTracks(activeId).catch(()=>{});
+    };
+    timer=setTimeout(run,1500);
+    return()=>{cancelled=true;clearTimeout(timer);};
   },[activeId]);
   const [seed,setSeed]=useState(null);
   const [items,setItems]=useState(null);
