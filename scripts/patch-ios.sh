@@ -37,6 +37,14 @@ if ! grep -q "class MTBAutomixPlugin" "$DELEGATE"; then
   printf '\n' >> "$DELEGATE"
   cat native/ios/MTBAutomix.swift >> "$DELEGATE"
 fi
+if ! grep -q "class MTBVoicePlugin" "$DELEGATE"; then
+  printf '\n' >> "$DELEGATE"
+  cat native/ios/MTBVoice.swift >> "$DELEGATE"
+fi
+/usr/libexec/PlistBuddy -c "Delete :NSMicrophoneUsageDescription" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string Mikrofon służy wyłącznie do poleceń głosowych w trybie WRUUM WRUUM." "$PLIST"
+/usr/libexec/PlistBuddy -c "Delete :NSSpeechRecognitionUsageDescription" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string Polecenia rozpoznaje system iOS, lokalnie lub przez usługę Apple, zależnie od dostępności." "$PLIST"
 STORY="ios/App/App/Base.lproj/Main.storyboard"
 perl -pi -e 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="MTBBridgeViewController" customModule="App" customModuleProvider="target"/' "$STORY"
 grep -q "MTBBridgeViewController" "$STORY" && echo "Google login plugin wired"

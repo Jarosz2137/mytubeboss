@@ -23,6 +23,9 @@ jobs:
         run: |
           grep -n "AVAudioSession" ios/App/App/AppDelegate.swift
           grep -n "class GoogleLoginPlugin" ios/App/App/AppDelegate.swift
+          grep -n "class MTBVoicePlugin" ios/App/App/AppDelegate.swift
+          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" ios/App/App/Info.plist
           grep -n "MTBBridgeViewController" ios/App/App/Base.lproj/Main.storyboard
           /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" ios/App/App/Info.plist
       - run: npx cap sync ios

@@ -1,6 +1,7 @@
 import {traceBegin,tracePoint} from './lagTrace.js';
 import { buildMusicDNA } from './musicDNA.js';
 import {carCommand,carRecommendations} from './carCommands.js';
+import {nativeVoiceAvailable,voiceToken,nativeListen,nativeStop} from './nativeVoice.js';
 import { energyLevel } from './energy.js';
 import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } from './profiler.js';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, memo } from 'react';
@@ -1375,6 +1376,7 @@ function CarDashboard({onClose}){
   const recognition=useRef(null),voiceTimer=useRef(0),wake=useRef(null),wakeWanted=useRef(false),wakePending=useRef(false);
   const actions=useRef(null);
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const nativeVoice=nativeVoiceAvailable(),canVoice=nativeVoice||!!Speech;
   const canWake=typeof navigator.wakeLock?.request==='function';
   const refreshHistory=()=>{
     readListeningHistory().then(rows=>{if(live.current)setHistory(buildMusicDNA(rows,30).ranked);}).catch(()=>{if(live.current)setHistory([]);});
@@ -1382,7 +1384,8 @@ function CarDashboard({onClose}){
   const stopVoice=()=>{
     clearTimeout(voiceTimer.current);
     const r=recognition.current;recognition.current=null;
-    if(r){r.onresult=r.onerror=r.onend=null;try{r.abort();}catch{}}
+    if(r?.nativeToken)void nativeStop(r.nativeToken).catch(()=>{});
+    else if(r){r.onresult=r.onerror=r.onend=null;try{r.abort();}catch{}}
     if(live.current)setListening(false);
   };
   const releaseWake=()=>{
@@ -1448,7 +1451,20 @@ function CarDashboard({onClose}){
   };
   const voice=()=>{
     if(recognition.current){stopVoice();setNotice('Mikrofon wyłączony');return;}
-    if(!Speech||document.hidden){setNotice('Rozpoznawanie mowy niedostępne w tej wersji.');return;}
+    if(!canVoice||document.hidden){setNotice('Rozpoznawanie mowy niedostępne w tej wersji.');return;}
+    if(nativeVoice){
+      const r={nativeToken:voiceToken()};recognition.current=r;setListening(true);setNotice('Słucham…');
+      void nativeListen(r.nativeToken).then(result=>{
+        if(recognition.current!==r||!live.current||document.hidden)return;
+        recognition.current=null;setListening(false);
+        if(result.status==='ok'){
+          const cmd=carCommand(result.phrase);
+          if(cmd){setNotice('Polecenie rozpoznane');actions.current(cmd);}
+          else setNotice('Nie rozpoznano polecenia. Spróbuj np. „następna”.');
+        }else setNotice(({ 'speech-denied':'Zezwól na rozpoznawanie mowy w ustawieniach iOS.', 'mic-denied':'Zezwól na mikrofon w ustawieniach iOS.',timeout:'Koniec nasłuchiwania.',cancelled:'Mikrofon wyłączony',interrupted:'Nasłuchiwanie przerwane.'})[result.status]||'Rozpoznawanie mowy niedostępne.');
+      }).catch(()=>{if(recognition.current===r&&live.current){stopVoice();setNotice('Błąd natywnego mikrofonu.');}});
+      return;
+    }
     try{
       const r=new Speech();recognition.current=r;r.lang='pl-PL';r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
       r.onresult=e=>{
@@ -1484,8 +1500,8 @@ function CarDashboard({onClose}){
       <button disabled={!t} className={p.liked[t?.id]?'on':''} aria-label="Ulubione" aria-pressed={!!p.liked[t?.id]} onClick={()=>{tap();if(t)void toggleLike(t);}}>{p.liked[t?.id]?Icon.heart:Icon.heartO}<span>Polubione</span></button>
       <button disabled={!history?.length} onClick={()=>{tap();familiar();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 3c16 0 0 18 16 18M20 3C4 3 20 21 4 21M7 6h10M9 10h6M9 14h6M7 18h10"/></svg><span>Moje hity</span></button>
       <button disabled={!t||busy} onClick={()=>{tap();void discover();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span>Odkrywaj</span></button>
-      <button className={listening?'on voice-on':''} disabled={!Speech} onClick={voice} aria-pressed={listening} aria-label={listening?'Zatrzymaj nasłuchiwanie':'Polecenie głosowe'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8"/></svg><span>{listening?'Słucham':Speech?'Głos':'Głos niedost.'}</span></button>
-      </div><div className="car-notice" role="status">{notice||(Speech?'Głos na żądanie: „następna”, „pauza”, „moje hity”.':'Sterowanie głosowe wymaga obsługi systemowej.')}</div></div>
+      <button className={listening?'on voice-on':''} disabled={!canVoice} onClick={voice} aria-pressed={listening} aria-label={listening?'Zatrzymaj nasłuchiwanie':'Polecenie głosowe'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8"/></svg><span>{listening?'Słucham':canVoice?'Głos':'Głos niedost.'}</span></button>
+      </div><div className="car-notice" role="status">{notice||(canVoice?'Głos na żądanie: „następna”, „pauza”, „moje hity”.':'Sterowanie głosowe wymaga obsługi systemowej.')}</div></div>
   </div>;
 }
 
