@@ -699,6 +699,69 @@ function ImportSheet({ onClose, onDone }) {
 }
 
 // "Add to playlist" sheet, opened from anywhere via openAddSheet(track)
+const discoveryCache=new Map(), discoveryPending=new Map();
+let discoveryGeneration=0;
+yt.onAuthEvent(()=>{discoveryGeneration++;discoveryCache.clear();discoveryPending.clear();});
+function openDiscovery(track){if(track?.id)window.dispatchEvent(new CustomEvent('mtb-discovery',{detail:track}));}
+function discoverTracks(id,refresh=false){
+  const cached=discoveryCache.get(id);
+  if(!refresh&&cached&&Date.now()-cached.at<300000)return Promise.resolve(cached.tracks);
+  if(discoveryPending.has(id))return discoveryPending.get(id);
+  const generation=discoveryGeneration;
+  const job=yt.upNext(id).then(items=>{
+    const seen=new Set([id]);
+    const tracks=items.filter(t=>{if(!yt.isPlayable(t)||!t.id||seen.has(t.id))return false;seen.add(t.id);return true;}).slice(0,12);
+    if(generation!==discoveryGeneration)return [];
+    discoveryCache.delete(id);discoveryCache.set(id,{at:Date.now(),tracks});
+    while(discoveryCache.size>8)discoveryCache.delete(discoveryCache.keys().next().value);
+    console.info('[discovery] ready',id,tracks.length);
+    return tracks;
+  }).finally(()=>{if(discoveryPending.get(id)===job)discoveryPending.delete(id);});
+  discoveryPending.set(id,job);
+  return job;
+}
+function DiscoverySheet(){
+  const [seed,setSeed]=useState(null);
+  const [items,setItems]=useState(null);
+  const [error,setError]=useState(false);
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{
+    const f=e=>{setItems(null);setError(false);setRetry(0);setSeed({...e.detail});};
+    window.addEventListener('mtb-discovery',f);
+    const off=yt.onAuthEvent(()=>setSeed(null));
+    return()=>{window.removeEventListener('mtb-discovery',f);off?.();};
+  },[]);
+  useEffect(()=>{
+    if(!seed)return;
+    let live=true;
+    setItems(null);setError(false);
+    discoverTracks(seed.id,retry>0).then(t=>{if(live)setItems(t);}).catch(()=>{if(live)setError(true);});
+    return()=>{live=false;};
+  },[seed,retry]);
+  if(!seed)return null;
+  const close=()=>setSeed(null);
+  const play=i=>{tap();playList(items,i);close();};
+  return <div className="sheet-backdrop" onClick={close}>
+    <div className="sheet discovery-sheet" role="dialog" aria-modal="true" aria-label="Music Discovery" onClick={e=>e.stopPropagation()}>
+      <div className="np-grabber"/>
+      <div className="tm-kicker">BOSS / DISCOVERY <button aria-label="Zamknij" onClick={close}>×</button></div>
+      <div className="discovery-intro"><h3>Odkrywaj dalej.</h3><p>Muzyka polecana na podstawie tego utworu.</p></div>
+      <div className="discovery-seed"><Cover src={seed.thumb}/><div><small>PUNKT WYJŚCIA</small><b>{seed.title}</b><span>{seed.subtitle}</span></div></div>
+      {error?<div className="discovery-empty">Nie udało się pobrać rekomendacji.<button onClick={()=>setRetry(x=>x+1)}>Spróbuj ponownie</button></div>:items===null?<Loader/>:!items.length?<div className="discovery-empty">Brak rekomendacji dla tego utworu.<button onClick={()=>setRetry(x=>x+1)}>Odśwież</button></div>:<>
+        <div className="discovery-heading"><span>NASTĘPNY KIERUNEK</span><button onClick={()=>setRetry(x=>x+1)} aria-label="Odśwież rekomendacje"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M20 12a8 8 0 1 0-3 6"/></svg></button></div>
+        <div className="discovery-feature">
+          <button className="discovery-feature-main" onClick={()=>play(0)}><Cover src={items[0].thumb}/><div><small>POLECANE</small><b>{items[0].title}</b><span>{items[0].subtitle}</span></div><i><svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z"/></svg></i></button>
+          <button className="discovery-add" aria-label="Dodaj polecany utwór jako następny" onClick={()=>{tap();addNext(items[0]);close();}}>{Icon.plus}</button>
+        </div>
+        <div className="discovery-list">{items.slice(1).map((t,i)=><div className="discovery-row" key={t.id}>
+          <button className="discovery-track" onClick={()=>play(i+1)}><Cover src={t.thumb}/><span><b>{t.title}</b><small>{t.subtitle}</small></span></button>
+          <button className="discovery-add" aria-label={'Zagraj następnie '+t.title} onClick={()=>{tap();addNext(t);close();}}>{Icon.plus}</button>
+        </div>)}</div>
+        <button className="discovery-mix" onClick={()=>play(0)}><svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z"/></svg>Odtwórz miks <small>{items.length} utworów</small></button>
+      </>}
+    </div>
+  </div>;
+}
 function TrackMenu() {
   const [entry,setEntry]=useState(null);
   const [stats,setStats]=useState(null);
@@ -730,6 +793,7 @@ function TrackMenu() {
       </div>
       <div className="tm-list">
         {action('M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',isDownloaded(t.id)?'Usuń pobranie':'Pobierz offline',isDownloaded(t.id)?'Zapisane na urządzeniu':'Słuchaj bez internetu',()=>act(()=>isDownloaded(t.id)?removeDownload(t.id):downloadTracks([t])))}
+        {action('M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3z','Music Discovery','Odkryj podobne utwory',()=>act(()=>openDiscovery(t)))}
         {fromPlayer&&action('M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6M10 15v6','Narzędzia odtwarzacza','Drop · prędkość · timer · auto',()=>act(()=>window.dispatchEvent(new Event('mtb-tools'))))}
         {action('M4 19V9m5 10V5m6 14v-7m5 7V3','Szczegóły i statystyki',details?'Zwiń':'Audio · Twoje odsłuchy',()=>{tap();setDetails(v=>!v);})}
       </div>
@@ -1716,6 +1780,7 @@ function NowPlaying({ open, onClose, onOpen, sheetRef }) {
           <button className="transport-key skip" aria-label="Następny utwór" onClick={(e) => { animateControl(e.currentTarget,"next"); tap(); setSlide('from-right'); next(); }}><svg viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(32 0) scale(-1 1)"><g className="transport-planes"><path d="M24 7 11 12v8l13 5z" opacity=".28"/><path d="M19 5 6 11v10l13 6z" opacity=".55"/><path d="M14 4 2.5 10v12L14 28z" fill="none"/></g></g></svg></button>
           <button className={'transport-key secondary'+(p.repeat!=='off'?' lit':'')} aria-label={p.repeat==='one'?'Powtarzaj utwór':p.repeat==='all'?'Powtarzaj kolejkę':'Powtarzanie wyłączone'} aria-pressed={p.repeat!=='off'} onClick={(e) => { animateControl(e.currentTarget,"repeat"); tap(); cycleRepeat(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11V8l4-3h14m-4-3 4 3-4 3M21 13v3l-4 3H3m4-3-4 3 4 3"/></svg>{p.repeat==='one'&&<b className="transport-one">1</b>}</button>
         </div>
+        {p.mode==='audio'&&<button className="np-discovery-link" onClick={()=>{tap();openDiscovery(t);}} aria-label="Odkryj podobną muzykę"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3z"/></svg><span>DISCOVERY</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6 6 6" transform="translate(-3 0)"/></svg></button>}
       </div>
     </div>
   );
@@ -1955,6 +2020,7 @@ export default function App() {
       <LoginPrompt />
       <OfflineBar />
       <TrackMenu />
+      <DiscoverySheet />
       <AddSheet />
       <VideoPop show={!npOpen} onOpen={() => setNpOpen(true)} />
       <NowPlaying sheetRef={sheetRef} open={npOpen} onClose={() => { pipIfVideo(); setNpOpen(false); }} onOpen={open} />
