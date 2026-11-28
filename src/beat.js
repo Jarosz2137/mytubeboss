@@ -9,7 +9,7 @@ import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } 
 // bass "kick" envelope (one value per 20 ms) and drive the pulse from the element's currentTime.
 // Playback itself never goes through Web Audio, so background play is unaffected.
 import { Preferences } from '@capacitor/preferences';
-import { audioElement, current } from './player.js';
+import { audioElement, current, discoveryAudioBusy } from './player.js';
 
 const RATE = 8000, FRAME = 160; // 20 ms frames
 const envs = new Map(); // track id -> Float32Array (0..1) bass kick envelope (BEAT)
@@ -87,16 +87,24 @@ async function saveAnalysis(id,env,bands,drop,edges,grid,structure) {
   };
 }
 
-let analysing = false, queued = null;
+let analysing = false, queued = null, analysisTimer = null;
 function analyse(id, parts, mime) {
   if (energyLevel() >= 3 || !id || envs.has(id) || !parts?.length || document.hidden || current()?.id !== id) return;
   queued = { id, parts, mime };
-  if (!analysing) void drainAnalysis();
+  if (!analysing && analysisTimer === null) void drainAnalysis();
 }
 async function drainAnalysis() {
+  if (discoveryAudioBusy()) {
+    analysisTimer = setTimeout(() => { analysisTimer = null; void drainAnalysis(); }, 750);
+    return;
+  }
   analysing = true;
   try {
     while (queued) {
+      if (discoveryAudioBusy()) {
+        analysisTimer = setTimeout(() => { analysisTimer = null; void drainAnalysis(); }, 750);
+        break;
+      }
       const job = queued; queued = null;
       if (!document.hidden && current()?.id === job.id) await analyseNow(job.id, job.parts, job.mime);
     }
