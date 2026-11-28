@@ -758,13 +758,12 @@ function discoverTracks(id,refresh=false){
   return job;
 }
 function DiscoverySheet(){
-  // Diagnostic A/B: manual Discovery only; leave audio prefetch untouched.
   const [seed,setSeed]=useState(null);
   const [items,setItems]=useState(null);
   const [error,setError]=useState(false);
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
-    const f=e=>{const cached=discoveryCache.get(e.detail.id);setItems(cached&&Date.now()-cached.at<300000?cached.tracks:null);setError(false);setRetry(0);setSeed({...e.detail});};
+    const f=e=>{setItems(null);setError(false);setRetry(0);setSeed({...e.detail});};
     window.addEventListener('mtb-discovery',f);
     const off=yt.onAuthEvent(()=>setSeed(null));
     return()=>{window.removeEventListener('mtb-discovery',f);off?.();};
@@ -772,8 +771,7 @@ function DiscoverySheet(){
   useEffect(()=>{
     if(!seed)return;
     let live=true;
-    const cached=discoveryCache.get(seed.id);
-    setItems(retry===0&&cached&&Date.now()-cached.at<300000?cached.tracks:null);setError(false);
+    setItems(null);setError(false);
     discoverTracks(seed.id,retry>0).then(t=>{if(live)setItems(t);}).catch(()=>{if(live)setError(true);});
     return()=>{live=false;};
   },[seed,retry]);

@@ -225,9 +225,6 @@ function sharedSabr(id, callbacks = {}, client = 'WEB') {
   return job.promise.finally(() => job.listeners.delete(callbacks));
 }
 const prefetching = new Set();
-let audioPriorityUntil = 0;
-// Background recommendations must yield to playback and audio downloads.
-export function discoveryAudioBusy() { return state.loading || inflight.size > 0 || prefetching.size > 0 || performance.now() < audioPriorityUntil; }
 async function prefetchNext() {
   if (energyLevel() >= 2) return;
   const nextTrack = state.queue[state.index + 1];
@@ -272,19 +269,7 @@ function makeMse(meta, startAt, token) {
   }
   const pump = () => {
     if (disposed || token !== loadToken || !sb || sb.updating) return;
-    if (queue.length) {
-      const now = media.currentTime || 0;
-      // Keep chunks until accepted; never silently discard audio on quota pressure.
-      try { sb.appendBuffer(queue[0]); queue.shift(); }
-      catch (e) {
-        if (e?.name === 'QuotaExceededError') {
-          if (sb.buffered.length && now > 30 && sb.buffered.start(0) < now-20) {
-            try { sb.remove(sb.buffered.start(0), now-20); } catch {}
-          }
-        } else { console.warn('[mse] append failed', e?.message); }
-      }
-      return;
-    }
+    if (queue.length) { try { sb.appendBuffer(queue.shift()); } catch (e) { console.warn('[mse] append failed', e?.message); } return; }
     if (ended && ms.readyState === 'open') { try { ms.endOfStream(); } catch { /* */ } }
   };
   const onOpen = () => {
@@ -304,13 +289,9 @@ function makeMse(meta, startAt, token) {
       pump();
   };
   ms.addEventListener('sourceopen', onOpen, { once: true });
-  media.addEventListener('timeupdate', pump);
-  media.addEventListener('seeking', pump);
   console.info('[mse] using', MS === window.MediaSource ? 'MediaSource' : 'ManagedMediaSource');
   activeMse = { push(c) { if (!disposed) { queue.push(c); pump(); } }, end() { ended = true; pump(); }, dispose() {
     disposed = true; queue.length = 0;
-    media.removeEventListener('timeupdate', pump);
-    media.removeEventListener('seeking', pump);
     ms.removeEventListener('sourceopen',onOpen);
     sb?.removeEventListener('updateend',onUpdate);
     try { if (sb?.updating && ms.readyState === 'open') sb.abort(); } catch {}
@@ -430,7 +411,6 @@ async function load(startAt = 0) {
   if(!listened || listened.track.id!==track.id) beginListen(track);
   if(listened) listened.last=null;
   const token = ++loadToken;
-  audioPriorityUntil = performance.now() + 4000;
   audioDetails=null;
   suppressErrors = true;
   releaseMedia();
