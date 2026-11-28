@@ -1,3 +1,4 @@
+import {BLACKBOX_LITE} from './debuglog.js';
 import {traceBegin,lagTrace} from './lagTrace.js';
 import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } from './profiler.js';
 // Lifecycle probe: logs what is actually alive in each app state, so "Kopiuj logi" shows
@@ -20,13 +21,13 @@ const count = (now) => {
   lastF = now;
   raf = requestAnimationFrame(count);
 };
-function startFrames() { if (visible && !raf) raf = requestAnimationFrame(count); }
+function startFrames() { if (!BLACKBOX_LITE && visible && !raf) raf = requestAnimationFrame(count); }
 startFrames();
 
 // What happened recently: every tagged log line ([beat], [prefetch], [SABR], [ota], ...) is remembered
 // for a few seconds, so a spike can say what it happened during.
 const recent = [];
-for (const k of ['log', 'info', 'warn']) {
+for (const k of BLACKBOX_LITE?[]:['log', 'info', 'warn']) {
   const orig = console[k].bind(console);
   console[k] = (...a) => {
     const m = typeof a[0] === 'string' && a[0].match(/^\[([a-zA-Z]+)\]/);
@@ -35,6 +36,7 @@ for (const k of ['log', 'info', 'warn']) {
   };
 }
 const during = () => {
+  if(BLACKBOX_LITE)return 'lite';
   const t = performance.now();
   const tags = [...new Set(recent.filter(([at]) => t - at < 4000).map(([, tag]) => tag))];
   return tags.length ? tags.join('+') : 'nic szczególnego';
@@ -59,6 +61,12 @@ setInterval(() => {
 }, 250);
 
 function snapshot(tag) {
+  if(BLACKBOX_LITE){
+    const now=performance.now();
+    console.log(`[life] ${tag}: mode=lite ukryta=${document.hidden} audio=${audioElement.paused?'pauza':'gra'} okno=${Math.round(now-windowStart)}ms lag_śr=${lagN?Math.round(lagSum/lagN):0}ms lag_max=${Math.round(lagMax)}ms`);
+    windowStart=now;lagSum=0;lagN=0;lagMax=0;
+    return;
+  }
   const endTrace=traceBegin('life.snapshot','sync');
   const start = performance.now();
   const anims = document.getAnimations?.() || [];
@@ -103,8 +111,9 @@ document.addEventListener('visibilitychange', () => {
 probe = setInterval(() => snapshot(document.hidden ? 'w tle (co 30 s)' : 'na wierzchu (co 30 s)'), 30000);
 
 // WebKit may not implement Long Tasks; never assume that absence means no stalls.
+console.info('[life] diagnostics mode='+ (BLACKBOX_LITE?'lite':'full'));
 try{
-  if(globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')){
+  if(!BLACKBOX_LITE && globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')){
     new PerformanceObserver(list=>{for(const entry of list.getEntries())console.info('[lag-longtask]',JSON.stringify({start:Math.round(entry.startTime),ms:Math.round(entry.duration),name:entry.name}));}).observe({type:'longtask',buffered:true});
   }
 }catch{}
