@@ -225,6 +225,8 @@ function sharedSabr(id, callbacks = {}, client = 'WEB') {
   return job.promise.finally(() => job.listeners.delete(callbacks));
 }
 const prefetching = new Set();
+// Background recommendations must yield to playback and audio downloads.
+export function discoveryAudioBusy() { return state.loading || inflight.size > 0 || prefetching.size > 0; }
 async function prefetchNext() {
   if (energyLevel() >= 2) return;
   const nextTrack = state.queue[state.index + 1];
