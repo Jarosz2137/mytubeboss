@@ -48,6 +48,7 @@ public class MTBAutomixPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegat
                   raw == AVAudioSession.InterruptionType.began.rawValue else { return }
             self.cancelFade()
             self.primary?.player.pause()
+            self.ticker?.invalidate(); self.ticker=nil
             self.emit("pause")
         })
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -272,7 +273,7 @@ public class MTBAutomixPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegat
                 b.player.currentTime=0;b.player.rate=1;b.player.volume=1
                 if b.player.play() { promote() } else { emit("ended") }
             }
-        } else { emit(flag ? "ended" : "error") }
+        } else { ticker?.invalidate();ticker=nil;emit(flag ? "ended" : "error") }
     }
     private func snapshot() -> [String:Any] {
         let p=primary?.player
@@ -293,8 +294,11 @@ public class MTBAutomixPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegat
             switch call.getString("action") ?? "" {
             case "stop": self.stopAll()
             case "clearNext": self.clearNext()
-            case "pause": self.cancelFade();self.primary?.player.pause();self.emit("pause")
-            case "play": if self.primary?.player.play()==true {self.emit("playing")}
+            case "pause": self.cancelFade();self.primary?.player.pause();self.ticker?.invalidate();self.ticker=nil;self.emit("pause")
+            case "play": if self.primary?.player.play()==true {self.startTicker();self.emit("playing")}
+            case "rate":
+                self.clearNext()
+                if let p=self.primary?.player {p.rate=Float(max(0.5,min(2,call.getDouble("position") ?? 1)))}
             case "seek":
                 self.cancelFade()
                 if let p=self.primary?.player {p.currentTime=max(0,min(p.duration,call.getDouble("position") ?? 0));self.emit("seeked")}

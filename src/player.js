@@ -1,3 +1,4 @@
+import { nativeAutomixAvailable, nativeStart, nativePrepare, nativeControl, onNativeAutomix } from './nativeAutomix.js';
 import { edgesFor, clearEdges } from './transition.js';
 import { energyLevel } from './energy.js';
 import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } from './profiler.js';
@@ -22,7 +23,11 @@ let el = audioEl;
 
 let smartEnabled=false;
 try{smartEnabled=localStorage.getItem('mtb_smart_transition')==='1';}catch{}
+let nativeEnabled=false;
+try{nativeEnabled=localStorage.getItem('mtb_native_automix')==='1';}catch{}
+const nativeAvailable=nativeAutomixAvailable();
 let state = {
+  nativeAutomix:nativeAvailable&&nativeEnabled,
   smartTransition:smartEnabled,
   queue: [],
   index: -1,
@@ -58,7 +63,15 @@ export function setSmartTransition(on){
   console.info('[transition]',on?'enabled':'disabled');
 }
 export const videoElement = videoEl;
-export const audioElement = audioEl;
+export let audioElement = audioEl;
+export const hasNativeAutomix=()=>nativeAvailable;
+export function setNativeAutomix(on){
+  if(!nativeAvailable)return;
+  set({nativeAutomix:!!on});
+  try{localStorage.setItem('mtb_native_automix',on?'1':'0');}catch{}
+  if(!on)resetNativeNext();
+  else if(nativeSession)void prefetchNext();
+}
 
 // Output picker (iPhone speaker / headphones / Bluetooth / AirPlay). The playing elements use
 // MSE with remote playback disabled, so we open the iOS route picker from a silent helper element;
@@ -79,7 +92,51 @@ export function pickOutput() {
 let loadToken = 0;
 let lastBlobUrl = null;
 let activeMse = null, cancelTry = null;
+let nativeSession=null,nativeReady=false,nativePrepared=null,nativeRevision=0;
+const nativeFailed=new Set();
+let nativePos=0,nativeDuration=0,nativePlaying=false,nativeSeeking=false,nativeAt=0,nativeRate=1;
+function tellNative(action,position){
+  const session=nativeSession;
+  if(!session)return Promise.resolve();
+  return nativeControl(session,action,position).catch(e=>{console.warn('[automix] control',action,e?.message);});
+}
+function signalNative(type){
+  nativeMedia.dispatchEvent(new Event(type));
+  if(type==='play'||type==='pause')audioEl.dispatchEvent(new Event(type));
+}
+const nativeMedia=Object.assign(new EventTarget(),{
+  play(){return tellNative('play');},
+  pause(){void tellNative('pause');},
+  removeAttribute(){},load(){}
+});
+Object.defineProperties(nativeMedia,{
+  paused:{get:()=>!nativePlaying},
+  seeking:{get:()=>nativeSeeking},
+  duration:{get:()=>nativeDuration},
+  currentTime:{get:()=>Math.min(nativeDuration,nativePos+(nativePlaying&&!nativeSeeking?Math.min(.3,(performance.now()-nativeAt)/1000)*nativeRate:0)),set:v=>{
+    if(!nativeSession||!Number.isFinite(v))return;
+    nativeSeeking=true;nativePos=Math.max(0,Math.min(v,nativeDuration));nativeAt=performance.now();
+    signalNative('seeking');void tellNative('seek',nativePos);
+  }},
+  playbackRate:{get:()=>nativeRate,set:v=>{if(Number.isFinite(v)&&nativeRate!==v){nativeRate=v;void tellNative('rate',v);}}},
+  defaultPlaybackRate:{get:()=>nativeRate,set:()=>{}},
+  src:{get:()=>nativeSession?'native:'+nativeSession:''},srcObject:{get:()=>null}
+});
+function resetNativeNext(){
+  nativeRevision++;nativePrepared=null;
+  if(nativeSession)void tellNative('clearNext');
+}
+function releaseNative(){
+  const session=nativeSession;
+  if(!session)return;
+  nativeRevision++;nativePrepared=null;nativeSession=null;nativeReady=false;
+  nativePlaying=false;nativeSeeking=false;
+  if(el===nativeMedia)el=audioEl;
+  audioElement=audioEl;
+  void nativeControl(session,'stop').catch(e=>console.warn('[automix] stop',e?.message));
+}
 function releaseMedia() {
+  releaseNative();
   cancelTry?.();
   activeMse?.dispose();
   activeMse = null;
@@ -128,7 +185,7 @@ function reuseReady(id) {
   return entry.r;
 }
 window.addEventListener('mtb-energy',trimReady);
-ytmod.onAuthEvent(()=>{ready.clear();readyBytes=0;clearEdges();});
+ytmod.onAuthEvent(()=>{ready.clear();readyBytes=0;clearEdges();nativeFailed.clear();resetNativeNext();});
 
 // Share in-flight downloads by track and client, replaying buffered chunks to a new consumer.
 const inflight = new Map();
@@ -171,12 +228,15 @@ const prefetching = new Set();
 async function prefetchNext() {
   if (energyLevel() >= 2) return;
   const nextTrack = state.queue[state.index + 1];
-  if (!nextTrack || ready.has(nextTrack.id) || prefetching.has(nextTrack.id)) return;
+  if (!nextTrack) return;
+  if(ready.has(nextTrack.id)){void prepareNativeNext();return;}
+  if(prefetching.has(nextTrack.id))return;
   prefetching.add(nextTrack.id);
   try {
     const r = await sharedSabr(nextTrack.id, {}, 'WEB');
     if (current()?.id !== nextTrack.id && state.queue[state.index+1]?.id === nextTrack.id) {
       rememberReady(nextTrack.id, r);
+      void prepareNativeNext();
     }
     console.info('[prefetch] ready', nextTrack.title);
   } catch (e) {
@@ -242,6 +302,73 @@ function makeMse(meta, startAt, token) {
   return activeMse;
 }
 
+function nativeEligible(){
+  return nativeAvailable&&state.nativeAutomix&&state.mode==='audio'&&!document.hidden&&energyLevel()<2&&rate===1&&!sleepAt&&!sleepEndOfTrack;
+}
+function nativeComplete(r){
+  return r?.parts?.length&&r.durationMs>0&&audioBytes(r)<=8*1048576&&audioBytes(r)>=r.durationMs*8;
+}
+const nativeListener=nativeAvailable?onNativeAutomix(handleNativeState).then(()=>true).catch(e=>{console.warn('[automix] listener',e?.message);return false;}):Promise.resolve(false);
+async function tryNative(track,media,startAt,token){
+  if(!nativeEligible()||!nativeComplete(media)||nativeFailed.has(track.id)||!await nativeListener||token!==loadToken)return false;
+  const session=String(token)+'-'+Date.now();
+  nativeSession=session;nativeReady=false;nativePos=startAt;nativeDuration=media.durationMs/1000;nativePlaying=false;nativeSeeking=false;nativeRate=1;nativeAt=performance.now();
+  audioEl.pause();audioEl.removeAttribute('src');try{audioEl.srcObject=null;}catch{}audioEl.load();
+  el=nativeMedia;audioElement=nativeMedia;
+  try{
+    const snapshot=await nativeStart(session,track.id,media,startAt,()=>nativeSession===session&&token===loadToken&&nativeEligible());
+    if(token!==loadToken||nativeSession!==session)return false;
+    nativeReady=true;
+    if(!nativePlaying)handleNativeState({...snapshot,event:'playing'});
+    console.info('[automix] native deck',track.id);
+    return true;
+  }catch(e){
+    if(token===loadToken&&nativeSession===session){nativeFailed.add(track.id);releaseNative();console.warn('[automix] web fallback',e?.message);}
+    return false;
+  }
+}
+async function prepareNativeNext(){
+  if(!nativeSession||!nativeReady||!nativeEligible()||state.repeat==='one')return;
+  const t=state.queue[state.index+1],media=t&&ready.get(t.id)?.r;
+  if(!t||t.id===current()?.id||!nativeComplete(media)||nativePrepared?.id===t.id)return;
+  const session=nativeSession,rev=++nativeRevision;
+  nativePrepared={id:t.id,media};
+  try{
+    const result=await nativePrepare(session,t.id,media,()=>nativeSession===session&&nativeRevision===rev&&state.queue[state.index+1]?.id===t.id&&nativeEligible()&&state.repeat!=='one');
+    if(nativeSession===session&&nativeRevision===rev)console.info('[automix] next ready',t.id,'synced',result.synced);
+  }catch(e){if(nativeSession===session&&nativeRevision===rev){nativePrepared=null;console.warn('[automix] prepare fallback',e?.message);}}
+}
+function handleNativeState(value){
+  if(!nativeSession||value.session!==nativeSession||el!==nativeMedia)return;
+  const kind=value.event;
+  if(kind==='advance'){
+    const next=state.queue[state.index+1];
+    if(!next||next.id!==value.id){
+      console.warn('[automix] queue changed, web fallback');
+      const id=current()?.id;if(id)nativeFailed.add(id);
+      const at=nativeMedia.currentTime;releaseNative();void load(at);return;
+    }
+    // Finalise only the outgoing session before adopting the new media clock.
+    flushListen();
+    const media=nativePrepared?.id===next.id?nativePrepared.media:ready.get(next.id)?.r;
+    nativePrepared=null;nativeRevision++;
+    beginListen(next);
+    set({index:state.index+1,loading:false,playing:true,error:'',guestLimited:false});
+    audioDetails=null;
+    if(media)announce(next.id,media);
+    updateMediaSession();
+  }else if(value.id!==current()?.id)return;
+  nativePos=Number(value.position)||0;nativeDuration=Number(value.duration)||nativeDuration;
+  nativeAt=performance.now();nativePlaying=!!value.playing;
+  if(kind==='mix'){console.info('[automix] overlap',JSON.stringify({seconds:value.overlap,synced:value.synced,rate:value.rate}));return;}
+  if(kind==='playing'||kind==='advance'){nativeSeeking=false;signalNative('play');signalNative('playing');}
+  else if(kind==='pause'){nativeSeeking=false;signalNative('pause');}
+  else if(kind==='seeked'){nativeSeeking=false;signalNative('seeked');}
+  else if(kind==='ended'){nativePlaying=false;signalNative('ended');return;}
+  else if(kind==='error'){const id=current()?.id;if(id)nativeFailed.add(id);const at=nativePos;releaseNative();void load(at);return;}
+  signalNative('timeupdate');
+  if(kind==='advance')void prefetchNext();
+}
 function blobOf(r) {
   return URL.createObjectURL(new Blob(r.parts, { type: r.mime.split(';')[0] }));
 }
@@ -302,6 +429,8 @@ async function load(startAt = 0) {
     if (token !== loadToken) return;
     if (off?.parts?.length) {
       if (off.durationMs) setTime({ duration: off.durationMs / 1000 });
+      if(await tryNative(track,off,startAt,token)){announce(track.id,off);done();return;}
+      if(token!==loadToken)return;
       const ctl = makeMse(off, startAt, token);
       if (ctl) { off.parts.forEach((c) => ctl.push(c)); ctl.end(); announce(track.id, off); done(); return; }
     }
@@ -310,6 +439,8 @@ async function load(startAt = 0) {
     if (pre) {
       announce(track.id, pre);
       if (pre.durationMs) setTime({ duration: pre.durationMs / 1000 });
+      if(await tryNative(track,pre,startAt,token)){done();return;}
+      if(token!==loadToken)return;
       const ctl = makeMse(pre, startAt, token);
       if (ctl) { pre.parts.forEach((c) => ctl.push(c)); ctl.end(); done(); return; }
       if (await tryPlay(blobOf(pre), startAt, token)) { done(); return; }
@@ -431,7 +562,9 @@ export function playNow(track) {
 export function addNext(track) {
   const q = state.queue.slice();
   q.splice(state.index + 1, 0, track);
+  resetNativeNext();
   set({ queue: q });
+  if(nativeSession)void prefetchNext();
   if (state.index < 0) { set({ index: 0 }); load(); }
 }
 
@@ -439,6 +572,7 @@ export function addLast(track) {
   if(!track?.id)return;
   if(state.index<0){playList([track],0);return;}
   set({queue:[...state.queue,track]});
+  if(nativeSession)void prefetchNext();
 }
 let audioDetails=null;
 export const getAudioDetails=id=>audioDetails?.id===id?audioDetails:null;
@@ -453,7 +587,7 @@ function jumpAt(i,startAt){
   load(startAt);
 }
 function smartAllowed(){
-  return state.smartTransition && state.mode==='audio' && !document.hidden &&
+  return el===audioEl && state.smartTransition && state.mode==='audio' && !document.hidden &&
     energyLevel()<2 && !state.guestLimited && !sleepEndOfTrack && !sleepAt &&
     state.repeat!=='one' && rate===1 && !audioEl.webkitCurrentPlaybackTargetIsWireless;
 }
@@ -570,7 +704,7 @@ videoEl.addEventListener('pause', () => {
 });
 
 /* -------- element events -------- */
-const on = (type, fn) => [audioEl, videoEl].forEach((m) => m.addEventListener(type, (e) => { if (e.target === el) fn(e); }));
+const on = (type, fn) => [audioEl, videoEl, nativeMedia].forEach((m) => m.addEventListener(type, (e) => { if (e.target === el) fn(e); }));
 on('playing', () => set({ playing: true, loading: false }));
 on('pause', () => set({ playing: false }));
 on('waiting', () => set({ loading: true }));
@@ -582,6 +716,7 @@ export function setSleep(minutes) {
   sleepEndOfTrack = minutes === 'track';
   sleepAt = typeof minutes === 'number' && minutes > 0 ? Date.now() + minutes * 60000 : 0;
   set({ sleep: sleepEndOfTrack ? 'track' : sleepAt || 0 });
+  if(nativeSession){resetNativeNext();if(!sleepAt&&!sleepEndOfTrack)void prefetchNext();}
   if (sleepAt) sleepTimer = setInterval(() => { if (Date.now() >= sleepAt) { clearInterval(sleepTimer); sleepTimer = null; sleepAt = 0; sleepEndOfTrack = true; set({ sleep: 'track' }); } }, 5000);
 }
 export const sleepPending = () => sleepEndOfTrack;
@@ -593,6 +728,7 @@ let rate = 1;
 export const getRate = () => rate;
 export function setRate(r) {
   rate = r;
+  if(nativeSession){resetNativeNext();nativeMedia.playbackRate=r;if(r===1)void prefetchNext();}
   for (const m of [audioEl, videoEl]) {
     try { m.preservesPitch = false; m.webkitPreservesPitch = false; } catch { /* */ } // nightcore / slowed feel
     m.playbackRate = r; m.defaultPlaybackRate = r;
@@ -728,6 +864,7 @@ if ('mediaSession' in navigator) {
 
 export function cycleRepeat() {
   set({ repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' });
+  if(nativeSession){resetNativeNext();if(state.repeat!=='one')void prefetchNext();}
 }
 
 export function toggleShuffle() {
@@ -736,7 +873,8 @@ export function toggleShuffle() {
     const head = state.queue.slice(0, state.index + 1);
     const rest = state.queue.slice(state.index + 1);
     for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
-    set({ shuffle: true, queue: [...head, ...rest] });
+    resetNativeNext();set({ shuffle: true, queue: [...head, ...rest] });
+    if(nativeSession)void prefetchNext();
   } else set({ shuffle: false });
 }
 

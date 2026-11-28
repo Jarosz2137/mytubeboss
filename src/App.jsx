@@ -8,7 +8,7 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { useCoverColors, coverColors } from './colors.js';
 import { getLogs, clearLogs } from './debuglog.js';
 import {
-  usePlayer, current, playList, addNext, addLast, getAudioDetails, setSmartTransition, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
+  usePlayer, current, playList, addNext, addLast, getAudioDetails, setSmartTransition, hasNativeAutomix, setNativeAutomix, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
   cycleRepeat, toggleShuffle, toggleLike, useTime, togglePip, pickOutput, dismissLoginPrompt, pipIfVideo, RATES, setRate, setSleep, readListeningHistory,
 } from './player.js';
 import { setBeat, beatOn, onBeat, setBeatTarget, restoreBeat, beatStatus, bandLevels, onFrame, dropTime, onDrop } from './beat.js';
@@ -801,6 +801,7 @@ function DiscoverySheet(){
 }
 function TrackMenu() {
   const smart=usePlayer(s=>s.smartTransition);
+  const automix=usePlayer(s=>s.nativeAutomix);
   const [entry,setEntry]=useState(null);
   const [stats,setStats]=useState(null);
   const [details,setDetails]=useState(false);
@@ -832,6 +833,7 @@ function TrackMenu() {
       <div className="tm-list">
         {action('M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',isDownloaded(t.id)?'Usuń pobranie':'Pobierz offline',isDownloaded(t.id)?'Zapisane na urządzeniu':'Słuchaj bez internetu',()=>act(()=>isDownloaded(t.id)?removeDownload(t.id):downloadTracks([t])))}
         {action('M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3z','Music Discovery','Odkryj podobne utwory',()=>act(()=>openDiscovery(t)))}
+        {fromPlayer&&hasNativeAutomix()&&<button className="tm-action tm-smart" role="switch" aria-checked={automix} onClick={()=>{tap();setNativeAutomix(!automix);}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14m4-10v6m4-12v18m4-16v14m4-10v6M22 5v14"/></svg><span><b>Automix · beta</b><small>{automix?'Aktywny dla gotowych utworów':'Dwa kanały · miks około 2 sekund'}</small></span><i className={'tm-switch'+(automix?' on':'')}/></button>}
         {fromPlayer&&<button className="tm-action tm-smart" role="switch" aria-checked={smart} onClick={()=>{tap();setSmartTransition(!smart);}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l3-6 4 12 4-9 3 3h3"/></svg><span><b>Smart Transition</b><small>{smart?'Aktywne · pomijanie wykrytej ciszy':'Płynniejsza zmiana utworów · opcjonalne'}</small></span><i className={'tm-switch'+(smart?' on':'')}/></button>}
         {fromPlayer&&action('M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6M10 15v6','Narzędzia odtwarzacza','Drop · prędkość · timer · auto',()=>act(()=>window.dispatchEvent(new Event('mtb-tools'))))}
         {action('M4 19V9m5 10V5m6 14v-7m5 7V3','Szczegóły i statystyki',details?'Zwiń':'Audio · Twoje odsłuchy',()=>{tap();setDetails(v=>!v);})}
