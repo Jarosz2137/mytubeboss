@@ -74,14 +74,31 @@ function Wordmark({ size = 'md', showEgzey = true }) {
   );
 }
 
-function Splash() {
+function Splash({ homeStatus }) {
   const [gone, setGone] = useState(false);
   const [hide, setHide] = useState(false);
-  useEffect(() => {
-    const a = setTimeout(() => setHide(true), 1300);
-    const b = setTimeout(() => setGone(true), 1900);
-    return () => { clearTimeout(a); clearTimeout(b); };
+  const [minimum, setMinimum] = useState(false);
+  const started = useRef(performance.now());
+  const dismissed = useRef(false);
+  const dismiss = useCallback(reason => {
+    if(dismissed.current)return;
+    dismissed.current=true;
+    console.info('[splash] reveal',JSON.stringify({reason,ms:Math.round(performance.now()-started.current)}));
+    setHide(true);
   }, []);
+  useEffect(() => {
+    const min = setTimeout(() => setMinimum(true), 1300);
+    const max = setTimeout(() => dismiss('timeout'), 8000);
+    return () => { clearTimeout(min); clearTimeout(max); };
+  }, [dismiss]);
+  useEffect(() => {
+    if(minimum&&homeStatus)dismiss(homeStatus);
+  }, [minimum,homeStatus,dismiss]);
+  useEffect(() => {
+    if(!hide)return;
+    const timer=setTimeout(()=>setGone(true),600);
+    return()=>clearTimeout(timer);
+  }, [hide]);
   if (gone) return null;
   return (
     <div className={`splash ${hide ? 'hide' : ''}`}>
@@ -400,7 +417,7 @@ const FeedSection = memo(function FeedSection({ sec, onOpen, eager }) {
   </div>;
 });
 
-function HomeView({ onOpen, fresh }) {
+function HomeView({ onOpen, fresh, onInitialReady }) {
   const [chip, setChip] = useState(null);
   const [pins,setPins]=useState(quickPins);
   useEffect(()=>{const f=()=>setPins(quickPins);window.addEventListener('mtb-pins',f);return()=>window.removeEventListener('mtb-pins',f);},[]);
@@ -421,6 +438,20 @@ function HomeView({ onOpen, fresh }) {
   useEffect(() => {
     if (!s.loading && s.data) console.info('[home] rendered', s.data.sections.length, 'sections');
   }, [s.loading, s.data]);
+  // Let the first feed commit and a frame of layout happen behind the splash.
+  // This is a one-shot boot signal, not a gate on later refreshes or artwork downloads.
+  const initialReported=useRef(false);
+  useEffect(()=>{
+    if(initialReported.current||s.loading)return;
+    let second=0;
+    const first=requestAnimationFrame(()=>{
+      second=requestAnimationFrame(()=>{
+        initialReported.current=true;
+        onInitialReady(s.error?'home-error':'home-ready');
+      });
+    });
+    return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);};
+  },[s.loading,s.data,s.error,onInitialReady]);
   const [chips, setChips] = useState([]);
   useEffect(() => { if (s.data?.chips?.length && !chips.length) setChips(s.data.chips); }, [s.data]);
   return (
@@ -1984,6 +2015,7 @@ function OtaPill() {
 }
 
 export default function App() {
+  const [homeStatus,setHomeStatus]=useState(null);
   const [tab, setTab] = useState('home');
   const [fresh, setFresh] = useState({ home: 0, search: 0, library: 0 });
   const bump = (t) => setFresh((f) => ({ ...f, [t]: (f[t] || 0) + 1 }));
@@ -2091,7 +2123,7 @@ export default function App() {
 
   return (
     <div className="app" style={vars}>
-      <Splash />
+      <Splash homeStatus={homeStatus} />
       <div className="ambient" aria-hidden="true"><i className="a1" /><i className="a2" /><i className="a3" /></div>
       <div id="engine-holder" className="engine-holder" />
       <main ref={scroller} className="scroller" onScroll={(e) => {
@@ -2102,7 +2134,7 @@ export default function App() {
         <div className="topbar"><span className="tb-title">{top ? '' : ({ home: 'Główna', search: 'Szukaj', library: 'Biblioteka' })[tab]}</span></div>
         {top && <button className="back" onClick={back}>{Icon.back}</button>}
         <div style={{ display: top ? 'none' : 'block' }}>
-          <div style={{ display: tab === 'home' ? 'block' : 'none' }}><HomeView onOpen={open} fresh={fresh.home} /></div>
+          <div style={{ display: tab === 'home' ? 'block' : 'none' }}><HomeView onOpen={open} fresh={fresh.home} onInitialReady={setHomeStatus} /></div>
           <div style={{ display: tab === 'search' ? 'block' : 'none' }}><SearchView onOpen={open} /></div>
           <div style={{ display: tab === 'library' ? 'block' : 'none' }}><LibraryView onOpen={open} fresh={fresh.library} /></div>
         </div>
