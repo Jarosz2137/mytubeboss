@@ -1,3 +1,4 @@
+import { edgesFor, clearEdges } from './transition.js';
 import { energyLevel } from './energy.js';
 import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } from './profiler.js';
 // Playback engine: one <video> element for both audio and music videos,
@@ -19,7 +20,10 @@ const audioEl = document.createElement('audio');
 audioEl.preload = 'auto';
 let el = audioEl;
 
+let smartEnabled=false;
+try{smartEnabled=localStorage.getItem('mtb_smart_transition')==='1';}catch{}
 let state = {
+  smartTransition:smartEnabled,
   queue: [],
   index: -1,
   playing: false,
@@ -48,6 +52,11 @@ const tsubs = new Set();
 const setTime = (patch) => { if(Object.keys(patch).every(k=>Object.is(timeState[k],patch[k]))) return; timeState = { ...timeState, ...patch }; tsubs.forEach((f) => f()); };
 export const useTime = (select = s => s) => useSyncExternalStore(subscribeTime, () => select(timeState));
 export const current = () => state.queue[state.index];
+export function setSmartTransition(on){
+  set({smartTransition:!!on});
+  try{localStorage.setItem('mtb_smart_transition',on?'1':'0');}catch{}
+  console.info('[transition]',on?'enabled':'disabled');
+}
 export const videoElement = videoEl;
 export const audioElement = audioEl;
 
@@ -119,7 +128,7 @@ function reuseReady(id) {
   return entry.r;
 }
 window.addEventListener('mtb-energy',trimReady);
-ytmod.onAuthEvent(()=>{ready.clear();readyBytes=0;});
+ytmod.onAuthEvent(()=>{ready.clear();readyBytes=0;clearEdges();});
 
 // Share in-flight downloads by track and client, replaying buffered chunks to a new consumer.
 const inflight = new Map();
@@ -434,11 +443,29 @@ export function addLast(track) {
 let audioDetails=null;
 export const getAudioDetails=id=>audioDetails?.id===id?audioDetails:null;
 export function jump(i) {
-  if (i < 0 || i >= state.queue.length) return;
+  jumpAt(i,0);
+}
+function jumpAt(i,startAt){
+  if(i<0||i>=state.queue.length)return;
   flushListen();
   beginListen(state.queue[i]);
-  set({ index: i });
-  load();
+  set({index:i});
+  load(startAt);
+}
+function smartAllowed(){
+  return state.smartTransition && state.mode==='audio' && !document.hidden &&
+    energyLevel()<2 && !state.guestLimited && !sleepEndOfTrack && !sleepAt &&
+    state.repeat!=='one' && rate===1 && !audioEl.webkitCurrentPlaybackTargetIsWireless;
+}
+function smartJump(i,auto,tail=0){
+  const next=state.queue[i], cached=next&&ready.get(next.id)?.r;
+  let startAt=0;
+  if(auto&&smartAllowed()&&cached){
+    const p=edgesFor(next.id,cached.durationMs/1000);
+    if(p)startAt=p.intro;
+  }
+  if(tail||startAt)console.info('[transition] silence trim',JSON.stringify({from:current()?.id,to:next?.id,outro:tail,intro:startAt}));
+  jumpAt(i,startAt);
 }
 
 let userPaused = false;
@@ -452,8 +479,8 @@ export function toggle() {
 
 export async function next(auto = false) {
   if (auto && state.repeat === 'one') { flushListen(); beginListen(current()); el.currentTime = 0; el.play().catch(() => {}); return; }
-  if (state.index < state.queue.length - 1) return jump(state.index + 1);
-  if (state.repeat === 'all' && state.queue.length) return jump(0);
+  if (state.index < state.queue.length - 1) return smartJump(state.index + 1,auto);
+  if (state.repeat === 'all' && state.queue.length) return smartJump(0,auto);
   // End of queue -> radio from the current track.
   const t = current();
   if (!t) return;
@@ -639,6 +666,16 @@ window.addEventListener('pagehide',()=>{flushListen();});
 on('timeupdate', () => {
   setTime({ time: el.currentTime, duration: Number.isFinite(el.duration) && el.duration > 0 ? el.duration : timeState.duration });
   updatePosition();
+});
+// Observe existing media events only; avoid timers or a second media element.
+on('timeupdate',()=>{
+  if(!smartAllowed()||!state.playing||state.loading||audioEl.paused||audioEl.seeking||suppressErrors)return;
+  const nextIndex=state.index+1<state.queue.length?state.index+1:state.repeat==='all'?0:-1;
+  const next=state.queue[nextIndex], currentId=current()?.id;
+  if(!next||next.id===currentId||!ready.has(next.id)||audioDetails?.id!==currentId)return;
+  const duration=audioEl.duration,pos=audioEl.currentTime,p=edgesFor(currentId,duration);
+  if(!p||!p.outro||!Number.isFinite(pos)||pos<duration-p.outro||pos>=duration-.12)return;
+  smartJump(nextIndex,true,Math.max(0,duration-pos));
 });
 on('ended', () => {
   if (sleepEndOfTrack) { sleepHit(); return; }

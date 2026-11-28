@@ -1,3 +1,4 @@
+import { measureEdges, rememberEdges } from './transition.js';
 import { energyLevel } from './energy.js';
 import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } from './profiler.js';
 // BEAT: pulse the cover to the bass of the playing song.
@@ -54,13 +55,13 @@ async function readAnalysis(id) {
     req.onsuccess=()=>resolve(req.result || null); req.onerror=()=>resolve(null);
   });
 }
-async function saveAnalysis(id,env,bands,drop) {
+async function saveAnalysis(id,env,bands,drop,edges) {
   const bytes=env.byteLength+bands.reduce((n,b)=>n+b.byteLength,0);
   if(bytes>4*1024*1024) return;
   const d=await db(); if(!d) return;
   const tx=d.transaction(['tracks','metadata'],'readwrite'), store=tx.objectStore('tracks'), meta=tx.objectStore('metadata');
   const at=Date.now();
-  store.put({id,env,bands,drop,bytes,at});
+  store.put({id,env,bands,drop,edges,bytes,at});
   meta.put({id,bytes,at});
   const req=meta.getAll();
   req.onsuccess=()=>{
@@ -96,6 +97,7 @@ async function analyseNow(id, parts, mime) {
     if (document.hidden || current()?.id !== id || energyLevel() >= 3) return;
     if (hit?.env instanceof Float32Array && hit.bands?.length === BAND_HZ.length && hit.bands.every(x=>x instanceof Float32Array && x.length===hit.env.length)) {
       envs.set(id,hit.env); spectra.set(id,hit.bands);
+      rememberEdges(id,hit.edges);
       if(Number.isFinite(hit.drop)) drops.set(id,hit.drop);
       while(envs.size>3) envs.delete(envs.keys().next().value);
       while(spectra.size>3) spectra.delete(spectra.keys().next().value);
@@ -111,6 +113,8 @@ async function analyseNow(id, parts, mime) {
     // Render one filter at a time (mono) so memory stays small even for long songs.
     const obsolete = () => energyLevel() >= 3 || document.hidden || current()?.id !== id;
     if (obsolete()) return;
+    const edges=measureEdges(decoded);
+    rememberEdges(id,edges);
     const B = BAND_HZ.length;
     const renderFilter = async (type, hz, q) => {
       const off = new OAC(1, decoded.length, RATE);
@@ -171,7 +175,7 @@ async function analyseNow(id, parts, mime) {
     envs.set(id, env);
     pending.delete(id);
     while (envs.size > 3) envs.delete(envs.keys().next().value);
-    void saveAnalysis(id,env,bands,drops.get(id)).catch(()=>{});
+    void saveAnalysis(id,env,bands,drops.get(id),edges).catch(()=>{});
     console.info('[beat] analysed', id, n, 'frames');
     if (current()?.id === id) status('');
   } catch (e) {
