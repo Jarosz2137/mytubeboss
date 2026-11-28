@@ -10,6 +10,7 @@ Platform.shim.eval = (data, env) => {
 import { Capacitor, CapacitorHttp, CapacitorCookies } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { createPoMinter } from './po.js';
+import { energyLevel } from './energy.js';
 import { SabrStream } from 'googlevideo/sabr-stream';
 import { buildSabrFormat, EnabledTrackTypes } from 'googlevideo/utils';
 
@@ -227,7 +228,8 @@ export function getYT() {
         cookie,
       });
     })();
-    ytPromise.catch(() => { ytPromise = null; });
+    const job=ytPromise;
+    job.catch(() => { if(ytPromise===job)ytPromise = null; });
   }
   return ytPromise;
 }
@@ -254,7 +256,7 @@ export async function signInWithCookie(raw) {
   }
   await Preferences.set({ key: COOKIE_KEY, value: cookie });
   ytPromise = null;
-  playPromise = null;
+  resetPlaySession();
   await getYT();
   emit({ type: 'signed-in' });
 }
@@ -262,7 +264,7 @@ export async function signInWithCookie(raw) {
 export async function signOut() {
   currentCookie = null;
   await Preferences.remove({ key: COOKIE_KEY });
-  playPromise = null;
+  resetPlaySession();
   if (isNative) { try { await CapacitorCookies.clearAllCookies(); } catch { /* ignore */ } }
   ytPromise = null;
   emit({ type: 'signed-out' });
@@ -553,8 +555,12 @@ const canHls = () => {
 };
 
 // Separate anonymous session for playback, attested with a PO token from BotGuard.
-let playPromise = null;
+let playPromise = null, playInit = null, playGeneration = 0;
+let warmTask = null, warmStarted = false, warmLastAttempt = -Infinity;
 export let poStatus = 'brak';
+function resetPlaySession(){
+  playGeneration++;playPromise=null;playInit=null;warmTask=null;warmLastAttempt=-Infinity;poStatus='brak';
+}
 
 // Logged-in sessions must bind the streaming PO token to the account's DataSync ID,
 // anonymous ones to visitorData (per yt-dlp's PO token guide).
@@ -591,8 +597,12 @@ async function jarVisitorId() {
   } catch { return ''; }
 }
 
-function getPlayYT() {
+function getPlayYT(reason='playback') {
   if (!playPromise) {
+    const attempt={reason,claimed:reason!=='warm',ready:false,sabrReported:false};
+    playInit=attempt;
+    const started=performance.now();
+    console.info('[warm-start] init',reason);
     playPromise = (async () => {
       const fetchFn = isNative ? nativeFetch : devFetch;
       const cookie = (await Preferences.get({ key: COOKIE_KEY })).value || undefined;
@@ -623,19 +633,60 @@ function getPlayYT() {
         const minter = await createPoMinter(first, fetchFn);
         const po_token = await minter.mintAsWebsafeString(binding);
         const yt = await Innertube.create({ ...base, visitor_data: visitorData, po_token });
-        poStatus = 'ok' + (cookie ? ' (konto)' : '');
+        if(playInit===attempt)poStatus = 'ok' + (cookie ? ' (konto)' : '');
         // A brand-new anonymous visitor (used to continue a song past the per-visitor limit).
         const freshYT = () => Innertube.create({ ...base, cookie: undefined, generate_session_locally: true });
         return { yt, minter, po_token, fetchFn, visitorData, binding, freshYT };
       } catch (e) {
-        poStatus = 'błąd: ' + String(e?.message || e).slice(0, 220);
+        if(playInit===attempt)poStatus = 'błąd: ' + String(e?.message || e).slice(0, 220);
         console.warn('PO token failed', e);
         return { yt: first, minter: null, po_token: undefined, fetchFn, visitorData, binding };
       }
     })();
-    playPromise.catch(() => { playPromise = null; });
+    const job=playPromise;
+    job.then(result=>{
+      if(playPromise!==job)return;
+      attempt.ready=true;
+      console.info('[warm-start] ready',JSON.stringify({reason,ms:Math.round(performance.now()-started),attested:!!result.minter,claimed:attempt.claimed}));
+      // A speculative failure must not permanently cache the degraded fallback.
+      // A real playback already sharing this attempt keeps the original fallback behavior.
+      if(!result.minter&&!attempt.claimed){playPromise=null;playInit=null;}
+    },e=>{
+      if(playPromise!==job)return;
+      playPromise=null;playInit=null;
+      console.warn('[warm-start] init failed',String(e?.message||e).slice(0,160));
+    });
   }
+  if(reason!=='warm'&&playInit)playInit.claimed=true;
   return playPromise;
+}
+
+// Warm the existing playback session only: no song metadata, media segments or hidden playback.
+// Home and warmup share getYT(), including native cookie synchronization.
+export function initPlaybackWarmup(){
+  if(warmStarted)return;
+  warmStarted=true;
+  let timer=null;
+  const schedule=()=>{
+    clearTimeout(timer);
+    if(document.hidden||energyLevel()>=2||playPromise||warmTask)return;
+    timer=setTimeout(()=>{
+      if(document.hidden||energyLevel()>=2||playPromise||warmTask||performance.now()-warmLastAttempt<30000)return;
+      const generation=playGeneration;
+      warmLastAttempt=performance.now();
+      const job=(async()=>{
+        await getYT();
+        if(generation!==playGeneration||document.hidden||energyLevel()>=2||playPromise)return;
+        await getPlayYT('warm');
+      })().catch(e=>console.warn('[warm-start] deferred',String(e?.message||e).slice(0,160)));
+      warmTask=job;
+      void job.finally(()=>{if(warmTask===job)warmTask=null;});
+    },200);
+  };
+  document.addEventListener('visibilitychange',schedule);
+  window.addEventListener('mtb-energy',schedule);
+  onAuthEvent(schedule);
+  schedule();
 }
 
 // MWEB + PO token is what yt-dlp recommends; the rest are fallbacks.
@@ -707,7 +758,14 @@ export async function sabrAudioBlobUrl(id, onProgress, client = 'WEB') {
 export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal, priority=()=>1) {
   const check = () => { if (signal?.aborted) throw new DOMException('Cancelled','AbortError'); };
   check();
-  const { yt: mainYT, minter, po_token, fetchFn, binding, visitorData, freshYT } = await getPlayYT();
+  const sessionAt=performance.now();
+  const sessionJob=getPlayYT();
+  const attempt=playInit;
+  const reportSetup=attempt&&!attempt.sabrReported;
+  if(reportSetup)attempt.sabrReported=true;
+  const wasReady=!!attempt?.ready;
+  const { yt: mainYT, minter, po_token, fetchFn, binding, visitorData, freshYT } = await sessionJob;
+  if(reportSetup)console.info('[warm-start] first stream session',JSON.stringify({id,source:attempt.reason,readyAtRequest:wasReady,waitMs:Math.round(performance.now()-sessionAt)}));
   let yt = mainYT;
   const anonymous = !(binding && binding !== visitorData);
   // GVS (googlevideo) PO tokens for web are bound to the video ID (yt-dlp PO Token Guide).
@@ -724,7 +782,9 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
       videoPlaybackUstreamerConfig: info.player_config?.media_common_config?.media_ustreamer_request_config?.video_playback_ustreamer_config,
     };
   };
+  const infoAt=performance.now();
   const first = await loadInfo();
+  if(reportSetup)console.info('[warm-start] first stream metadata',JSON.stringify({id,ms:Math.round(performance.now()-infoAt)}));
   check();
   const info = first.info;
   const sd = info.streaming_data;
