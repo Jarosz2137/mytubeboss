@@ -2,8 +2,8 @@ import {traceBegin} from './lagTrace.js';
 // Keeps the last few hundred console lines so they can be copied from the app.
 import { Logger, LogLevel } from 'googlevideo/utils';
 
-// Diagnostic A/B: lite by default; full can be restored on the next boot.
-export const BLACKBOX_LITE = (()=>{try{return localStorage.getItem('mtb_blackbox_full')!=='1';}catch{return true;}})();
+// Full diagnostics by default; Lite remains available for an explicit A/B test.
+export const BLACKBOX_LITE = (()=>{try{return localStorage.getItem('mtb_blackbox_lite')==='1';}catch{return false;}})();
 const lines = [], incidents = [];
 let incident = null;
 function keepIncident(line){

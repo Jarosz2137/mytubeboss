@@ -742,9 +742,13 @@ const discoveryCache=new Map(), discoveryPending=new Map();
 let discoveryGeneration=0;
 yt.onAuthEvent(()=>{discoveryGeneration++;discoveryCache.clear();discoveryPending.clear();});
 function openDiscovery(track){if(track?.id)window.dispatchEvent(new CustomEvent('mtb-discovery',{detail:track}));}
-function discoverTracks(id,refresh=false){
+function cachedDiscovery(id){
   const cached=discoveryCache.get(id);
-  if(!refresh&&cached&&Date.now()-cached.at<300000)return Promise.resolve(cached.tracks);
+  return cached&&Date.now()-cached.at<300000?cached.tracks:null;
+}
+function discoverTracks(id,refresh=false){
+  const cached=cachedDiscovery(id);
+  if(!refresh&&cached!==null)return Promise.resolve(cached);
   if(discoveryPending.has(id))return discoveryPending.get(id);
   const generation=discoveryGeneration;
   const job=yt.upNext(id).then(items=>{
@@ -759,13 +763,38 @@ function discoverTracks(id,refresh=false){
   discoveryPending.set(id,job);
   return job;
 }
+// Only one automatic recommendation request at a time. Manual opens can join it.
+let discoveryPreload=null;
+function DiscoveryPreloader(){
+  const activeId=usePlayer(s=>s.mode==='audio'?(s.queue[s.index]?.id||null):null);
+  useEffect(()=>{
+    if(!activeId)return;
+    let live=true,timer=null;
+    const generation=discoveryGeneration;
+    const valid=()=>live&&!document.hidden&&current()?.id===activeId&&generation===discoveryGeneration;
+    const run=async()=>{
+      if(!valid()||cachedDiscovery(activeId)!==null)return;
+      if(discoveryPreload){await discoveryPreload;}
+      if(!valid()||cachedDiscovery(activeId)!==null)return;
+      // A newer automatic request may have started while this effect was waiting.
+      if(discoveryPreload){schedule();return;}
+      const job=discoverTracks(activeId).catch(()=>{});
+      discoveryPreload=job;
+      try{await job;}finally{if(discoveryPreload===job)discoveryPreload=null;}
+    };
+    const schedule=()=>{clearTimeout(timer);if(valid())timer=setTimeout(()=>{void run();},450);};
+    schedule();document.addEventListener('visibilitychange',schedule);
+    return()=>{live=false;clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);};
+  },[activeId]);
+  return null;
+}
 function DiscoverySheet(){
   const [seed,setSeed]=useState(null);
   const [items,setItems]=useState(null);
   const [error,setError]=useState(false);
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
-    const f=e=>{setItems(null);setError(false);setRetry(0);setSeed({...e.detail});};
+    const f=e=>{setItems(cachedDiscovery(e.detail.id));setError(false);setRetry(0);setSeed({...e.detail});};
     window.addEventListener('mtb-discovery',f);
     const off=yt.onAuthEvent(()=>setSeed(null));
     return()=>{window.removeEventListener('mtb-discovery',f);off?.();};
@@ -773,7 +802,7 @@ function DiscoverySheet(){
   useEffect(()=>{
     if(!seed)return;
     let live=true;
-    setItems(null);setError(false);
+    setItems(retry>0?null:cachedDiscovery(seed.id));setError(false);
     discoverTracks(seed.id,retry>0).then(t=>{if(live)setItems(t);}).catch(()=>{if(live)setError(true);});
     return()=>{live=false;};
   },[seed,retry]);
@@ -2096,6 +2125,7 @@ export default function App() {
       <LoginPrompt />
       <OfflineBar />
       <TrackMenu />
+      <DiscoveryPreloader />
       <DiscoverySheet />
       <AddSheet />
       <VideoPop show={!npOpen} onOpen={() => setNpOpen(true)} />
