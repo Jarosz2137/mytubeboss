@@ -265,6 +265,7 @@ function tryPlay(url, startAt, token) {
 // Lets other modules (BEAT analysis, offline downloads) reuse a track's fully downloaded audio.
 function announce(id, r) {
   if (!r?.parts?.length) return;
+  audioDetails={id,mime:r.mime,durationMs:r.durationMs,bytes:r.parts.reduce((n,c)=>n+(c.byteLength||0),0)};
   window.dispatchEvent(new CustomEvent('mtb-audio', { detail: { id, parts: r.parts, mime: r.mime, durationMs: r.durationMs } }));
 }
 
@@ -274,6 +275,7 @@ async function load(startAt = 0) {
   if(!listened || listened.track.id!==track.id) beginListen(track);
   if(listened) listened.last=null;
   const token = ++loadToken;
+  audioDetails=null;
   suppressErrors = true;
   releaseMedia();
   pruneDownloads();
@@ -424,6 +426,13 @@ export function addNext(track) {
   if (state.index < 0) { set({ index: 0 }); load(); }
 }
 
+export function addLast(track) {
+  if(!track?.id)return;
+  if(state.index<0){playList([track],0);return;}
+  set({queue:[...state.queue,track]});
+}
+let audioDetails=null;
+export const getAudioDetails=id=>audioDetails?.id===id?audioDetails:null;
 export function jump(i) {
   if (i < 0 || i >= state.queue.length) return;
   flushListen();

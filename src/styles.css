@@ -1231,3 +1231,26 @@ html, body, #root { overflow-x:hidden; width:100%; max-width:100%; }
   .view:has(> .home-hero) > .feed-section { max-width:720px; margin-inline:auto; }
   .view:has(> .home-hero) > .feed-section .section { padding-inline:8px; }
 }
+
+/* BOSS contextual command deck, mounted only when requested. */
+.track-menu { padding:14px 20px calc(var(--safe-bot) + 18px); background:linear-gradient(155deg,color-mix(in srgb,var(--c1,#555) 9%,#19191e),#141418 70%); border:1px solid rgba(255,255,255,.1); border-bottom:0; border-radius:26px 26px 0 0; }
+.tm-kicker { display:flex; align-items:center; justify-content:space-between; color:var(--fg2); font-size:10px; font-weight:750; letter-spacing:.19em; }
+.tm-kicker button { font-size:28px; line-height:1; width:36px;height:36px;color:var(--fg2); }
+.tm-head { display:flex; align-items:center; gap:15px; padding:8px 0 18px; }
+.tm-head .cover { flex:none;width:68px;height:68px;border-radius:12px; }
+.tm-head>div:last-child { min-width:0; }
+.tm-head h3 { margin:0 0 4px; font-size:20px; overflow-wrap:anywhere; }
+.tm-head p,.tm-head small { margin:0; color:var(--fg2);font-size:13px; }
+.tm-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px; }
+.tm-grid button { display:flex; flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;min-height:76px;padding:12px;text-align:left;border:1px solid rgba(255,255,255,.12);border-radius:13px;background:rgba(255,255,255,.045);font-size:13px;font-weight:650; }
+.tm-grid button.tm-pinned { border-color:var(--c1,#aaa);color:var(--c1,#fff); }
+.tm-grid svg,.tm-action svg { width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round; }
+.tm-action { display:flex;gap:12px;align-items:center;width:100%;text-align:left;min-height:56px;padding:8px 2px;border-top:1px solid rgba(255,255,255,.08); }
+.tm-action span { display:flex;flex:1;min-width:0;flex-direction:column;gap:4px; }
+.tm-action b { font-size:14px;font-weight:600; }
+.tm-action small,.tm-details small { font-size:11px;color:var(--fg2); }
+.tm-action .tm-chevron { width:16px;opacity:.5; }
+.tm-details { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px;border:1px solid rgba(255,255,255,.09);border-radius:12px; }
+.tm-details div { display:flex;flex-direction:column;gap:5px;min-width:0; }
+.tm-details b { font-size:15px;overflow-wrap:anywhere; }
+.tm-grid button:active,.tm-action:active { background:rgba(255,255,255,.1); }

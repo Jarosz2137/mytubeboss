@@ -7,7 +7,7 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { useCoverColors, coverColors } from './colors.js';
 import { getLogs, clearLogs } from './debuglog.js';
 import {
-  usePlayer, current, playList, addNext, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
+  usePlayer, current, playList, addNext, addLast, getAudioDetails, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
   cycleRepeat, toggleShuffle, toggleLike, useTime, togglePip, pickOutput, dismissLoginPrompt, pipIfVideo, RATES, setRate, setSleep, readListeningHistory,
 } from './player.js';
 import { setBeat, beatOn, onBeat, setBeatTarget, restoreBeat, beatStatus, bandLevels, onFrame, dropTime, onDrop } from './beat.js';
@@ -183,10 +183,21 @@ function useHold(onHold) {
   };
 }
 
+const PIN_KEY='mtb_quick_pins_v1';
+let quickPins=[];
+try {const saved=JSON.parse(localStorage.getItem(PIN_KEY)||'[]');if(Array.isArray(saved))quickPins=saved.filter(t=>t?.id&&t?.title).slice(0,24);}catch{}
+function togglePin(track){
+  quickPins=quickPins.some(t=>t.id===track.id)?quickPins.filter(t=>t.id!==track.id):[track,...quickPins].slice(0,24);
+  try{localStorage.setItem(PIN_KEY,JSON.stringify(quickPins));}catch{}
+  window.dispatchEvent(new Event('mtb-pins'));
+}
+function openTrackMenu(track,fromPlayer=false){
+  if(track?.id)window.dispatchEvent(new CustomEvent('mtb-track-menu',{detail:{track,fromPlayer}}));
+}
 function TrackRow({ t, list, i, onOpen, showCover = true, index, onRemove }) {
   const rowState = usePlayer(s => s.queue[s.index]?.id === t.id ? (s.playing ? 2 : 1) : 0);
   const active = rowState !== 0;
-  const hold = useHold(() => openAddSheet(t));
+  const hold = useHold(() => openTrackMenu(t));
   const { held, ...holdProps } = hold;
   return (
     <div {...holdProps} className={`row stagger ${active ? 'active' : ''}`} style={{ '--i': Math.min(i, 14) }} onClick={() => { if (held()) return; tap(); playList(list, i); }}>
@@ -286,6 +297,15 @@ function Section({ s, onOpen }) {
 
 /* ---------------- views ---------------- */
 
+function QuickPickRow({t,tracks,i}){
+  const hold=useHold(()=>openTrackMenu(t));
+  const {held,...props}=hold;
+  return <div {...props} className="qp-row stagger" style={{'--i':i}} onClick={()=>{if(held())return;tap();playList(tracks,i);}}>
+    <Cover src={t.thumb} className="qp-cover"/>
+    <div className="row-text"><div className="row-title"><Marquee text={t.title}/></div><div className="row-sub"><Marquee text={t.subtitle}/></div></div>
+    <button className="icon-btn small" aria-label="Zagraj następne" onTouchStart={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();tap();addNext(t);}}>{Icon.plus}</button>
+  </div>;
+}
 function QuickPicks({ s }) {
   const tracks = s.items.filter(yt.isPlayable);
   const pages = [];
@@ -299,11 +319,7 @@ function QuickPicks({ s }) {
             {pg.map((t, j) => {
               const i = pi * 4 + j;
               return (
-                <div className="qp-row stagger" style={{ '--i': i }} key={t.id + i} onContextMenu={(e) => { e.preventDefault(); openAddSheet(t); }} onClick={() => { tap(); playList(tracks, i); }}>
-                  <Cover src={t.thumb} className="qp-cover" />
-                  <div className="row-text"><div className="row-title"><Marquee text={t.title} /></div><div className="row-sub"><Marquee text={t.subtitle} /></div></div>
-                  <button className="icon-btn small" onClick={(e) => { e.stopPropagation(); tap(); addNext(t); }}>{Icon.plus}</button>
-                </div>
+                <QuickPickRow key={t.id+i} t={t} tracks={tracks} i={i}/>
               );
             })}
           </div>
@@ -382,6 +398,8 @@ const FeedSection = memo(function FeedSection({ sec, onOpen, eager }) {
 
 function HomeView({ onOpen, fresh }) {
   const [chip, setChip] = useState(null);
+  const [pins,setPins]=useState(quickPins);
+  useEffect(()=>{const f=()=>setPins(quickPins);window.addEventListener('mtb-pins',f);return()=>window.removeEventListener('mtb-pins',f);},[]);
   const lastFeed = useRef(null);
   const s = useAsync(async () => {
     const next = await yt.home(chip);
@@ -420,6 +438,7 @@ function HomeView({ onOpen, fresh }) {
       )}
       {s.loading && (s.data ? <div className="refreshing" /> : <Loader />)}
       {s.error && <Err text={s.error} />}
+      {!chip && pins.length>0 && <div className="feed-section"><QuickPicks s={{title:'Przypięte do szybkiego wyboru',items:pins}} /></div>}
       {s.data?.sections.map((sec, i) => <FeedSection key={i + ':' + sec.kind + ':' + (sec.title || '')} sec={sec} onOpen={onOpen} eager={i<2} />)}
     </div>
   );
@@ -680,6 +699,49 @@ function ImportSheet({ onClose, onDone }) {
 }
 
 // "Add to playlist" sheet, opened from anywhere via openAddSheet(track)
+function TrackMenu() {
+  const [entry,setEntry]=useState(null);
+  const [stats,setStats]=useState(null);
+  const [details,setDetails]=useState(false);
+  useEffect(()=>{const f=e=>{setEntry(e.detail);setStats(null);setDetails(false);};window.addEventListener('mtb-track-menu',f);return()=>window.removeEventListener('mtb-track-menu',f);},[]);
+  useEffect(()=>{
+    if(!entry||!details)return;
+    let live=true;
+    readListeningHistory().then(rows=>{if(live){const list=rows.filter(x=>x.id===entry.track.id);setStats({plays:list.filter(x=>x.qualified).length,sec:list.reduce((n,x)=>n+(x.sec||0),0)});}}).catch(()=>{if(live)setStats({error:true});});
+    return()=>{live=false;};
+  },[entry,details]);
+  if(!entry)return null;
+  const {track:t,fromPlayer}=entry;
+  const close=()=>setEntry(null);
+  const act=f=>{tap();close();f();};
+  const pinned=quickPins.some(x=>x.id===t.id);
+  const media=getAudioDetails(t.id);
+  const action=(path,title,sub,fn)=><button className="tm-action" onClick={fn}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={path}/></svg><span><b>{title}</b>{sub&&<small>{sub}</small>}</span><svg className="tm-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>;
+  return <div className="sheet-backdrop" onClick={close}>
+    <div className="sheet track-menu" role="dialog" aria-modal="true" aria-label="Opcje utworu" onClick={e=>e.stopPropagation()}>
+      <div className="np-grabber"/>
+      <div className="tm-kicker">BOSS / UTWÓR <button aria-label="Zamknij" onClick={close}>×</button></div>
+      <div className="tm-head"><Cover src={t.thumb}/><div><h3>{t.title}</h3><p>{t.subtitle}</p>{t.duration>0&&<small>{fmt(t.duration)}</small>}</div></div>
+      <div className="tm-grid">
+        <button onClick={()=>act(()=>addNext(t))}><svg viewBox="0 0 24 24"><path d="M3 5h14M3 10h14M3 15h8m5-2 5 4-5 4z"/></svg>Zagraj następny</button>
+        <button onClick={()=>act(()=>addLast(t))}><svg viewBox="0 0 24 24"><path d="M3 5h18M3 10h18M3 15h9m5-3v8m-4-4h8"/></svg>Dodaj do kolejki</button>
+        <button onClick={()=>act(()=>openAddSheet(t))}><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h12M4 15h8m6-2v8m-4-4h8"/></svg>Do playlisty</button>
+        <button className={pinned?'tm-pinned':''} onClick={()=>{tap();togglePin(t);setEntry({...entry});}}><svg viewBox="0 0 24 24"><path d="m9 3 12 12-4 1-3 3-4-4-6 6m5-18-1 5-5 5 3 3 5-5"/></svg>{pinned?'Odepnij':'Przypnij'}</button>
+      </div>
+      <div className="tm-list">
+        {action('M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',isDownloaded(t.id)?'Usuń pobranie':'Pobierz offline',isDownloaded(t.id)?'Zapisane na urządzeniu':'Słuchaj bez internetu',()=>act(()=>isDownloaded(t.id)?removeDownload(t.id):downloadTracks([t])))}
+        {fromPlayer&&action('M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6M10 15v6','Narzędzia odtwarzacza','Drop · prędkość · timer · auto',()=>act(()=>window.dispatchEvent(new Event('mtb-tools'))))}
+        {action('M4 19V9m5 10V5m6 14v-7m5 7V3','Szczegóły i statystyki',details?'Zwiń':'Audio · Twoje odsłuchy',()=>{tap();setDetails(v=>!v);})}
+      </div>
+      {details&&<div className="tm-details">
+        <div><small>Odtworzenia ≥ 30 s</small><b>{stats?.error?'—':stats?.plays??'…'}</b></div>
+        <div><small>Czas słuchania</small><b>{stats&&!stats.error?fmt(Math.floor(stats.sec)):'…'}</b></div>
+        <div><small>Format audio</small><b>{media?.mime?.split(';')[0]||'Brak danych'}</b></div>
+        <div><small>Rozmiar transferu</small><b>{media?.bytes?(media.bytes/1048576).toFixed(2)+' MB':'Brak danych'}</b></div>
+      </div>}
+    </div>
+  </div>;
+}
 function AddSheet() {
   const [track, setTrack] = useState(null);
   const [lists, setLists] = useState(localLists());
@@ -1631,7 +1693,7 @@ function NowPlaying({ open, onClose, onOpen, sheetRef }) {
               onClick={() => { if (t.artistId) { onClose(); onOpen({ type: 'artist', id: t.artistId }); } }}
             ><Marquee text={t.subtitle} /></div>
           </div>
-          <button className={`icon-btn more-btn ${(p.rate || 1) !== 1 || p.sleep ? 'dot' : ''}`} onClick={() => { tap(); window.dispatchEvent(new Event('mtb-tools')); }} aria-label="Więcej opcji">
+          <button className={`icon-btn more-btn ${(p.rate || 1) !== 1 || p.sleep ? 'dot' : ''}`} onClick={() => { tap(); openTrackMenu(t,true); }} aria-label="Więcej opcji">
             <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2" fill="currentColor" /><circle cx="12" cy="12" r="2" fill="currentColor" /><circle cx="19" cy="12" r="2" fill="currentColor" /></svg>
           </button>
           <button className="icon-btn" onClick={() => { tap(); openAddSheet(t); }} aria-label="Dodaj do playlisty">{Icon.addList}</button>
@@ -1892,6 +1954,7 @@ export default function App() {
       <Welcome />
       <LoginPrompt />
       <OfflineBar />
+      <TrackMenu />
       <AddSheet />
       <VideoPop show={!npOpen} onOpen={() => setNpOpen(true)} />
       <NowPlaying sheetRef={sheetRef} open={npOpen} onClose={() => { pipIfVideo(); setNpOpen(false); }} onOpen={open} />
