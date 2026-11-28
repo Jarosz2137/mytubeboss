@@ -1,5 +1,6 @@
 import {traceBegin,tracePoint} from './lagTrace.js';
 import { buildMusicDNA } from './musicDNA.js';
+import {carCommand,carRecommendations} from './carCommands.js';
 import { energyLevel } from './energy.js';
 import { profStart, profEnd, profJob, profReport, profilerPanel, profIsolated } from './profiler.js';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, memo } from 'react';
@@ -10,7 +11,7 @@ import { useCoverColors, coverColors } from './colors.js';
 import { getLogs, clearLogs } from './debuglog.js';
 import {
   usePlayer, current, playList, addNext, addLast, getAudioDetails, setSmartTransition, hasNativeAutomix, setNativeAutomix, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
-  cycleRepeat, toggleShuffle, toggleLike, useTime, togglePip, pickOutput, dismissLoginPrompt, pipIfVideo, RATES, setRate, setSleep, readListeningHistory,
+  cycleRepeat, toggleShuffle, toggleLike, useTime, togglePip, pickOutput, canPickOutput, dismissLoginPrompt, pipIfVideo, RATES, setRate, setSleep, readListeningHistory,
 } from './player.js';
 import { setBeat, beatOn, onBeat, setBeatTarget, restoreBeat, beatStatus, bandLevels, onFrame, dropTime, onDrop, beatGrid, beatStructure, beatSection } from './beat.js';
 import { onOta, otaState, applyNow, BUILD, recheck } from './ota.js';
@@ -463,6 +464,7 @@ function HomeView({ onOpen, fresh, onInitialReady }) {
           <div className="greet">{greeting()}</div>
           <Wordmark showEgzey={false} />
           <NowChip />
+          <button className="car-entry" onClick={()=>{tap();window.dispatchEvent(new Event('mtb-car'));}}>WRUUM WRUUM <span aria-hidden="true">↗</span></button>
         </div>
       </div>
       {chips.length > 0 && (
@@ -1339,31 +1341,151 @@ function SleepChip() {
   return <button className={'np-key'+(cur ? ' on' : '')} aria-label={cur === 'track' ? 'Timer: koniec utworu' : `Timer: ${label}`} aria-pressed={!!cur} onClick={cycle}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.5A8.8 8.8 0 0 1 8.5 4 8.8 8.8 0 1 0 20 15.5z"/></svg><span>{label}</span></button>;
 }
 
-// Car mode: huge controls, readable from a phone holder
-function CarMode() {
-  const p = usePlayer();
-  const t = current();
-  const [on, setOn] = useState(false);
-  useEffect(() => { const f = () => setOn(true); window.addEventListener('mtb-car', f); return () => window.removeEventListener('mtb-car', f); }, []);
-  if (!on || !t) return null;
-  return (
-    <div className="car">
-      <button className="car-x" onClick={() => { tap(); setOn(false); }} aria-label="Zamknij tryb auta">×</button>
-      <div className="car-main">
-        <Cover src={t.thumb} className="car-cover" />
-        <div className="car-meta">
-          <div className="car-title"><Marquee text={t.title} /></div>
-          <div className="car-sub"><Marquee text={t.subtitle} /></div>
-          <MiniProgress />
-        </div>
-      </div>
-      <div className="car-ctl">
-        <button onClick={() => { tap(); prev(); }} aria-label="Poprzedni">{Icon.prev}</button>
-        <button className="car-play" onClick={() => { tap(ImpactStyle.Medium); toggle(); }} aria-label="Odtwarzaj / pauza">{p.playing ? Icon.pause : Icon.play}</button>
-        <button onClick={() => { tap(); next(); }} aria-label="Następny">{Icon.next}</button>
-      </div>
+// WRUUM WRUUM: no background microphone, no moving visualisations.
+function CarProgress(){
+  const {time,duration}=useTime();
+  const fraction=duration>0?Math.max(0,Math.min(1,time/duration)):0;
+  return <div className="car-progress"><div className="car-progress-line"><i style={{transform:'scaleX('+fraction+')'}}/></div><div><span>{fmt(time)}</span><span>{fmt(duration)}</span></div></div>;
+}
+function CarMode({onEnter}){
+  const [on,setOn]=useState(false);
+  useEffect(()=>{
+    const enter=()=>{onEnter();setMode('audio');setOn(true);};
+    window.addEventListener('mtb-car',enter);
+    return()=>window.removeEventListener('mtb-car',enter);
+  },[onEnter]);
+  useLayoutEffect(()=>{
+    if(!on)return;
+    document.documentElement.classList.add('car-open');
+    console.info('[car] opened');
+    window.dispatchEvent(new Event('mtb-render-wake'));
+    return()=>{document.documentElement.classList.remove('car-open');window.dispatchEvent(new Event('mtb-render-wake'));console.info('[car] closed');};
+  },[on]);
+  return on?<CarDashboard onClose={()=>{tap();setOn(false);}}/>:null;
+}
+function CarDashboard({onClose}){
+  const p=usePlayer(),t=current(),upcoming=p.queue[p.index+1];
+  const [history,setHistory]=useState(null);
+  const [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [listening,setListening]=useState(false);
+  const [awake,setAwake]=useState(false);
+  const live=useRef(true),request=useRef(0),working=useRef(false),gesture=useRef(null);
+  const recognition=useRef(null),voiceTimer=useRef(0),wake=useRef(null),wakeWanted=useRef(false),wakePending=useRef(false);
+  const actions=useRef(null);
+  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const canWake=typeof navigator.wakeLock?.request==='function';
+  const refreshHistory=()=>{
+    readListeningHistory().then(rows=>{if(live.current)setHistory(buildMusicDNA(rows,30).ranked);}).catch(()=>{if(live.current)setHistory([]);});
+  };
+  const stopVoice=()=>{
+    clearTimeout(voiceTimer.current);
+    const r=recognition.current;recognition.current=null;
+    if(r){r.onresult=r.onerror=r.onend=null;try{r.abort();}catch{}}
+    if(live.current)setListening(false);
+  };
+  const releaseWake=()=>{
+    const w=wake.current;wake.current=null;
+    if(w)void w.release().catch(()=>{});
+    if(live.current)setAwake(false);
+  };
+  const acquireWake=async()=>{
+    if(!canWake||!wakeWanted.current||document.hidden||wake.current||wakePending.current)return;
+    wakePending.current=true;
+    try{
+      const w=await navigator.wakeLock.request('screen');
+      if(!live.current||!wakeWanted.current||document.hidden){void w.release().catch(()=>{});return;}
+      wake.current=w;setAwake(true);
+      w.addEventListener('release',()=>{if(wake.current===w){wake.current=null;if(live.current)setAwake(false);}});
+    }catch{if(live.current){wakeWanted.current=false;setNotice('Nie udało się utrzymać ekranu.');}}
+    finally{wakePending.current=false;}
+  };
+  useEffect(()=>{
+    live.current=true;refreshHistory();
+    const vis=()=>{if(document.hidden){stopVoice();releaseWake();request.current++;working.current=false;setBusy(false);}else void acquireWake();};
+    const auth=yt.onAuthEvent(()=>{request.current++;working.current=false;setBusy(false);stopVoice();refreshHistory();});
+    document.addEventListener('visibilitychange',vis);
+    return()=>{live.current=false;request.current++;working.current=false;stopVoice();wakeWanted.current=false;releaseWake();auth();document.removeEventListener('visibilitychange',vis);};
+  },[]);
+  const like=()=>{const track=current();if(track&&!p.liked[track.id]){void toggleLike(track);setNotice('Dodano do ulubionych');}};
+  const familiar=()=>{
+    if(!history?.length){setNotice('Music DNA potrzebuje zapisanych odsłuchów.');return;}
+    const tracks=history.filter(x=>x.id!==current()?.id).slice(0,20);
+    if(!tracks.length){setNotice('Za mało różnych utworów w Music DNA.');return;}
+    request.current++;working.current=false;setBusy(false);
+    playList(tracks,0);setNotice('Twoje hity • Music DNA');
+  };
+  const discover=async()=>{
+    const id=current()?.id;
+    if(!id||working.current)return;
+    working.current=true;setBusy(true);setNotice('Szukam podobnej muzyki…');
+    const token=++request.current;
+    try{
+      const items=await discoverTracks(id);
+      if(!live.current||token!==request.current||current()?.id!==id||document.hidden)return;
+      const tracks=carRecommendations(items,history||[],id);
+      if(!tracks.length){setNotice('Brak nowych propozycji.');return;}
+      playList(tracks,0);setNotice('Radio podobnych utworów');
+    }catch{if(live.current&&token===request.current)setNotice('Nie udało się pobrać propozycji.');}
+    finally{if(live.current&&token===request.current){working.current=false;setBusy(false);}}
+  };
+  actions.current=cmd=>{
+    if(!live.current||document.hidden)return;
+    switch(cmd){
+      case 'next':if(current())void next();break;
+      case 'prev':if(current())prev();break;
+      case 'pause':if(p.playing)toggle();break;
+      case 'play':if(current()&&!p.playing)toggle();break;
+      case 'like':like();break;
+      case 'familiar':familiar();break;
+      case 'discovery':void discover();break;
+      case 'mixOn':case 'mixOff':
+        if(hasNativeAutomix()){setNativeAutomix(cmd==='mixOn');setNotice(cmd==='mixOn'?'Automix włączony':'Automix wyłączony');}
+        else setNotice('Automix wymaga nowej wersji natywnej.');
+        break;
+    }
+  };
+  const voice=()=>{
+    if(recognition.current){stopVoice();setNotice('Mikrofon wyłączony');return;}
+    if(!Speech||document.hidden){setNotice('Rozpoznawanie mowy niedostępne w tej wersji.');return;}
+    try{
+      const r=new Speech();recognition.current=r;r.lang='pl-PL';r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
+      r.onresult=e=>{
+        if(recognition.current!==r||!live.current||document.hidden)return;
+        const phrase=e.results?.[e.resultIndex||0]?.[0]?.transcript;
+        const cmd=carCommand(phrase);
+        stopVoice();
+        if(cmd){setNotice('Polecenie rozpoznane');actions.current(cmd);}
+        else setNotice('Nie rozpoznano polecenia. Spróbuj np. „następna”.');
+      };
+      r.onerror=()=>{if(recognition.current===r){stopVoice();setNotice('Mikrofon lub rozpoznawanie niedostępne.');}};
+      r.onend=()=>{if(recognition.current===r){stopVoice();setNotice('Nasłuchiwanie zakończone.');}};
+      r.start();setListening(true);setNotice('Słucham…');
+      voiceTimer.current=setTimeout(()=>{if(recognition.current===r){stopVoice();setNotice('Koniec nasłuchiwania.');}},8000);
+    }catch{stopVoice();setNotice('Rozpoznawanie mowy niedostępne.');}
+  };
+  const down=e=>{if(!e.isPrimary||e.button!==0)return;gesture.current={id:e.pointerId,x:e.clientX,y:e.clientY};try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}};
+  const up=e=>{const g=gesture.current;gesture.current=null;if(!g||g.id!==e.pointerId||!current())return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dx)>=65&&Math.abs(dx)>Math.abs(dy)*1.5){tap();if(dx<0)void next();else prev();}};
+  return <div className="car" role="dialog" aria-modal="true" aria-label="WRUUM WRUUM">
+    <header className="car-header"><div className="car-brand"><small>MY TUBE BOSS / DRIVE</small><strong>WRUUM WRUUM</strong></div><div className="car-head-actions">
+      {canWake&&<button className={awake?'on':''} aria-label="Nie wygaszaj ekranu" aria-pressed={awake} onClick={()=>{tap();wakeWanted.current=!wakeWanted.current;if(wakeWanted.current)void acquireWake();else releaseWake();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></button>}
+      {canPickOutput()&&<button aria-label="Wyjście audio" onClick={()=>{tap();pickOutput();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="m7 21 5-6 5 6z" fill="currentColor"/></svg></button>}
+      <button className="car-x" onClick={onClose} aria-label="Zamknij WRUUM WRUUM">×</button></div></header>
+    <div className="car-main" onPointerDown={down} onPointerUp={up} onPointerCancel={()=>{gesture.current=null;}}>
+      <Cover key={t?.id||'empty'} src={t?.thumb} className="car-cover"/>
+      <div className="car-meta"><div className="car-state">{p.loading?'ŁADOWANIE':p.playing?'TERAZ GRA':'GOTOWY DO DROGI'}</div><div className="car-title">{t?.title||'Wybierz muzykę'}</div><div className="car-sub">{t?.subtitle||'Twoje hity z Music DNA'}</div><CarProgress/><div className="car-upnext">{upcoming?'Następny: '+upcoming.title:t?'Radio przygotuje kolejne utwory':'Uruchom swoje hity'}</div><div className="car-gesture">← następny · poprzedni →</div></div>
     </div>
-  );
+    <div className="car-controls"><div className="car-ctl">
+      <button disabled={!t} onClick={()=>{tap();prev();}} aria-label="Poprzedni">{Icon.prev}</button>
+      <button disabled={!t} className="car-play" onClick={()=>{tap(ImpactStyle.Medium);toggle();}} aria-label={p.playing?'Pauza':'Odtwarzaj'}>{p.playing?Icon.pause:Icon.play}</button>
+      <button disabled={!t} onClick={()=>{tap();void next();}} aria-label="Następny">{Icon.next}</button>
+      </div><div className="car-secondary">
+      <button disabled={!t} className={p.liked[t?.id]?'on':''} aria-label="Ulubione" aria-pressed={!!p.liked[t?.id]} onClick={()=>{tap();if(t)void toggleLike(t);}}>{p.liked[t?.id]?Icon.heart:Icon.heartO}<span>Polubione</span></button>
+      <button disabled={!history?.length} onClick={()=>{tap();familiar();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 3c16 0 0 18 16 18M20 3C4 3 20 21 4 21M7 6h10M9 10h6M9 14h6M7 18h10"/></svg><span>Moje hity</span></button>
+      <button disabled={!t||busy} onClick={()=>{tap();void discover();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span>Odkrywaj</span></button>
+      <button className={listening?'on voice-on':''} disabled={!Speech} onClick={voice} aria-pressed={listening} aria-label={listening?'Zatrzymaj nasłuchiwanie':'Polecenie głosowe'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8"/></svg><span>{listening?'Słucham':Speech?'Głos':'Głos niedost.'}</span></button>
+      </div><div className="car-notice" role="status">{notice||(Speech?'Głos na żądanie: „następna”, „pauza”, „moje hity”.':'Sterowanie głosowe wymaga obsługi systemowej.')}</div></div>
+  </div>;
 }
 
 // Drop jump + playback speed, above the scrubber
@@ -1387,7 +1509,7 @@ function NpTools() {
             : <button className="np-key" disabled aria-label="Szukam dropu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3-8 11h7l-1 7 8-11h-7z"/></svg><span>Drop · …</span></button>}
           <button className={'np-key'+(rate !== 1 ? ' on' : '')} aria-label={`Prędkość odtwarzania ${label}`} onClick={nextRate} onContextMenu={(e) => { e.preventDefault(); setRate(1); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 18a9 9 0 1 1 15.6 0H4.2zM12 14l4-5M6 13h1M12 6v1M17 13h1"/><circle cx="12" cy="14" r="1"/></svg><span>{label}</span></button>
           <SleepChip />
-          <button className="np-key" aria-label="Tryb samochodowy" onClick={() => { tap(); window.dispatchEvent(new Event('mtb-car')); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 10 2-5h10l2 5M4 10h16l1 3v5H3v-5l1-3zM6 18v2M18 18v2M6 14h2M16 14h2"/></svg><span>Auto</span></button>
+          <button className="np-key" aria-label="Tryb samochodowy" onClick={() => { tap(); window.dispatchEvent(new Event('mtb-car')); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 10 2-5h10l2 5M4 10h16l1 3v5H3v-5l1-3zM6 18v2M18 18v2M6 14h2M16 14h2"/></svg><span>WRUUM</span></button>
         </div>
       )}
     </div>
@@ -2152,7 +2274,7 @@ export default function App() {
         <button className={tab === 'library' ? 'on' : ''} onClick={(e) => { animateControl(e.currentTarget,"nav-library"); switchTab('library'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 4 2v12l-4 2" opacity=".55"/><path d="m19 5 3 2v10l-3 2" opacity=".3"/><path d="M3 6 13 3v18L3 18z"/><path className="nav-signature" d="M6 14.5v-5l4-1v5m-4 1a1.2 1.2 0 1 1-1.2-1.2H6m4-.8a1.2 1.2 0 1 1-1.2-1.2H10"/></svg><span>Biblioteka</span></button>
       </nav>
       <OtaPill />
-      <CarMode />
+      <CarMode onEnter={()=>setNpOpen(false)} />
       <Welcome />
       <LoginPrompt />
       <OfflineBar />
