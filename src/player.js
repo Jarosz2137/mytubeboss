@@ -225,6 +225,18 @@ function sharedSabr(id, callbacks = {}, client = 'WEB') {
   return job.promise.finally(() => job.listeners.delete(callbacks));
 }
 const prefetching = new Set();
+// Passive startup telemetry: no timers, no extra requests, no audio policy changes.
+let perfLoad = null;
+function perfMark(stage, extra = {}) {
+  const p = perfLoad;
+  if (!p || p.token !== loadToken) return;
+  console.info('[perf-audio]', JSON.stringify({seq:p.token,id:p.id,stage,ms:Math.round(performance.now()-p.at),...extra}));
+}
+function perfResources() {
+  let pendingBytes=0;
+  for(const job of inflight.values()) for(const c of job.chunks) pendingBytes+=c.byteLength||0;
+  return {jobs:inflight.size,prefetch:prefetching.size,cacheEntries:ready.size,cacheKB:Math.round(readyBytes/1024),pendingKB:Math.round(pendingBytes/1024),mse:!!activeMse,native:!!nativeSession};
+}
 async function prefetchNext() {
   if (energyLevel() >= 2) return;
   const nextTrack = state.queue[state.index + 1];
@@ -274,6 +286,7 @@ function makeMse(meta, startAt, token) {
   };
   const onOpen = () => {
     if (disposed || token !== loadToken) return;
+    perfMark('mse-open');
     try { sb = ms.addSourceBuffer(meta.mime); } catch (e) { console.warn('[mse] addSourceBuffer', e?.message); return; }
     if (meta.durationMs) { try { ms.duration = meta.durationMs / 1000; } catch { /* */ } }
     sb.addEventListener('updateend', onUpdate);
@@ -283,6 +296,7 @@ function makeMse(meta, startAt, token) {
       if (disposed || token !== loadToken) return;
       if (first) {
         first = false;
+        perfMark('mse-first-append');
         if (startAt) { try { media.currentTime = startAt; } catch { /* */ } }
         if (token === loadToken) media.play().catch(() => {});
       }
@@ -410,11 +424,15 @@ async function load(startAt = 0) {
   if (!track) return;
   if(!listened || listened.track.id!==track.id) beginListen(track);
   if(listened) listened.last=null;
+  const previousPerf=perfLoad;
   const token = ++loadToken;
+  perfLoad={token,id:track.id,at:performance.now(),played:false};
+  perfMark('load',{...perfResources(),previousUnplayed:!!previousPerf&&!previousPerf.played});
   audioDetails=null;
   suppressErrors = true;
   releaseMedia();
   pruneDownloads();
+  perfMark('pruned',perfResources());
   const mode = state.mode;
   const log = [];
   set({ loading: true, error: '', guestLimited: false, loginPrompt: false });
@@ -427,6 +445,7 @@ async function load(startAt = 0) {
     // 0) saved for offline on the phone
     const off = await getDownload(track.id).catch(() => null);
     if (token !== loadToken) return;
+    perfMark('offline-check',{hit:!!off?.parts?.length});
     if (off?.parts?.length) {
       if (off.durationMs) setTime({ duration: off.durationMs / 1000 });
       if(await tryNative(track,off,startAt,token)){announce(track.id,off);done();return;}
@@ -436,6 +455,7 @@ async function load(startAt = 0) {
     }
     // 1) already downloaded in the background
     const pre = reuseReady(track.id);
+    perfMark('cache-check',{hit:!!pre});
     if (pre) {
       announce(track.id, pre);
       if (pre.durationMs) setTime({ duration: pre.durationMs / 1000 });
@@ -449,18 +469,21 @@ async function load(startAt = 0) {
     // 2) SABR streamed into MediaSource (starts after a few seconds of audio)
     for (const sc of ['WEB', 'MWEB']) {
       if (token !== loadToken) return;
-      let ctl = null;
+      let ctl = null, firstChunk = true;
+      perfMark('sabr-start',{client:sc,reuse:inflight.has(sc+':'+track.id),...perfResources()});
       try {
         const r = await sharedSabr(track.id, {
           onMeta: (m) => {
             if (token !== loadToken) return;
+            perfMark('sabr-meta',{client:sc});
             if (m.durationMs) setTime({ duration: m.durationMs / 1000 });
             ctl = makeMse(m, startAt, token);
           },
-          onChunk: (c) => { if (token === loadToken) ctl?.push(c); },
+          onChunk: (c) => { if (token === loadToken) { if(firstChunk){firstChunk=false;perfMark('sabr-first-chunk',{client:sc,bytes:c.byteLength||0});} ctl?.push(c); } },
           onProgress: (b) => { if (token === loadToken && !state.playing) set({ error: 'Ładuję utwór… ' + (b / 1048576).toFixed(1) + ' MB' }); },
         }, sc);
         if (token !== loadToken) return;
+        perfMark('sabr-complete',{client:sc,bytes:audioBytes(r)});
         announce(track.id, r);
         if (ctl) { ctl.end(); rememberReady(track.id,r); done(); return; }
         if (await tryPlay(blobOf(r), startAt, token)) { if(token===loadToken)rememberReady(track.id,r); done(); return; }
@@ -705,7 +728,7 @@ videoEl.addEventListener('pause', () => {
 
 /* -------- element events -------- */
 const on = (type, fn) => [audioEl, videoEl, nativeMedia].forEach((m) => m.addEventListener(type, (e) => { if (e.target === el) fn(e); }));
-on('playing', () => set({ playing: true, loading: false }));
+on('playing', () => { if(perfLoad?.token===loadToken&&!perfLoad.played){perfLoad.played=true;perfMark('playing',perfResources());} set({ playing: true, loading: false }); });
 on('pause', () => set({ playing: false }));
 on('waiting', () => set({ loading: true }));
 on('canplay', () => set({ loading: false }));
