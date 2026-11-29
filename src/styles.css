@@ -851,8 +851,10 @@ html, body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .home-hero { position: relative; margin: 0 -16px 10px; padding: calc(var(--safe-top) + 26px) 20px 22px; overflow: hidden; border-radius: 0 0 28px 28px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--c2, #3a1450) 28%, #0d0820) 0%, rgba(13,8,32,0) 100%); }
 .view:has(> .home-hero) { padding-top: 0; }
-.hh-emb { position: absolute; right: -34px; top: calc(var(--safe-top) - 4px); opacity: .8; pointer-events: none; }
-.hh-emb .emb { width: 170px; height: 170px; }
+.hh-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; }
+.hh-brand { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.hh-emb { flex: none; pointer-events: none; margin-right: -6px; }
+.hh-emb .emb { width: 112px; height: 112px; }
 .hh-content { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .home-hero .greet { color: rgba(255,255,255,.75); font-size: 15px; font-weight: 700; letter-spacing: .02em; padding: 0; }
 .hh-tag, .hh-now { margin-top: 8px; font-size: 13px; font-weight: 600; color: rgba(255,255,255,.75); padding: 7px 12px; border-radius: 999px;

@@ -479,10 +479,14 @@ function HomeView({ onOpen, fresh, onInitialReady }) {
   return (
     <div className="view">
       <div className="home-hero">
-        <div className="hh-emb"><Emblem /></div>
         <div className="hh-content">
-          <div className="greet">{greeting()}</div>
-          <Wordmark showEgzey={false} />
+          <div className="hh-top">
+            <div className="hh-brand">
+              <div className="greet">{greeting()}</div>
+              <Wordmark showEgzey={false} />
+            </div>
+            <div className="hh-emb"><Emblem /></div>
+          </div>
           <NowChip />
         </div>
       </div>
