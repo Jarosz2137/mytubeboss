@@ -6,6 +6,7 @@ import App from './App.jsx';
 import { initOta } from './ota.js';
 import '@fontsource/anton/400.css';
 import '@fontsource/yellowtail/400.css';
+import '@fontsource/unbounded/800.css';
 import './styles.css';
 
 createRoot(document.getElementById('root')).render(<App />);

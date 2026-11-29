@@ -1,6 +1,6 @@
 {
   "appId": "com.egzey.mytubeboss",
-  "appName": "MyTube Boss",
+  "appName": "Dripring",
   "webDir": "dist",
   "ios": {
     "contentInset": "never",

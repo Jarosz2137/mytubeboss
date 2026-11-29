@@ -196,31 +196,40 @@ h2 { font-size: 21px; font-weight: 700; margin: 26px 0 10px; letter-spacing: -0.
 }
 .app { transition: --c1 .8s; }
 
-/* Wordmark: original Vice-sunset style (not any game's logo) */
+/* Wordmark: Dripring (Unbounded 800, lowercase; "ring" carries the accent) */
 .wm { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; line-height: .9; user-select: none; }
-.wm-egzey { font: 700 11px/1 -apple-system, system-ui, sans-serif; letter-spacing: .55em; color: rgba(255,255,255,.75); margin: 0 0 4px 4px; }
-.wm-mytube { font-family: 'Yellowtail', cursive; font-size: 34px; color: #ff7ab6; transform: rotate(-7deg) translate(10px, 4px); z-index: 2; margin-bottom: -4px;
-  text-shadow: 0 0 6px rgba(255,80,160,.9), 0 0 18px rgba(255,60,140,.6), 2px 2px 0 #2a0b3d; }
-.wm-boss { font-family: 'Anton', Impact, sans-serif; font-size: 58px; letter-spacing: .02em; transform: skewX(-10deg); margin-top: -2px;
-  background: var(--sunset); -webkit-background-clip: text; background-clip: text; color: transparent;
-  -webkit-text-stroke: 1.5px #1a0b2e; filter: drop-shadow(3px 4px 0 #1a0b2e) drop-shadow(0 0 22px rgba(255,94,138,.35)); }
-.wm-xl .wm-egzey { font-size: 14px; }
-.wm-xl .wm-mytube { font-size: 52px; }
-.wm-xl .wm-boss { font-size: 96px; -webkit-text-stroke: 2px #1a0b2e; filter: drop-shadow(5px 6px 0 #1a0b2e) drop-shadow(0 0 40px rgba(255,94,138,.5)); }
+.wm-egzey { font: 700 11px/1 -apple-system, system-ui, sans-serif; letter-spacing: .55em; color: rgba(255,255,255,.6); margin: 0 0 6px 3px; }
+.wm-word { font-family: 'Unbounded', system-ui, sans-serif; font-weight: 800; font-size: 40px; letter-spacing: -.045em; white-space: nowrap; }
+.wm-drip { color: #fff6e8; }
+.wm-ring { color: #ff2e88; text-shadow: 0 0 22px rgba(255,46,136,.45); }
+.wm-xl .wm-egzey { font-size: 13px; }
+.wm-xl .wm-word { font-size: 60px; }
 
 .home-head { display: flex; align-items: flex-end; justify-content: space-between; margin: 30px 0 8px; }
 .greet { color: var(--fg2); font-size: 14px; font-weight: 600; padding-bottom: 10px; }
 
 /* Splash */
 .splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden;
-  background: radial-gradient(120% 80% at 50% 110%, #ff5e8a 0%, #6a1b9a 45%, #0a0a0c 80%); transition: opacity .6s ease, transform .6s ease; }
+  background: radial-gradient(90% 60% at 50% 50%, #241245 0%, #0d0820 70%); transition: opacity .6s ease, transform .6s ease; }
 .splash.hide { opacity: 0; transform: scale(1.06); pointer-events: none; }
-.splash .wm { animation: wmIn .9s cubic-bezier(.2,1.4,.3,1) both; }
-.sun { position: absolute; width: 340px; height: 340px; border-radius: 50%; bottom: -120px;
-  background: repeating-linear-gradient(180deg, #ffd56b 0 18px, transparent 18px 26px), linear-gradient(#ffd56b, #ff5e8a);
-  -webkit-mask: linear-gradient(#000 40%, transparent); mask: linear-gradient(#000 40%, transparent); opacity: .85; animation: sunUp 1.2s ease-out both; }
-@keyframes wmIn { from { opacity: 0; transform: scale(.6) rotate(-4deg); } to { opacity: 1; transform: none; } }
-@keyframes sunUp { from { transform: translateY(120px); opacity: 0; } to { transform: none; opacity: .85; } }
+.splash > * { grid-area: 1 / 1; }
+.splash .wm { align-items: center; animation: wmIn .7s .35s cubic-bezier(.2,1,.3,1) both; }
+/* the ring: draws itself in, then breathes; the second layer is a pulse leaving it */
+.sp-ring { position: relative; width: 300px; aspect-ratio: 1; pointer-events: none; }
+.sp-ring i { position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, #ff2e88, #ffd23f, #2ee6d6, #7b5cff, #ff2e88);
+  -webkit-mask: radial-gradient(closest-side, transparent 86%, #000 88%, #000 98%, transparent 100%);
+          mask: radial-gradient(closest-side, transparent 86%, #000 88%, #000 98%, transparent 100%); }
+/* perf: only transform/opacity animate (compositor); no filter on moving layers, glow is a static box-shadow */
+.sp-ring { box-shadow: 0 0 60px -10px rgba(255,46,136,.45); border-radius: 50%; }
+.sp-ring i { will-change: transform, opacity; }
+.sp-ring i:first-child { animation: ringIn .9s cubic-bezier(.2,1,.3,1) both, ringSpin 6s linear infinite; }
+.sp-ring i:last-child { opacity: 0; animation: ringPulse 1.6s .9s ease-out infinite; }
+@keyframes wmIn { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes ringIn { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
+@keyframes ringSpin { to { rotate: 360deg; } }
+@keyframes ringPulse { 0% { opacity: .6; transform: scale(1); } 100% { opacity: 0; transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { .sp-ring i { animation: none !important; } .sp-ring i:last-child { display: none; } .splash .wm { animation: none; } }
 
 /* Mini player glow in cover colors */
 .mini { box-shadow: 0 8px 30px rgba(0,0,0,.45), 0 0 0 .5px rgba(255,255,255,.06), 0 6px 30px -6px var(--c1); }
@@ -373,8 +382,7 @@ h2 { font-size: 21px; font-weight: 700; margin: 26px 0 10px; letter-spacing: -0.
 /* ================= NOW PLAYING: BOSS LOOK ================= */
 .wm-xs { flex-direction: row; align-items: baseline; gap: 4px; }
 .wm-xs .wm-egzey { display: none; }
-.wm-xs .wm-mytube { font-size: 18px; transform: rotate(-6deg); margin: 0; }
-.wm-xs .wm-boss { font-size: 20px; margin: 0; -webkit-text-stroke: .8px #1a0b2e; filter: drop-shadow(1.5px 2px 0 #1a0b2e); }
+.wm-xs .wm-word { font-size: 20px; }
 .np-brand { display: flex; align-items: center; justify-content: space-between; margin: 2px 2px 8px; }
 .boss-badge { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; padding: 5px 9px; border-radius: 999px;
   background: linear-gradient(135deg, rgba(255,207,92,.22), rgba(255,94,138,.22)); border: .5px solid rgba(255,207,92,.45); color: #ffe7a8;
@@ -828,20 +836,19 @@ html, body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .tb-title { font-size: 14px; font-weight: 700; letter-spacing: .02em; padding: 6px 14px; border-radius: 999px; color: #fff;
   background: rgba(255,255,255,.08); border: .5px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 
-/* home hero: mini synthwave scene behind the wordmark */
+/* home hero: the Dripring halo behind the wordmark, lit by the current cover colors */
 .home-head { display: none; }
 .home-hero { position: relative; margin: 0 -16px 10px; padding: calc(var(--safe-top) + 26px) 20px 22px; overflow: hidden; border-radius: 0 0 28px 28px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c2, #3a1450) 35%, #0a0a0c) 0%, rgba(10,10,12,0) 100%); }
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c2, #3a1450) 28%, #0d0820) 0%, rgba(13,8,32,0) 100%); }
 .view:has(> .home-hero) { padding-top: 0; }
-.hh-sun { position: absolute; right: -40px; top: calc(var(--safe-top) + 6px); width: 210px; aspect-ratio: 1; border-radius: 50%; opacity: .55;
-  background: repeating-linear-gradient(180deg, transparent 0 56%, rgba(10,10,12,.85) 56% 60%, transparent 60% 66%), linear-gradient(180deg, #ffe08a, var(--c1, #ff5e8a) 60%, var(--c2, #b44dff));
-  -webkit-mask: linear-gradient(#000 40%, transparent 80%); mask: linear-gradient(#000 40%, transparent 80%); animation: hhSun 9s ease-in-out infinite; }
-@keyframes hhSun { 50% { transform: translateY(10px) scale(1.03); } }
-.hh-grid { position: absolute; left: -50%; right: -50%; bottom: -30px; height: 120px; opacity: .25; transform: perspective(220px) rotateX(60deg); transform-origin: 50% 0;
-  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--c1, #ff5e8a) 70%, white) 0 1px, transparent 1px 44px),
-              repeating-linear-gradient(0deg, color-mix(in srgb, var(--c1, #ff5e8a) 70%, white) 0 1px, transparent 1px 30px);
-  -webkit-mask: linear-gradient(transparent, #000 50%); mask: linear-gradient(transparent, #000 50%); animation: hhGrid 2.2s linear infinite; }
-@keyframes hhGrid { to { background-position: 0 0, 0 30px; } }
+.hh-ring { position: absolute; right: -56px; top: calc(var(--safe-top) - 10px); width: 230px; aspect-ratio: 1; pointer-events: none; opacity: .7;
+  -webkit-mask: linear-gradient(#000 45%, transparent 92%); mask: linear-gradient(#000 45%, transparent 92%); }
+.hh-ring i { position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--c1, #ff2e88), var(--c3, #ffd23f), var(--c2, #7b5cff), var(--c1, #ff2e88));
+  -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 83%, #000 97%, transparent 100%);
+          mask: radial-gradient(closest-side, transparent 80%, #000 83%, #000 97%, transparent 100%);
+  will-change: transform; animation: ringSpin 24s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .hh-ring i { animation: none; } }
 .hh-content { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .home-hero .greet { color: rgba(255,255,255,.75); font-size: 15px; font-weight: 700; letter-spacing: .02em; padding: 0; }
 .hh-tag, .hh-now { margin-top: 8px; font-size: 13px; font-weight: 600; color: rgba(255,255,255,.75); padding: 7px 12px; border-radius: 999px;

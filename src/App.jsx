@@ -68,10 +68,9 @@ const Marquee = memo(function Marquee({ text }) {
 
 function Wordmark({ size = 'md', showEgzey = true }) {
   return (
-    <div className={`wm wm-${size}`} aria-label={showEgzey ? "Egzey MyTube Boss" : "MyTube Boss"}>
+    <div className={`wm wm-${size}`} aria-label="Dripring">
       {showEgzey && <span className="wm-egzey">EGZEY</span>}
-      <span className="wm-mytube">MyTube</span>
-      <span className="wm-boss">BOSS</span>
+      <span className="wm-word"><span className="wm-drip">drip</span><span className="wm-ring">ring</span></span>
     </div>
   );
 }
@@ -104,7 +103,7 @@ function Splash({ homeStatus }) {
   if (gone) return null;
   return (
     <div className={`splash ${hide ? 'hide' : ''}`}>
-      <div className="sun" />
+      <div className="sp-ring" aria-hidden="true"><i /><i /></div>
       <Wordmark size="xl" />
     </div>
   );
@@ -459,8 +458,7 @@ function HomeView({ onOpen, fresh, onInitialReady }) {
   return (
     <div className="view">
       <div className="home-hero">
-        <div className="hh-sun" aria-hidden="true" />
-        <div className="hh-grid" aria-hidden="true" />
+        <div className="hh-ring" aria-hidden="true"><i /></div>
         <div className="hh-content">
           <div className="greet">{greeting()}</div>
           <Wordmark showEgzey={false} />
@@ -570,7 +568,7 @@ function SearchView({ onOpen }) {
 }
 
 // Playlists stored on the phone + import from Spotify / Apple Music.
-// ---- Boss Wrapped: your stats any day of the year (from history kept on the phone) ----
+// ---- Dripped (ex Boss Wrapped): your stats any day of the year (from history kept on the phone) ----
 function MusicDNAView(){
   const [rows,setRows]=useState(null);
   const [range,setRange]=useState(30);
@@ -584,7 +582,7 @@ function MusicDNAView(){
   const d=buildMusicDNA(rows,range);
   const metrics=[['Różnorodność',d.variety,'Unikalne utwory / odtworzenia'],['Powroty',d.repeat,'Czas kolejnych odsłuchów tych samych utworów'],['Nocny rytm',d.night,'Czas sesji rozpoczętych między 22:00 a 06:00']];
   return <div className="view dna-view">
-    <div className="wr-kicker">BOSS / MUSIC DNA</div>
+    <div className="wr-kicker">DRIPPED / MUSIC DNA</div>
     <div className="dna-title"><h1 className="big">Twój kod muzyczny.</h1><button aria-label="Odśwież profil" onClick={()=>{tap();setRefresh(x=>x+1);}}><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M20 12a8 8 0 1 0-3 6"/></svg></button></div>
     <div className="dna-ranges">{[[7,'7 dni'],[30,'30 dni'],[0,'Całość']].map(([n,label])=><button key={n} className={range===n?'on':''} aria-pressed={range===n} onClick={()=>{tap();setRange(n);}}>{label}</button>)}</div>
     {!d.plays?<div className="dna-empty"><b>Twój profil dopiero powstaje.</b><p>Posłuchaj kilku utworów przez co najmniej 30 sekund. DNA wykorzystuje zapisane odsłuchy, nie przypuszczenia.</p></div>:<>
@@ -600,7 +598,7 @@ function MusicDNAView(){
       {d.artists.length>0&&<section className="dna-section"><h2>Twoja orbita</h2><div className="dna-artists">{d.artists.map((x,i)=><div key={x.name}><span className="dna-rank">{String(i+1).padStart(2,'0')}</span><span>{x.name}<small>{Math.round(x.sec/60)} min</small></span><b>{x.share}%</b></div>)}</div><p className="dna-note">Udział w czasie kwalifikowanych odsłuchów z oznaczonym wykonawcą. Wspólne wykonania liczone razem.</p></section>}
       {d.ranked.length>0&&<section className="dna-section"><div className="sec-head"><h2>Twój rdzeń</h2><button className="sec-play" onClick={()=>{tap();playList(d.ranked.slice(0,12),0);}}>{Icon.play} Odtwórz</button></div><div className="wr-list">{d.ranked.slice(0,5).map((t,i)=><button className="wr-row" key={t.id} onClick={()=>{tap();playList(d.ranked.slice(0,12),i);}}><span className="dna-rank">{String(i+1).padStart(2,'0')}</span><Cover src={t.thumb} className="row-cover"/><span className="wr-txt"><b>{t.title}</b><small>{t.subtitle}</small></span><span className="wr-n">{t.plays}×</span></button>)}</div></section>}
     </>}
-    <p className="dna-note">Dane lokalne z Boss Wrapped. Wzorce dotyczą wybranego okresu, nie określają gatunków ani osobowości. Odsłuch kwalifikowany po 30 sekundach.</p>
+    <p className="dna-note">Dane lokalne z Dripped. Wzorce dotyczą wybranego okresu, nie określają gatunków ani osobowości. Odsłuch kwalifikowany po 30 sekundach.</p>
   </div>;
 }
 function WrappedView({ onOpen }) {
@@ -623,11 +621,11 @@ function WrappedView({ onOpen }) {
   const peak = hours.indexOf(Math.max(...hours));
   const days = new Set(h.filter(x=>x.qualified).map((x) => new Date(x.at).toDateString()));
   let streak = 0; for (let d = new Date(); days.has(d.toDateString()); d.setDate(d.getDate() - 1)) streak++;
-  const vibe = peak < 5 ? 'Nocny boss' : peak < 11 ? 'Poranny rozruch' : peak < 17 ? 'Dzienna zmiana' : peak < 22 ? 'Wieczorny cruise' : 'Nocny boss';
+  const vibe = peak < 5 ? 'Nocny drip' : peak < 11 ? 'Poranny rozruch' : peak < 17 ? 'Dzienna zmiana' : peak < 22 ? 'Wieczorny cruise' : 'Nocny drip';
   return (
     <div className="view wrapped">
       <div className="wr-hero">
-        <div className="wr-kicker">BOSS WRAPPED</div>
+        <div className="wr-kicker">DRIPPED</div>
         <h1 className="big">Twoje słuchanie</h1>
         <p className="empty-note">Nowe statystyki od aktualizacji. Odtworzenie liczone po 30 sekundach słuchania.</p>
         <div className="chips">
@@ -705,7 +703,7 @@ function LocalShelf({ onOpen, signedIn = false }) {
           <span className="lt-ico">{Icon.plus}</span><span className="lt-t">Nowa playlista</span><span className="lt-s">w telefonie</span>
         </button>
         <button className="lt lt-wrap" onClick={() => { tap(); onOpen({ type: 'wrapped', id: 'wrapped' }); }}>
-          <span className="lt-ico">✦</span><span className="lt-t">Boss Wrapped</span><span className="lt-s">Twoje statystyki</span>
+          <span className="lt-ico">✦</span><span className="lt-t">Dripped</span><span className="lt-s">Twoje statystyki</span>
         </button>
         <button className="lt lt-dna" onClick={()=>{tap();onOpen({type:'music-dna',id:'music-dna'});}}>
           <span className="lt-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M5 2c0 10 14 10 14 20M19 2C19 12 5 12 5 22M8 5h8M8 19h8M9 10h6M9 14h6"/></svg></span><span className="lt-t">Music DNA</span><span className="lt-s">Twój kod muzyczny</span>
@@ -855,7 +853,7 @@ function DiscoverySheet(){
   return <div className="sheet-backdrop" onClick={close}>
     <div className="sheet discovery-sheet" role="dialog" aria-modal="true" aria-label="Music Discovery" onClick={e=>e.stopPropagation()}>
       <div className="np-grabber"/>
-      <div className="tm-kicker">BOSS / DISCOVERY <button aria-label="Zamknij" onClick={close}>×</button></div>
+      <div className="tm-kicker">DRIPRING / ODKRYWAJ <button aria-label="Zamknij" onClick={close}>×</button></div>
       <div className="discovery-intro"><h3>Odkrywaj dalej.</h3><p>Muzyka polecana na podstawie tego utworu.</p></div>
       <div className="discovery-seed"><Cover src={seed.thumb}/><div><small>PUNKT WYJŚCIA</small><b>{seed.title}</b><span>{seed.subtitle}</span></div></div>
       {error?<div className="discovery-empty">Nie udało się pobrać rekomendacji.<button onClick={()=>setRetry(x=>x+1)}>Spróbuj ponownie</button></div>:items===null?<Loader/>:!items.length?<div className="discovery-empty">Brak rekomendacji dla tego utworu.<button onClick={()=>setRetry(x=>x+1)}>Odśwież</button></div>:<>
@@ -910,7 +908,7 @@ function TrackMenu() {
   return <div className="sheet-backdrop" onClick={close}>
     <div className="sheet track-menu" role="dialog" aria-modal="true" aria-label="Opcje utworu" onClick={e=>e.stopPropagation()}>
       <div className="np-grabber"/>
-      <div className="tm-kicker">BOSS / UTWÓR <button aria-label="Zamknij" onClick={close}>×</button></div>
+      <div className="tm-kicker">DRIPRING / UTWÓR <button aria-label="Zamknij" onClick={close}>×</button></div>
       <div className="tm-head"><Cover src={t.thumb}/><div><h3>{t.title}</h3><p>{t.subtitle}</p>{t.duration>0&&<small>{fmt(t.duration)}</small>}</div></div>
       <div className="tm-grid">
         <button onClick={()=>act(()=>addNext(t))}><svg viewBox="0 0 24 24"><path d="M3 5h14M3 10h14M3 15h8m5-2 5 4-5 4z"/></svg>Zagraj następny</button>
@@ -1496,7 +1494,7 @@ function CarDashboard({onClose}){
   const down=e=>{if(!e.isPrimary||e.button!==0)return;gesture.current={id:e.pointerId,x:e.clientX,y:e.clientY};try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}};
   const up=e=>{const g=gesture.current;gesture.current=null;if(!g||g.id!==e.pointerId||!current())return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dx)>=65&&Math.abs(dx)>Math.abs(dy)*1.5){tap();if(dx<0)void next();else prev();}};
   return <div className="car" role="dialog" aria-modal="true" aria-label="WRUUM WRUUM">
-    <header className="car-header"><div className="car-brand"><small>MY TUBE BOSS / DRIVE</small><strong>WRUUM WRUUM</strong></div><div className="car-head-actions">
+    <header className="car-header"><div className="car-brand"><small>DRIPRING / DRIVE</small><strong>WRUUM WRUUM</strong></div><div className="car-head-actions">
       {canWake&&<button className={awake?'on':''} aria-label="Nie wygaszaj ekranu" aria-pressed={awake} onClick={()=>{tap();wakeWanted.current=!wakeWanted.current;if(wakeWanted.current)void acquireWake();else releaseWake();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></button>}
       {canPickOutput()&&<button aria-label="Wyjście audio" onClick={()=>{tap();pickOutput();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="m7 21 5-6 5 6z" fill="currentColor"/></svg></button>}
       <button className="car-x" onClick={onClose} aria-label="Zamknij WRUUM WRUUM">×</button></div></header>
@@ -2085,7 +2083,7 @@ function VersionLine() {
   return (
     <div className="version-wrap">
       <button className="version-line" onClick={() => (o.status === 'ready' ? applyNow() : recheck())}>
-        Boss build {BUILD || 'dev'}{o.remote ? ` · serwer ${o.remote}` : ''}{label ? ` · ${label}` : ''}
+        Dripring build {BUILD || 'dev'}{o.remote ? ` · serwer ${o.remote}` : ''}{label ? ` · ${label}` : ''}
       </button>
       <button className="version-line logs" onClick={profilerPanel}>Profiler wydajności</button>
       <button className="version-line logs" onClick={() => { navigator.clipboard?.writeText(getLogs()).then(() => alert('Logi skopiowane, wklej je Claude')).catch(() => alert('Nie udało się skopiować')); }}>Kopiuj logi</button>
