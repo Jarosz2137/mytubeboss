@@ -72,7 +72,7 @@ Wspólne API dla JS (play, pause, seek, queue, crossfade, eq, events), dwie impl
 - Dekodowanie do mono i downsampling (~8–11 kHz) natywnie, analiza w wątku w tle.
 - Wynik (kilka–kilkanaście KB) do bazy, PCM zwalniany od razu.
 - Analiza tylko gdy apka jest widoczna; w tle odłożona do powrotu.
-- Ten sam kod C++ może później trafić do Studio (WebAssembly), żeby wizuale i apka liczyły BEAT
+- Ten sam kod C++ może później trafić do Studio (WebAssembly), żeby RingClipy i apka liczyły BEAT
   identycznie.
 
 ## 5. Interfejs i wizual
@@ -92,7 +92,8 @@ Wspólne API dla JS (play, pause, seek, queue, crossfade, eq, events), dwie impl
   z okładki i wizualu (poświata wokół okładki, sceny na dropie). Interfejs nigdy nie krzyczy, krzyczy numer.
 - Jeden akcent (mosiądz/złoto) tylko dla aktywnych rzeczy: play, postęp, zaznaczona zakładka, polubienie.
 - Zwykłe nazwy w apce: Playlisty, Polubione, Biblioteka, Offline, Odkrywaj, Podsumowanie.
-  Marka i hasło (DRIP. RING. BLING. KING.) żyją w logo, marketingu i wizualach, nie w nazwach funkcji.
+  Marka i hasło (DRIP. RING. BLING. KING.) żyją w logo, marketingu i RingClipach, nie w nazwach funkcji.
+- Wyjątki z nazwą własną: podsumowanie słuchania to **Dripped** („Wrapped once a year? Get Dripped whenever.”), animowana okładka ze Studio to **RingClip**.
 - Pierścień światła wokół okładki pulsujący do bitu jako znak rozpoznawczy (stąd „ring”).
 
 ## 6. Teledyski i PiP
@@ -137,7 +138,7 @@ a te z kodem natywnym przez nowy build.
 - `AudiusSource` (API Audiusa: metadane w bazie, dźwięk prosto z węzłów Audiusa, bez offline,
   z podpisem artysty i linkiem) — dopiero po pisemnej odpowiedzi Audiusa.
 - `CatalogSource` — własny katalog twórców (pliki, backend, zgody na publikację).
-- Konta użytkowników i twórców, Studio (kreator wizuali) w apce.
+- Konta użytkowników i twórców, Studio (kreator RingClipów) w apce.
 - Wariant builda bez `YouTubeSource`.
 
 ## Uwagi
