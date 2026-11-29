@@ -235,11 +235,24 @@ const prefetching = new Set();
 let perfLoad = null;
 let startupWatch = null;
 let lastInput = null;
+// Taps made while the app was frozen are delivered in a burst afterwards and each one skipped a track
+// ("freeze, then I'm 2 songs further"). A skip tap that physically happened BEFORE the previous skip was
+// handled was queued during the freeze -> drop it. Only for real taps (lock-screen/remote skips untouched).
+let lastSkipAt = -1;
+function staleSkip(kind) {
+  const t = lastInput;
+  if (!t || performance.now() - t.at > 50) return false; // not a tap being handled right now
+  // queued: it happened before the last skip ran, or it waited >250 ms (app frozen) within 3 s of a skip
+  const queued = t.stamp < lastSkipAt || (t.delay > 250 && lastSkipAt > 0 && t.stamp - lastSkipAt < 3000);
+  if (queued) { console.info('[perf-input]', JSON.stringify({ type: kind, dropped: 'queued-during-freeze', waitedMs: Math.round(t.delay) })); lastInput = null; return true; }
+  lastSkipAt = performance.now();
+  return false;
+}
 for (const type of ['pointerdown','click']) document.addEventListener(type, e => {
   const now=performance.now();
   const stamp=e.timeStamp>1e12?e.timeStamp-performance.timeOrigin:e.timeStamp;
   const delay=Math.max(0,now-stamp);
-  if(type==='click')lastInput={at:now,delay};
+  if(type==='click')lastInput={at:now,delay,stamp};
   if(delay>=100)console.info('[perf-input]',JSON.stringify({type,delayMs:Math.round(delay),target:e.target?.closest?.('button')?.getAttribute('aria-label')||e.target?.tagName||''}));
 }, {capture:true,passive:true});
 function perfMark(stage, extra = {}) {
@@ -756,6 +769,7 @@ function requestRadio(queue,boundary){
 document.addEventListener('visibilitychange',scheduleRadio);
 window.addEventListener('mtb-energy',scheduleRadio);
 export async function next(auto = false) {
+  if (!auto && staleSkip('next')) return;
   if(!auto){const now=performance.now();console.info('[perf-input]',JSON.stringify({type:'next',index:state.index,clickDelayMs:lastInput&&now-lastInput.at<1000?Math.round(lastInput.delay):null,handlerGapMs:lastInput&&now-lastInput.at<1000?Math.round(now-lastInput.at):null}));lastInput=null;}
   if (auto && state.repeat === 'one') { flushListen(); beginListen(current()); el.currentTime = 0; el.play().catch(() => {}); return; }
   if (state.index < state.queue.length - 1) return smartJump(state.index + 1,auto);
@@ -766,6 +780,7 @@ export async function next(auto = false) {
 }
 
 export function prev() {
+  if (staleSkip('prev')) return;
   if (el.currentTime > 4 || state.index === 0) { el.currentTime = 0; return; }
   jump(state.index - 1);
 }
