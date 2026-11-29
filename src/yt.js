@@ -547,6 +547,14 @@ export async function upNext(videoId) {
     .filter((n) => n && n.id && n.id !== videoId);
 }
 
+// "Related" tab of YouTube Music: shelves of songs similar to THIS track (not the shared radio queue).
+export async function related(videoId) {
+  const yt = await getYT();
+  const r = await yt.music.getRelated(videoId);
+  const list = r && 'contents' in r ? r.contents : [];
+  return toSections(list).flatMap((s) => s.items).filter((x) => isPlayable(x) && x.id !== videoId);
+}
+
 /* ---------------- streams ---------------- */
 
 const canHls = () => {

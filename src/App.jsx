@@ -11,7 +11,7 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { useCoverColors, coverColors } from './colors.js';
 import { getLogs, clearLogs } from './debuglog.js';
 import {
-  usePlayer, current, playList, addNext, addLast, getAudioDetails, setSmartTransition, hasNativeAutomix, setNativeAutomix, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
+  usePlayer, current, queueIdSet, playList, addNext, addLast, getAudioDetails, setSmartTransition, hasNativeAutomix, setNativeAutomix, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
   cycleRepeat, toggleShuffle, toggleLike, useTime, togglePip, pickOutput, canPickOutput, dismissLoginPrompt, pipIfVideo, RATES, setRate, setSleep, readListeningHistory,
 } from './player.js';
 import { setBeat, beatOn, onBeat, setBeatTarget, restoreBeat, beatStatus, bandLevels, onFrame, dropTime, onDrop, beatGrid, beatStructure, beatSection } from './beat.js';
@@ -616,7 +616,8 @@ function WrappedView({ onOpen }) {
     for (const x of list) { const k = key(x); if (!k) continue; const e = m.get(k) || { n: 0, sec: 0, x }; e.n += x.qualified ? 1 : 0; e.sec += x.sec; m.set(k, e); }
     return [...m.values()].filter(e=>e.n>0).sort((a, b) => b.sec - a.sec);
   };
-  const topTracks = by((x) => x.id).slice(0, 5);
+  // Ranked by plays (what the row shows as N×); listening time only breaks ties.
+  const topTracks = by((x) => x.id).sort((a, b) => b.n - a.n || b.sec - a.sec).slice(0, 5);
   const topArtists = by((x) => (x.subtitle || '').split(',')[0].trim()).slice(0, 5);
   const hours = new Array(24).fill(0); list.forEach((x) => { hours[new Date(x.at).getHours()] += x.sec; });
   const peak = hours.indexOf(Math.max(...hours));
@@ -784,9 +785,18 @@ function discoverTracks(id,refresh=false){
   if(!refresh&&cached!==null)return Promise.resolve(cached);
   if(discoveryPending.has(id))return discoveryPending.get(id);
   const generation=discoveryGeneration;
-  const job=yt.upNext(id).then(items=>{
+  // Track-specific "Related" first, then Up Next. Up Next alone is the automix radio, which is nearly the
+  // same for every song of one session (and mostly already in the queue) -> "always the same" results.
+  const job=Promise.allSettled([yt.related(id),yt.upNext(id)]).then(([rel,up])=>{
+    const items=[...(rel.status==='fulfilled'?rel.value:[]),...(up.status==='fulfilled'?up.value:[])];
+    if(!items.length&&rel.status==='rejected'&&up.status==='rejected')throw up.reason;
+    const queued=queueIdSet();
     const seen=new Set([id]);
-    const tracks=items.filter(t=>{if(!yt.isPlayable(t)||!t.id||seen.has(t.id))return false;seen.add(t.id);return true;}).slice(0,12);
+    const uniq=items.filter(t=>{if(!yt.isPlayable(t)||!t.id||seen.has(t.id))return false;seen.add(t.id);return true;});
+    // Prefer songs that are not already coming up in the queue; top up only if too few are left.
+    const fresh=uniq.filter(t=>!queued.has(t.id));
+    const tracks=(fresh.length>=6?fresh:[...fresh,...uniq.filter(t=>queued.has(t.id))]).slice(0,12);
+    console.info('[discovery] sources',id,'related',rel.status==='fulfilled'?rel.value.length:'x','upnext',up.status==='fulfilled'?up.value.length:'x','fresh',fresh.length);
     if(generation!==discoveryGeneration)return [];
     discoveryCache.delete(id);discoveryCache.set(id,{at:Date.now(),tracks});
     while(discoveryCache.size>8)discoveryCache.delete(discoveryCache.keys().next().value);
@@ -815,7 +825,7 @@ function DiscoveryPreloader(){
       discoveryPreload=job;
       try{await job;}finally{if(discoveryPreload===job)discoveryPreload=null;}
     };
-    const schedule=()=>{clearTimeout(timer);if(valid())timer=setTimeout(()=>{void run();},450);};
+    const schedule=()=>{clearTimeout(timer);if(valid())timer=setTimeout(()=>{void run();},20000);/* preload only once a track is actually being listened to; opening the sheet earlier fetches on demand */};
     schedule();document.addEventListener('visibilitychange',schedule);
     return()=>{live=false;clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);};
   },[activeId]);
@@ -1273,7 +1283,9 @@ function MiniPlayer({ hidden, onDrag, onDragEnd }) {
   }, [!!t]);
 
   if (!t) return null;
-  return (
+  return (<>
+    {/* bed behind the floating mini player: scrolling content fades out instead of peeking through the gap */}
+    <div className={`mini-bed ${hidden ? 'mini-hidden' : ''}`} aria-hidden="true" />
     <div ref={ref} className={`mini ${hidden ? 'mini-hidden' : ''}`}>
       <div className="mini-glow" style={{ backgroundImage: t.thumb ? `url(${t.thumb})` : undefined }} />
       <MiniProgress />
@@ -1286,7 +1298,7 @@ function MiniPlayer({ hidden, onDrag, onDragEnd }) {
       <button className="icon-btn mini-transport" aria-label={p.playing ? 'Pauza' : 'Odtwórz'} onClick={(e) => { e.stopPropagation(); animateControl(e.currentTarget,"toggle"); tap(); toggle(); }}>{p.loading ? <span className="spin" /> : <svg viewBox="0 0 32 32" aria-hidden="true">{p.playing?<><path d="M8 5 13 7v18l-5 2z"/><path d="m24 5-5 2v18l5 2z"/></>:<><path d="m9 4 16 12L9 28z"/><path d="m5 8 0 16" opacity=".4"/></>}</svg>}</button>
       <button className="icon-btn mini-transport" aria-label="Następny utwór" onClick={(e) => { e.stopPropagation(); animateControl(e.currentTarget,"next"); tap(); next(); }}><svg viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(32 0) scale(-1 1)"><path d="M24 7 11 12v8l13 5z" opacity=".28"/><path d="M19 5 6 11v10l13 6z" opacity=".55"/><path d="M14 4 2.5 10v12L14 28z"/></g></svg></button>
     </div>
-  );
+  </>);
 }
 
 // Modern live waveform: thin rounded bars growing from the centre, driven by the song's real

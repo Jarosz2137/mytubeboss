@@ -1353,3 +1353,7 @@ html, body, #root { overflow-x:hidden; width:100%; max-width:100%; }
 .tm-beat-timeline em { position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 4px #fff; }
 .tm-beat-caption { font-size:12px; }
 .tm-beat-disclaimer { display:block;margin-top:8px;font-size:10px;color:var(--fg2);line-height:1.4; }
+.discovery-mix { box-shadow: 0 -20px 22px 4px #141418; }
+.mini-bed { position: fixed; z-index: 29; left: 0; right: 0; bottom: var(--tabs-h); height: calc(var(--mini-h) * .6 + 6px); pointer-events: none;
+  background: linear-gradient(to top, #141417 0, #141417 6px, rgba(20,20,23,.85) 40%, rgba(20,20,23,0) 100%); transition: opacity .3s; }
+.mini-bed.mini-hidden { opacity: 0; }

@@ -62,6 +62,7 @@ const tsubs = new Set();
 const setTime = (patch) => { if(Object.keys(patch).every(k=>Object.is(timeState[k],patch[k]))) return; timeState = { ...timeState, ...patch }; tsubs.forEach((f) => f()); };
 export const useTime = (select = s => s) => useSyncExternalStore(subscribeTime, () => select(timeState));
 export const current = () => state.queue[state.index];
+export const queueIdSet = () => new Set(state.queue.map((t) => t?.id).filter(Boolean));
 export function setSmartTransition(on){
   set({smartTransition:!!on});
   try{localStorage.setItem('mtb_smart_transition',on?'1':'0');}catch{}

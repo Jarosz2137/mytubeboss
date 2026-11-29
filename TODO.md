@@ -45,11 +45,11 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - Przeciąganie odtwarzacza w górę z mini-paska nie działa na telefonie (w emulatorze działa). Stuknięcie otwiera — na razie zostaje.
 - Podpis darmowym Apple ID: co 7 dni Mac → iloader → Importuj IPA. SideStore nie loguje się (błąd 401) — do sprawdzenia nowszej wersji.
 
-## Do poprawy (zgłoszone 29.11)
-- [ ] Music Discovery: mam wrażenie, że niezależnie od utworu pokazuje te same propozycje — sprawdzić, czy zapytanie/cache jest per utwór (seed = aktualny track), czy nie wisi stary wynik.
-- [ ] Discovery: przycisk „Odtwórz miks” zasłania jeden utwór na liście (brak dolnego paddingu pod przyklejony przycisk).
-- [ ] Wrapped / Top utwory: kolejność nie zgadza się z licznikiem (1. Dom 2×, 2. Arianna 3×) — ranking po minutach a etykieta po odtworzeniach, albo zepsute sortowanie.
-- [ ] Mini player na Głównej: szpara między mini playerem a dolną nawigacją, prześwituje przewijana treść.
+## Do poprawy (zgłoszone 29.11) — wdrożone 29.11 (do sprawdzenia na telefonie)
+- [x] Music Discovery: mam wrażenie, że niezależnie od utworu pokazuje te same propozycje — sprawdzić, czy zapytanie/cache jest per utwór (seed = aktualny track), czy nie wisi stary wynik.
+- [x] Discovery: przycisk „Odtwórz miks” zasłania jeden utwór na liście (brak dolnego paddingu pod przyklejony przycisk).
+- [x] Wrapped / Top utwory: kolejność nie zgadza się z licznikiem (1. Dom 2×, 2. Arianna 3×) — ranking po minutach a etykieta po odtworzeniach, albo zepsute sortowanie.
+- [x] Mini player na Głównej: szpara między mini playerem a dolną nawigacją, prześwituje przewijana treść.
 
 ## Na przepisanie natywne (iOS) — oszczędność baterii
 - [ ] Home po przesłuchanym utworze: pobierać tylko 1. stronę feedu (Szybki wybór, Posłuchaj ponownie), pełne 3 strony tylko przy tapnięciu zakładki / po dłuższej nieobecności.
