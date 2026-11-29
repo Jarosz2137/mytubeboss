@@ -75,15 +75,19 @@ function Wordmark({ size = 'md', showEgzey = true }) {
   );
 }
 
-// Dripring emblem: the DR logo inside an animated ring. The logo's wave band is a second,
-// clipped copy that pulses with scaleY (transform only, compositor-friendly).
+// Dripring emblem: the DR logo inside an animated ring. The whole logo pulses on a beat;
+// two thin slices of it glitch sideways in short bursts and sit exactly on the logo otherwise.
+// Everything animated is transform/opacity only.
 const LOGO = `${import.meta.env.BASE_URL}dr-logo.webp`;
 function Emblem({ size = 'md' }) {
   return (
     <div className={`emb emb-${size}`} aria-hidden="true">
       <i className="emb-ring" /><i className="emb-pulse" />
-      <img className="emb-logo" src={LOGO} alt="" decoding="async" />
-      <img className="emb-logo emb-band" src={LOGO} alt="" decoding="async" />
+      <div className="emb-art">
+        <img className="emb-logo" src={LOGO} alt="" decoding="async" />
+        <img className="emb-logo emb-g1" src={LOGO} alt="" decoding="async" />
+        <img className="emb-logo emb-g2" src={LOGO} alt="" decoding="async" />
+      </div>
     </div>
   );
 }

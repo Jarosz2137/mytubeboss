@@ -228,12 +228,17 @@ h2 { font-size: 21px; font-weight: 700; margin: 26px 0 10px; letter-spacing: -0.
 .emb-pulse { opacity: 0; animation: embPulse 1.6s ease-out infinite; }
 @keyframes embSpin { to { transform: rotate(360deg); } }
 @keyframes embPulse { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(1.3); } }
-.emb-logo { width: 84%; height: auto; display: block; }
-.emb-band { clip-path: inset(30% 0 34% 0); transform-origin: 50% 48%; will-change: transform; animation: embBeat .5s cubic-bezier(.2,.8,.3,1) infinite alternate; }
-@keyframes embBeat { from { transform: scaleY(.8) translateX(-1%); } to { transform: scaleY(1.25) translateX(1%); } }
+.emb-art { position: relative; width: 84%; will-change: transform; animation: embBeat .47s ease-out infinite; }
+.emb-logo { width: 100%; height: auto; display: block; }
+.emb-g1, .emb-g2 { position: absolute; inset: 0; opacity: 0; will-change: transform, opacity; }
+.emb-g1 { clip-path: inset(36% 0 47% 0); filter: drop-shadow(-4px 0 #2ee6d6); animation: embGlitch1 2.8s steps(1, end) infinite; }
+.emb-g2 { clip-path: inset(58% 0 28% 0); filter: drop-shadow(4px 0 #ff2e88); animation: embGlitch2 2.8s steps(1, end) infinite; }
+@keyframes embBeat { 0% { transform: scale(1.045); } 35% { transform: scale(.995); } 100% { transform: scale(1); } }
+@keyframes embGlitch1 { 0%, 88% { opacity: 0; transform: none; } 89% { opacity: 1; transform: translateX(-7%); } 91% { transform: translateX(5%); } 93% { transform: translateX(-2%); } 94%, 100% { opacity: 0; transform: none; } }
+@keyframes embGlitch2 { 0%, 89% { opacity: 0; transform: none; } 90% { opacity: 1; transform: translateX(6%); } 92% { transform: translateX(-4%); } 93%, 100% { opacity: 0; transform: none; } }
 .emb-xl { width: 290px; height: 290px; box-shadow: 0 0 70px -20px rgba(255,46,136,.5); border-radius: 50%; animation: ringIn .7s cubic-bezier(.2,1,.3,1) both; }
 @keyframes ringIn { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .emb-band, .emb-xl, .emb-ring { animation: none; } .emb-pulse { display: none; } .splash .wm { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .emb-art, .emb-xl, .emb-ring { animation: none; } .emb-g1, .emb-g2 { display: none; } .emb-pulse { display: none; } .splash .wm { animation: none; } }
 
 /* Mini player glow in cover colors */
 .mini { box-shadow: 0 8px 30px rgba(0,0,0,.45), 0 0 0 .5px rgba(255,255,255,.06), 0 6px 30px -6px var(--c1); }
