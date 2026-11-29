@@ -125,7 +125,7 @@ function Emblem({ size = 'md', mode = 'beat' }) {
         <img className="emb-logo" src={LETTERS} alt="" decoding="async" />
         <div className="emb-wave"><div className="emb-wave-beat" ref={wave}>
           <svg viewBox="0 0 800 100" preserveAspectRatio="none">
-            {WAVE_LAYERS.map((l, i) => <path key={i} d={l.d} fill={l.fill} stroke={i === 0 ? '#0d0820' : 'none'} strokeWidth="2" vectorEffect="non-scaling-stroke" />)}
+            {WAVE_LAYERS.map((l, i) => <path key={i} className={`w${i}`} d={l.d} fill={l.fill} stroke={i === 0 ? '#0d0820' : 'none'} strokeWidth="2" vectorEffect="non-scaling-stroke" />)}
             {WAVE_BITS.map((b, i) => <rect key={i} x={b.x} y={b.y} width={b.s} height={b.s * 1.6} fill={b.fill} />)}
           </svg>
         </div></div>

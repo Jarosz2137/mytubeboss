@@ -235,6 +235,10 @@ h2 { font-size: 21px; font-weight: 700; margin: 26px 0 10px; letter-spacing: -0.
 .emb-wave-beat { width: 100%; height: 100%; will-change: transform; }
 .emb-wave svg { display: block; width: 200%; height: 100%; }
 .emb-xl { width: 290px; height: 290px; }
+/* home: the wave and ring take the playing cover's colors (--c1..--c3); letters and wordmark stay brand */
+.emb-beat .w0 { fill: var(--c3); } .emb-beat .w1 { fill: var(--c2); } .emb-beat .w2 { fill: var(--c1); }
+.emb-beat .w3 { fill: color-mix(in srgb, var(--c2) 70%, #0d0820); }
+.emb-beat .emb-ring { background: conic-gradient(from 0deg, var(--c1), var(--c3), var(--c2), var(--c1)); }
 /* launch sequence */
 .emb-intro .emb-ring { animation: embRingIn .5s cubic-bezier(.2,1,.3,1) both; }
 .emb-intro .emb-logo { animation: embPop .4s .2s cubic-bezier(.2,1.3,.3,1) both; }
