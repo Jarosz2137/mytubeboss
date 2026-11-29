@@ -222,13 +222,14 @@ h2 { font-size: 21px; font-weight: 700; margin: 26px 0 10px; letter-spacing: -0.
 .emb > * { grid-area: 1 / 1; }
 .emb-ring, .emb-pulse { position: absolute; inset: 0; border-radius: 50%; will-change: transform, opacity;
   background: conic-gradient(from 0deg, #ff2e88, #ffd23f, #2ee6d6, #7b5cff, #ff2e88);
-  -webkit-mask: radial-gradient(closest-side, transparent 88%, #000 89%, #000 98%, transparent 100%);
-          mask: radial-gradient(closest-side, transparent 88%, #000 89%, #000 98%, transparent 100%); }
-.emb-ring { animation: embSpin 8s linear infinite; }
+  -webkit-mask: radial-gradient(closest-side, transparent 94.5%, #000 95.5%, #000 98.5%, transparent 100%);
+          mask: radial-gradient(closest-side, transparent 94.5%, #000 95.5%, #000 98.5%, transparent 100%); }
+/* the ring is a quiet frame: thin, dimmed, slow; the letters and the wave carry the emblem */
+.emb-ring { opacity: .5; animation: embSpin 14s linear infinite; }
 .emb-pulse { opacity: 0; animation: embPulse 1.6s ease-out infinite; }
 @keyframes embSpin { to { transform: rotate(360deg); } }
-@keyframes embPulse { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(1.3); } }
-.emb-art { position: relative; width: 78%; will-change: transform; animation: embBeat .47s ease-out infinite; }
+@keyframes embPulse { 0% { opacity: .25; transform: scale(1); } 100% { opacity: 0; transform: scale(1.18); } }
+.emb-art { position: relative; width: 88%; will-change: transform; animation: embBeat .47s ease-out infinite; }
 .emb-logo { width: 100%; height: auto; display: block; }
 .emb-wave { position: absolute; left: -9%; right: -9%; top: 44%; height: 50%; translate: 0 -50%; overflow: hidden;
   -webkit-mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
@@ -237,7 +238,7 @@ h2 { font-size: 21px; font-weight: 700; margin: 26px 0 10px; letter-spacing: -0.
 @keyframes embBeat { 0% { transform: scale(1.03); } 35% { transform: scale(.997); } 100% { transform: scale(1); } }
 @keyframes embWaveBeat { 0% { transform: scaleY(1.35); } 40% { transform: scaleY(.85); } 100% { transform: scaleY(1); } }
 @keyframes embFlow { to { transform: translateX(-50%); } }
-.emb-xl { width: 290px; height: 290px; box-shadow: 0 0 70px -20px rgba(255,46,136,.5); border-radius: 50%; animation: ringIn .7s cubic-bezier(.2,1,.3,1) both; }
+.emb-xl { width: 290px; height: 290px; animation: ringIn .7s cubic-bezier(.2,1,.3,1) both; }
 @keyframes ringIn { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .emb-art, .emb-xl, .emb-ring, .emb-wave-beat, .emb-wave svg { animation: none; } .emb-pulse { display: none; } .splash .wm { animation: none; } }
 
@@ -855,6 +856,7 @@ html, body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .hh-brand { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .hh-emb { flex: none; pointer-events: none; margin-right: -6px; }
 .hh-emb .emb { width: 112px; height: 112px; }
+.hh-emb .emb-pulse { display: none; }
 .hh-content { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .home-hero .greet { color: rgba(255,255,255,.75); font-size: 15px; font-weight: 700; letter-spacing: .02em; padding: 0; }
 .hh-tag, .hh-now { margin-top: 8px; font-size: 13px; font-weight: 600; color: rgba(255,255,255,.75); padding: 7px 12px; border-radius: 999px;
