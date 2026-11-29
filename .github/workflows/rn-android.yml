@@ -20,7 +20,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Install engine deps (yt.js lives in the repo root)
+        run: npm ci
+        working-directory: .
       - run: npm ci
+      - name: Build data engine (rn/engine -> src/engine/engineHtml.ts)
+        run: npm run engine
       - name: Generate native Android project
         run: npx expo prebuild --platform android --clean
         env:

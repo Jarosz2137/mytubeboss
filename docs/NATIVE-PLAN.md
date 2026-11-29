@@ -120,6 +120,10 @@ Wspólne API dla JS (play, pause, seek, queue, crossfade, eq, events), dwie impl
    build IPA i APK w Actions. Test: apka startuje na telefonie i pokazuje silnik audio. OTA dochodzi osobno.
 2. **YouTubeSource**: ukryty silnik z `yt.js`/`po.js`, logowanie Google, wyszukiwanie, pobranie
    utworu do pliku. Test: utwór pobrany z konta.
+   *Kod gotowy (czeka na test na telefonie):* `rn/engine` buduje niezmienione `yt.js` + `po.js` do
+   jednego HTML dla ukrytego WebView; zapytania HTTP idą przez apkę (`hostHttp`, bez CORS), audio
+   SABR przychodzi kawałkami i ląduje w pliku (`download.ts`). Logowanie na razie cookie jak w Bossie,
+   natywne okienko Google w kolejnym kroku.
 3. **VolAudio na iOS**: odtwarzanie, kolejka, ekran blokady, przerwania. → **pierwsza używalna wersja**.
 4. **UI podstawowe**: Główna, Szukaj, Biblioteka, player (bez efektów).
 5. **Dane**: baza, import z Bossa, historia, polubione, playlisty, offline.
