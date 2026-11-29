@@ -56,4 +56,4 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - [ ] Minimalny odstęp między odświeżeniami Home po słuchaniu: 1 min → ~5 min.
 - [ ] Discovery: pobierać dopiero po otwarciu (nie przy każdym utworze) — przy okazji sprawdzić bug z tymi samymi propozycjami.
 - [ ] Prefetch następnego utworu dopiero po ~20 s grania obecnego (nie ściągać na zapas przy przeklikiwaniu).
-- [ ] Rzadki freeze całej apki przy zmianie utworu (WebKit: GC dużych buforów / dekodowanie audio w głównym wątku) — natywnie odtwarzanie i analiza poza UI, problem powinien zniknąć. Na teraz: kliknięcia z czasu freeze'u są odrzucane.
+- [ ] Rzadki freeze całej apki przy zmianie utworu (WebKit: GC dużych buforów / dekodowanie audio w głównym wątku) — natywnie odtwarzanie i analiza poza UI, problem powinien zniknąć. Na teraz: kliknięcia z czasu freeze'u są odrzucane. Trop z logów 29.11: wszystkie 3 zawieszki ~1,1 s były 3–4 s po zamknięciu playera (view.close.*), bez żadnego aktywnego zadania (lag-trace: none) → render/przeliczenie stylów strony pod playerem, nie audio.
