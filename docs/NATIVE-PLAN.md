@@ -1,86 +1,137 @@
-# MyTube Boss — plan przepisania na natywny iOS
+# Voluminati — plan przepisania na React Native
 
-Stan na 29.11.2026. Cel: ta sama apka (wszystkie funkcje zostają), ale bez WebKita w odtwarzaniu
-i interfejsie. Powody, potwierdzone logami: rzadkie freeze'y ~1,1 s po zamknięciu playera
-(WebKit, nie nasz kod), wyższe zużycie baterii w tle, limit 60 Hz, brak automatycznego PiP i EQ.
+Stan na 29.11.2026. Decyzja: Boss przechodzi na **React Native + Skia** pod marką **Voluminati**.
+Jeden kod na iOS i Androida, bez WebKita w interfejsie i odtwarzaniu. Desktop (Windows/Mac)
+zostaje na wersji webowej.
 
-## 0. Zasada: rdzeń YouTube zostaje w JS, reszta natywnie
+Powody, potwierdzone logami: rzadkie freeze'y ~1,1 s po zamknięciu playera (WebKit, nie nasz kod),
+grzanie i wyższe zużycie baterii, limit 60 Hz, brak automatycznego PiP i EQ.
+Dlaczego nie czysty Swift: tylko iOS, a publiczne Voluminati bez Androida traci większość polskiego
+rynku; dwie natywne apki to podwójna robota przy każdej funkcji.
 
-Logika YouTube (youtubei.js, SABR, PO token przez BotGuard) **musi wykonywać JavaScript** —
-BotGuard to maszyna wirtualna JS od Google, nie da się jej przepisać na Swift.
-Dlatego:
+## 0. Zasady
 
-- **Rdzeń danych**: obecne `yt.js` + `po.js` uruchamiane w ukrytym, bezinterfejsowym silniku
-  (JavaScriptCore lub jeden ukryty WKWebView bez UI). Wystawia proste API: wyszukiwanie, feed Home,
-  playlisty, Discovery, „pobierz utwór do pliku”. Nic nie rysuje, więc nie ma freeze'ów od widoków.
-- **Wszystko inne natywnie**: odtwarzanie, analiza, interfejs, animacje, baza.
+- **Na start źródłem jest YouTube**, apka prywatna, na telefon Michała. Wszystkie funkcje Bossa zostają.
+- **Źródło muzyki za jednym interfejsem** (`MusicSource`), żeby później dopiąć Audiusa i własny
+  katalog bez ruszania playera, wizuala i UI:
+  ```ts
+  interface MusicSource {
+    search(q): Promise<Section[]>
+    home(page?): Promise<Section[]>
+    playlist(id): Promise<Track[]>
+    related(trackId): Promise<Track[]>
+    resolveAudio(trackId): Promise<{ file: string } | { url: string }>
+    resolveVideo?(trackId): Promise<{ hls: string }>
+  }
+  ```
+  Teraz: `YouTubeSource`. Później: `AudiusSource`, `CatalogSource`.
+- **Nic, co liczy się co klatkę, nie chodzi w zwykłym JS.** Wizual na GPU (Skia), animacje na wątku
+  UI (Reanimated), dźwięk i analiza w kodzie natywnym. JS tylko steruje.
+- **Publiczne Voluminati nie zawiera kodu YouTube'a** (osobny wariant builda bez `YouTubeSource`),
+  bo App Store i warunki YouTube'a.
 
-To pozwala przenieść ~1000 linii sprawdzonej logiki YouTube 1:1 zamiast pisać ją od nowa.
+## 1. Szkielet
 
-## 1. Audio: AVAudioEngine (nie AVSampleBufferAudioRenderer)
+- **Expo (dev client, prebuild)** + własne moduły natywne przez Expo Modules API (Swift / Kotlin).
+- Build IPA w GitHub Actions na runnerze macOS, instalacja jak teraz (SideStore). Android: APK z tego
+  samego workflow.
+- **OTA**: `expo-updates` — kod JS i grafiki bez przechodzenia przez build; zmiany w modułach
+  natywnych wymagają nowego IPA. Serwer aktualizacji do ustalenia (własny, zamiast capgo).
+- Nowa apka ma nowy identyfikator, więc dane z Bossa przechodzą przez **eksport/import** (plik JSON:
+  historia, polubione, playlisty, Music DNA, cache BEAT).
 
-- SABR i tak ściąga cały utwór (2–4 MB) w ~1–2 s jednym strzałem → **zapis do pliku**, granie z pliku.
-  Ta sama ścieżka dla utworów offline i cache. Parser ramek strumienia niepotrzebny.
-- Łańcuch: `AVAudioPlayerNode → AVAudioUnitEQ (10 pasm) → mikser → wyjście`.
-  - **Equalizer**: działa od razu (AVSampleBufferAudioRenderer nie przepuszcza dźwięku przez efekty).
-  - **Automix**: dwa `AVAudioPlayerNode` na jednym mikserze, przejście zgrane z siatką rytmu
-    (logika już jest w `MTBAutomix.swift` + `beatGrid.js` / `transition.js`).
-  - **Smart Transition**: pomijanie ciszy z tych samych danych analizy.
-- Ekran blokady i słuchawki: `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`.
-- Sesja audio `.playback`, przerwania (telefon, Siri) i zmiana wyjścia (AirPlay, słuchawki).
+## 2. Źródło YouTube (`YouTubeSource`)
 
-## 2. Teledyski: AVPlayer + HLS
+- BotGuard (token PO) to maszyna wirtualna JS od Google i potrzebuje środowiska przeglądarki.
+  Obecne `yt.js` + `po.js` działają w **jednym ukrytym WebView bez interfejsu** jako silnik danych;
+  komunikacja przez wiadomości. Nic nie rysuje, więc nie ma freeze'ów od widoków.
+- Do sprawdzenia w kroku 2: czy samo youtubei.js chodzi w Hermesie (wtedy w WebView zostaje tylko
+  token PO, a reszta jest szybsza i lżejsza).
+- „Pobierz utwór do pliku”: SABR ściąga cały utwór (2–4 MB) w ~1–2 s → zapis do pliku, granie z pliku.
+  Ta sama ścieżka dla offline i cache.
+- Logowanie Google: obecne natywne okienko z `GoogleLogin.swift` jako moduł.
 
-- Osobny tor: `AVPlayer` z HLS, `AVPictureInPictureController` z
-  `canStartPictureInPictureAutomaticallyFromInline = true` → **automatyczne PiP przy wyjściu z apki**.
-- Plan szczegółowy był w `docs/IPA-NEXT.md` (MTBVideo) — przenosi się bez zmian.
+## 3. Audio: moduł natywny `VolAudio`
 
-## 3. BEAT 2.0: Accelerate / vDSP
+Wspólne API dla JS (play, pause, seek, queue, crossfade, eq, events), dwie implementacje:
 
-- Dekodowanie do mono, downsampling (~8–11 kHz), filtry pasm i FFT przez vDSP,
-  w `Task.detached(priority: .utility)`. Ten sam algorytm co `beatCompute.js` / `beatStructure.js`
-  (kick + 8 pasm, struktura, dropy, siatka rytmu) — port 1:1, liczby do porównania z wersją JS.
+- **iOS: AVAudioEngine** — `AVAudioPlayerNode → AVAudioUnitEQ (10 pasm) → mikser → wyjście`.
+  Automix: dwa playery na jednym mikserze (logika z `MTBAutomix.swift`, `beatGrid.js`,
+  `transition.js`). Ekran blokady i słuchawki: `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`.
+  Sesja `.playback`, przerwania (telefon, Siri), zmiana wyjścia (AirPlay, słuchawki).
+- **Android: Media3 (ExoPlayer) + MediaSessionService** — granie w tle, powiadomienie z kontrolkami,
+  EQ przez własny `AudioProcessor`, Automix na dwóch playerach.
+- Pozycja odtwarzania wystawiona do wątku UI bez mostka co klatkę (zegar audio + znacznik czasu,
+  wizual sam dolicza bieżącą pozycję).
+
+## 4. BEAT 2.0: C++ wspólny dla obu systemów
+
+- Jedna implementacja w **C++** (FFT: pffft lub KissFFT), wpięta przez JSI jako moduł.
+  Ten sam algorytm co `beatCompute.js` / `beatStructure.js`: kick + 8 pasm, struktura, dropy,
+  siatka rytmu. Port 1:1, liczby porównywane z wersją JS.
+- Dekodowanie do mono i downsampling (~8–11 kHz) natywnie, analiza w wątku w tle.
 - Wynik (kilka–kilkanaście KB) do bazy, PCM zwalniany od razu.
-- Analiza tylko gdy apka jest widoczna; w tle odłożona do powrotu (tak jak teraz).
+- Analiza tylko gdy apka jest widoczna; w tle odłożona do powrotu.
+- Ten sam kod C++ może później trafić do The Temple (WebAssembly), żeby klipy i apka liczyły BEAT
+  identycznie.
 
-## 4. Interfejs i animacje
+## 5. Interfejs i wizual
 
-- SwiftUI (listy: `LazyVStack` / `UICollectionView`, w pamięci tylko widoczne kafelki).
-- Tło scen (siatka, kółka, tunel, hex, trójkąty, gwiazdki) na **jednym widoku Metal**;
-  na klatkę idzie kilka liczb: czas, energia basu/środka/góry, kolory z okładki.
-- Pulsowanie okładki: `CADisplayLink` czyta pozycję odtwarzania i gotową obwiednię z analizy,
-  zmienia tylko transform warstwy. Pełne 120 Hz na ProMotion.
+- Ekrany w React Native (listy: FlashList — w pamięci tylko widoczne kafelki).
+- Sceny (siatka, kółka, tunel, hex, trójkąty, gwiazdki) na **jednym płótnie Skia**, najlepiej jako
+  shadery (SkSL) — cała scena liczona na GPU. Na klatkę idzie kilka liczb: czas, energia
+  basu/środka/góry, kolory z okładki.
+- Pulsowanie okładki, błysk, trzęsienie i lustrzane odbicie: Reanimated na wątku UI, odczyt gotowej
+  obwiedni z analizy po pozycji odtwarzania. **Pełne 120 Hz** na ekranach ProMotion.
 - Kolory z okładki: raz na miniaturze 32×32, cache po ID utworu.
 - Animacje stają w tle i gdy ekran jest zasłonięty.
 
-## 5. Dane, sieć, bateria
+## 6. Teledyski i PiP
 
-- Baza lokalna (SQLite / GRDB): historia, polubione, playlisty lokalne, Music DNA, Wrapped, cache BEAT.
-  Migracja z obecnego IndexedDB / Preferences przy pierwszym uruchomieniu.
+- `react-native-video`: AVPlayer z HLS na iOS, ExoPlayer na Androidzie.
+- **Automatyczne PiP** przy wyjściu z apki (iOS: `canStartPictureInPictureAutomaticallyFromInline`;
+  Android: tryb PiP aktywności). Plan szczegółowy MTBVideo z `docs/IPA-NEXT.md` przenosi się do modułu.
+- Później: PiP z żywym wizualem zamiast teledysku (własny moduł w Swifcie, klatki ze Skia).
+
+## 7. Dane, sieć, bateria
+
+- Baza lokalna: SQLite (op-sqlite lub expo-sqlite) — historia, polubione, playlisty lokalne,
+  Music DNA, Wrapped, cache BEAT.
 - Home: po przesłuchanym utworze tylko 1. strona feedu, odstęp ≥ 5 min; pełne 3 strony przy tapnięciu
   zakładki albo po ≥ 10 min nieobecności.
 - Discovery: dopiero po otwarciu.
 - Pobieranie następnego utworu dopiero po ~20 s grania obecnego.
-- Polityka termiczna (z obecnego `energy.js` / `MTBEnergy.swift`): nominal / fair / serious / critical
-  oraz Low Power Mode → niższy klatkaż tła, wyłączony prefetch, odłożona analiza.
+- Polityka termiczna (z `energy.js` / `MTBEnergy.swift`): nominal / fair / serious / critical
+  oraz tryb oszczędzania → niższy klatkaż sceny, wyłączony prefetch, odłożona analiza.
 
-## 6. Kolejność prac
+## 8. Kolejność prac
 
-1. **Szkielet + rdzeń JS**: ukryty silnik z `yt.js`/`po.js`, logowanie Google (jest natywne okienko
-   z `GoogleLogin.swift`), wyszukiwanie i „pobierz utwór do pliku”. Test: utwór pobrany z konta.
-2. **Player audio**: AVAudioEngine, kolejka, ekran blokady, przerwania. → pierwsza używalna wersja.
-3. **UI podstawowe**: Główna, Szukaj, Biblioteka, player (bez efektów).
-4. **Dane**: baza, migracja, historia, polubione, playlisty, offline.
-5. **BEAT 2.0 natywnie** + tło Metal + pulsowanie.
-6. **Equalizer** (ekran z suwakami i presetami: Bass boost, Rap, Vocal, Rock, Car, Flat).
-7. **Teledyski + automatyczne PiP**.
-8. **Automix, Smart Transition, Discovery, Music DNA, Wrapped, WRUUM (głos)**.
-9. Diagnostyka: obecny zestaw logów (`[life]`, `[energy]`, czarna skrzynka) w wersji natywnej.
+1. **Szkielet**: Expo + pusty moduł natywny + build IPA i APK w Actions + OTA. Test: apka startuje
+   na telefonie i łapie aktualizację OTA.
+2. **YouTubeSource**: ukryty silnik z `yt.js`/`po.js`, logowanie Google, wyszukiwanie, pobranie
+   utworu do pliku. Test: utwór pobrany z konta.
+3. **VolAudio na iOS**: odtwarzanie, kolejka, ekran blokady, przerwania. → **pierwsza używalna wersja**.
+4. **UI podstawowe**: Główna, Szukaj, Biblioteka, player (bez efektów).
+5. **Dane**: baza, import z Bossa, historia, polubione, playlisty, offline.
+6. **BEAT 2.0 w C++** + sceny Skia + pulsowanie, błysk, trzęsienie, odbicie.
+7. **Equalizer** (suwaki i presety: Bass boost, Rap, Vocal, Rock, Car, Flat).
+8. **Teledyski + automatyczne PiP**.
+9. **Automix, Smart Transition, Discovery, Music DNA, Wrapped, WRUUM (głos)**.
+10. **VolAudio na Androidzie** i przegląd całej apki na Androidzie.
+11. **Diagnostyka**: `[life]`, `[energy]`, czarna skrzynka w nowej wersji.
 
-Po kroku 2 apka już nadaje się do codziennego słuchania; kolejne kroki można wypuszczać po kolei.
+Po kroku 3 apka nadaje się do codziennego słuchania; kolejne kroki wychodzą po kolei przez OTA,
+a te z kodem natywnym przez nowy build.
+
+## 9. Później: publiczne Voluminati
+
+- `AudiusSource` (API Audiusa: metadane w bazie, dźwięk prosto z węzłów Audiusa, bez offline,
+  z podpisem artysty i linkiem) — dopiero po pisemnej odpowiedzi Audiusa.
+- `CatalogSource` — własny katalog twórców (pliki, backend, zgody na publikację).
+- Konta użytkowników i twórców, The Temple (kreator klipów) w apce.
+- Wariant builda bez `YouTubeSource`.
 
 ## Uwagi
 
-- Szacunki baterii (np. „1–2%/h w tle”) to cele, nie pomiary — weryfikacja logami MTBEnergy.
-- Wersja Capacitor zostaje jako działająca, dopóki natywna nie dogoni funkcji.
-- Android / Windows / Mac: dalej z wersji webowej; natywny iOS to osobna gałąź.
+- Szacunki baterii to cele, nie pomiary — weryfikacja logami energii w nowej wersji.
+- Wersja Capacitor (Boss) zostaje jako działająca, dopóki nowa nie dogoni funkcji.
