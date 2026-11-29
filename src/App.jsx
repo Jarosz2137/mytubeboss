@@ -75,6 +75,18 @@ function Wordmark({ size = 'md', showEgzey = true }) {
   );
 }
 
+// Dripring emblem: "DR" with a sound wave running through it. Only the wave moves (translateX, compositor-only).
+const WAVE_D = "M0 50 L0 50.0 L5 41.7 L10 42.9 L15 31.4 L20 42.4 L25 29.6 L30 32.7 L35 40.8 L40 26.5 L45 40.9 L50 28.1 L55 39.8 L60 39.4 L65 29.9 L70 19.8 L75 40.3 L80 38.9 L85 31.9 L90 28.9 L95 38.0 L100 42.8 L105 32.3 L110 44.8 L115 27.1 L120 37.4 L125 39.8 L130 39.7 L135 33.4 L140 17.0 L145 36.3 L150 23.4 L155 21.8 L160 30.7 L165 26.3 L170 41.2 L175 42.0 L180 39.3 L185 30.8 L190 38.1 L195 41.8 L200 50.0 L200 50.0 L205 41.7 L210 42.9 L215 31.4 L220 42.4 L225 29.6 L230 32.7 L235 40.8 L240 26.5 L245 40.9 L250 28.1 L255 39.8 L260 39.4 L265 29.9 L270 19.8 L275 40.3 L280 38.9 L285 31.9 L290 28.9 L295 38.0 L300 42.8 L305 32.3 L310 44.8 L315 27.1 L320 37.4 L325 39.8 L330 39.7 L335 33.4 L340 17.0 L345 36.3 L350 23.4 L355 21.8 L360 30.7 L365 26.3 L370 41.2 L375 42.0 L380 39.3 L385 30.8 L390 38.1 L395 41.8 L400 50.0 L400 50.0 L405 41.7 L410 42.9 L415 31.4 L420 42.4 L425 29.6 L430 32.7 L435 40.8 L440 26.5 L445 40.9 L450 28.1 L455 39.8 L460 39.4 L465 29.9 L470 19.8 L475 40.3 L480 38.9 L485 31.9 L490 28.9 L495 38.0 L500 42.8 L505 32.3 L510 44.8 L515 27.1 L520 37.4 L525 39.8 L530 39.7 L535 33.4 L540 17.0 L545 36.3 L550 23.4 L555 21.8 L560 30.7 L565 26.3 L570 41.2 L575 42.0 L580 39.3 L585 30.8 L590 38.1 L595 41.8 L600 50.0 L600 50.0 L605 41.7 L610 42.9 L615 31.4 L620 42.4 L625 29.6 L630 32.7 L635 40.8 L640 26.5 L645 40.9 L650 28.1 L655 39.8 L660 39.4 L665 29.9 L670 19.8 L675 40.3 L680 38.9 L685 31.9 L690 28.9 L695 38.0 L700 42.8 L705 32.3 L710 44.8 L715 27.1 L720 37.4 L725 39.8 L730 39.7 L735 33.4 L740 17.0 L745 36.3 L750 23.4 L755 21.8 L760 30.7 L765 26.3 L770 41.2 L775 42.0 L780 39.3 L785 30.8 L790 38.1 L795 41.8 L800 50.0 L800 50.0 L795 56.5 L790 59.6 L785 65.4 L780 58.5 L775 56.4 L770 57.0 L765 69.0 L760 65.4 L755 72.6 L750 71.3 L745 60.9 L740 76.4 L735 63.3 L730 58.2 L725 58.2 L720 60.1 L715 68.3 L710 54.2 L705 64.2 L700 55.8 L695 59.6 L690 66.9 L685 64.5 L680 58.9 L675 57.7 L670 74.1 L665 66.0 L660 58.4 L655 58.1 L650 67.5 L645 57.3 L640 68.8 L635 57.3 L630 63.8 L625 66.3 L620 56.0 L615 64.9 L610 55.7 L605 56.6 L600 50.0 L600 50.0 L595 56.5 L590 59.6 L585 65.4 L580 58.5 L575 56.4 L570 57.0 L565 69.0 L560 65.4 L555 72.6 L550 71.3 L545 60.9 L540 76.4 L535 63.3 L530 58.2 L525 58.2 L520 60.1 L515 68.3 L510 54.2 L505 64.2 L500 55.8 L495 59.6 L490 66.9 L485 64.5 L480 58.9 L475 57.7 L470 74.1 L465 66.0 L460 58.4 L455 58.1 L450 67.5 L445 57.3 L440 68.8 L435 57.3 L430 63.8 L425 66.3 L420 56.0 L415 64.9 L410 55.7 L405 56.6 L400 50.0 L400 50.0 L395 56.5 L390 59.6 L385 65.4 L380 58.5 L375 56.4 L370 57.0 L365 69.0 L360 65.4 L355 72.6 L350 71.3 L345 60.9 L340 76.4 L335 63.3 L330 58.2 L325 58.2 L320 60.1 L315 68.3 L310 54.2 L305 64.2 L300 55.8 L295 59.6 L290 66.9 L285 64.5 L280 58.9 L275 57.7 L270 74.1 L265 66.0 L260 58.4 L255 58.1 L250 67.5 L245 57.3 L240 68.8 L235 57.3 L230 63.8 L225 66.3 L220 56.0 L215 64.9 L210 55.7 L205 56.6 L200 50.0 L200 50.0 L195 56.5 L190 59.6 L185 65.4 L180 58.5 L175 56.4 L170 57.0 L165 69.0 L160 65.4 L155 72.6 L150 71.3 L145 60.9 L140 76.4 L135 63.3 L130 58.2 L125 58.2 L120 60.1 L115 68.3 L110 54.2 L105 64.2 L100 55.8 L95 59.6 L90 66.9 L85 64.5 L80 58.9 L75 57.7 L70 74.1 L65 66.0 L60 58.4 L55 58.1 L50 67.5 L45 57.3 L40 68.8 L35 57.3 L30 63.8 L25 66.3 L20 56.0 L15 64.9 L10 55.7 L5 56.6 L0 50.0 Z";
+function Emblem({ size = 'md' }) {
+  return (
+    <div className={`emb emb-${size}`} aria-hidden="true">
+      <i className="emb-ring" /><i className="emb-pulse" />
+      <span className="emb-dr">DR</span>
+      <div className="emb-wave"><svg viewBox="0 0 800 100" preserveAspectRatio="none"><defs><linearGradient id={`embg-${size}`} x1="0" x2="1"><stop offset="0" stopColor="#ff2e88"/><stop offset=".25" stopColor="#c6ff3d"/><stop offset=".5" stopColor="#2ee6d6"/><stop offset=".75" stopColor="#c6ff3d"/><stop offset="1" stopColor="#ff2e88"/></linearGradient></defs><path d={WAVE_D} fill={`url(#embg-${size})`} stroke="#0d0820" strokeWidth="3" vectorEffect="non-scaling-stroke"/></svg></div>
+    </div>
+  );
+}
+
 function Splash({ homeStatus }) {
   const [gone, setGone] = useState(false);
   const [hide, setHide] = useState(false);
@@ -103,7 +115,7 @@ function Splash({ homeStatus }) {
   if (gone) return null;
   return (
     <div className={`splash ${hide ? 'hide' : ''}`}>
-      <div className="sp-ring" aria-hidden="true"><i /><i /></div>
+      <Emblem size="xl" />
       <Wordmark size="xl" />
     </div>
   );
@@ -458,7 +470,7 @@ function HomeView({ onOpen, fresh, onInitialReady }) {
   return (
     <div className="view">
       <div className="home-hero">
-        <div className="hh-ring" aria-hidden="true"><i /></div>
+        <div className="hh-emb"><Emblem /></div>
         <div className="hh-content">
           <div className="greet">{greeting()}</div>
           <Wordmark showEgzey={false} />
