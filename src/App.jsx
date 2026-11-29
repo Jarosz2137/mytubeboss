@@ -2243,7 +2243,12 @@ export default function App() {
     let hiddenAt = 0;
     const onVis = () => {
       if (document.hidden) hiddenAt = Date.now();
-      else if (hiddenAt && Date.now() - hiddenAt > 20000 && !document.documentElement.classList.contains('np-open')) bump(tabRef.current);
+      // Home already refreshes itself after real listening (mtb-listened above), so a plain return to the app
+      // only reloads it after a long absence; other tabs keep the quick 20 s rule.
+      else if (hiddenAt && !document.documentElement.classList.contains('np-open')) {
+        const away = Date.now() - hiddenAt, t = tabRef.current;
+        if (away > (t === 'home' ? 10 * 60000 : 20000)) bump(t);
+      }
     };
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
