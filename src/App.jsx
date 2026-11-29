@@ -388,7 +388,7 @@ function ListenAgain({ s, onOpen }) {
 function NowChip() {
   const p = usePlayer();
   const t = current();
-  if (!t) return <div className="hh-tag">Bez reklam · w tle · z ekranem blokady</div>;
+  if (!t) return null; // nothing playing: no tagline, the now-playing chip appears once a track is loaded
   return (
     <div className={`hh-now ${p.playing ? 'on' : ''}`}>
       <span className="eq"><span /><span /><span /></span>
