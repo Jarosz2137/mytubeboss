@@ -200,8 +200,10 @@ h2 { font-size: 21px; font-weight: 700; margin: 26px 0 10px; letter-spacing: -0.
 .wm { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; line-height: .9; user-select: none; }
 .wm-egzey { font: 700 11px/1 -apple-system, system-ui, sans-serif; letter-spacing: .55em; color: rgba(255,255,255,.6); margin: 0 0 6px 3px; }
 .wm-word { font-family: 'Unbounded', system-ui, sans-serif; font-weight: 800; font-size: 40px; letter-spacing: -.045em; white-space: nowrap; }
-.wm-drip { color: #fff6e8; }
-.wm-ring { color: #ff2e88; text-shadow: 0 0 22px rgba(255,46,136,.45); }
+/* colors follow the DR logo: cream with a cyan/magenta split edge, "ring" in the logo's neon gradient */
+.wm-drip { color: #fff6e8; text-shadow: -.035em 0 0 #2ee6d6, .035em 0 0 #ff1fd1; }
+.wm-ring { background: linear-gradient(100deg, #ff1fd1 0%, #ff2e88 35%, #b44dff 65%, #2ee6d6 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(-.035em 0 0 #2ee6d6) drop-shadow(.035em 0 0 #ff1fd1) drop-shadow(0 0 .3em rgba(255,31,209,.35)); }
 .wm-xl .wm-egzey { font-size: 13px; }
 .wm-xl .wm-word { font-size: 60px; }
 
