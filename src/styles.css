@@ -215,7 +215,7 @@ h2 { font-size: 21px; font-weight: 700; margin: 26px 0 10px; letter-spacing: -0.
 .splash > * { grid-area: 1 / 1; }
 .splash .wm { align-items: center; animation: wmIn .7s .35s cubic-bezier(.2,1,.3,1) both; }
 /* emblem: static "DR" (gradient + glow painted once) and a wave sliding through it.
-   perf: only .emb-wave svg animates, and only transform. */
+   perf: only the ring, pulse and the logo wave band animate, transform/opacity only. */
 .splash { grid-template-rows: auto auto; align-content: center; gap: 28px; }
 .splash > * { grid-area: auto; }
 .emb { position: relative; display: grid; place-items: center; width: 150px; height: 150px; }
@@ -228,17 +228,12 @@ h2 { font-size: 21px; font-weight: 700; margin: 26px 0 10px; letter-spacing: -0.
 .emb-pulse { opacity: 0; animation: embPulse 1.6s ease-out infinite; }
 @keyframes embSpin { to { transform: rotate(360deg); } }
 @keyframes embPulse { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(1.3); } }
-.emb-dr { font-family: 'Anton', Impact, sans-serif; font-size: 84px; line-height: 1; letter-spacing: -2px; transform: skewX(-12deg);
-  background: linear-gradient(170deg, #ff2e88 0%, #ff2e88 40%, #2ee6d6 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 0 14px rgba(255,46,136,.5)); }
-.emb-wave { position: absolute; left: 6%; right: 6%; top: 50%; height: 26%; translate: 0 -50%; overflow: hidden;
-  -webkit-mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
-.emb-wave svg { display: block; width: 400%; height: 100%; will-change: transform; animation: embWave 1.8s linear infinite; }
-@keyframes embWave { to { transform: translateX(-25%); } }
+.emb-logo { width: 84%; height: auto; display: block; }
+.emb-band { clip-path: inset(30% 0 34% 0); transform-origin: 50% 48%; will-change: transform; animation: embBeat .5s cubic-bezier(.2,.8,.3,1) infinite alternate; }
+@keyframes embBeat { from { transform: scaleY(.8) translateX(-1%); } to { transform: scaleY(1.25) translateX(1%); } }
 .emb-xl { width: 290px; height: 290px; box-shadow: 0 0 70px -20px rgba(255,46,136,.5); border-radius: 50%; animation: ringIn .7s cubic-bezier(.2,1,.3,1) both; }
-.emb-xl .emb-dr { font-size: 160px; letter-spacing: -4px; filter: drop-shadow(0 0 26px rgba(255,46,136,.5)); }
 @keyframes ringIn { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .emb-wave svg, .emb-xl, .emb-ring { animation: none; } .emb-pulse { display: none; } .splash .wm { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .emb-band, .emb-xl, .emb-ring { animation: none; } .emb-pulse { display: none; } .splash .wm { animation: none; } }
 
 /* Mini player glow in cover colors */
 .mini { box-shadow: 0 8px 30px rgba(0,0,0,.45), 0 0 0 .5px rgba(255,255,255,.06), 0 6px 30px -6px var(--c1); }
@@ -852,7 +847,6 @@ html, body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .view:has(> .home-hero) { padding-top: 0; }
 .hh-emb { position: absolute; right: -34px; top: calc(var(--safe-top) - 4px); opacity: .8; pointer-events: none; }
 .hh-emb .emb { width: 170px; height: 170px; }
-.hh-emb .emb-dr { font-size: 92px; }
 .hh-content { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .home-hero .greet { color: rgba(255,255,255,.75); font-size: 15px; font-weight: 700; letter-spacing: .02em; padding: 0; }
 .hh-tag, .hh-now { margin-top: 8px; font-size: 13px; font-weight: 600; color: rgba(255,255,255,.75); padding: 7px 12px; border-radius: 999px;
