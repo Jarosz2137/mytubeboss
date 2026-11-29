@@ -67,7 +67,7 @@ const Marquee = memo(function Marquee({ text }) {
   );
 });
 
-function Wordmark({ size = 'md', showEgzey = true }) {
+function Wordmark({ size = "md", showEgzey = false }) {
   return (
     <div className={`wm wm-${size}`} aria-label="Dripring">
       {showEgzey && <span className="wm-egzey">EGZEY</span>}
