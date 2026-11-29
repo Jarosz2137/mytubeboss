@@ -1,5 +1,6 @@
 import {traceBegin,tracePoint} from './lagTrace.js';
 import { buildMusicDNA } from './musicDNA.js';
+import { WAVE_LAYERS, WAVE_BITS } from './emblemWave.js';
 import {carCommand,carRecommendations} from './carCommands.js';
 import {nativeVoiceAvailable,voiceToken,nativeListen,nativeStop} from './nativeVoice.js';
 import { energyLevel } from './energy.js';
@@ -75,18 +76,21 @@ function Wordmark({ size = 'md', showEgzey = true }) {
   );
 }
 
-// Dripring emblem: the DR logo inside an animated ring. The whole logo pulses on a beat;
-// two thin slices of it glitch sideways in short bursts and sit exactly on the logo otherwise.
-// Everything animated is transform/opacity only.
-const LOGO = `${import.meta.env.BASE_URL}dr-logo.webp`;
+// Dripring emblem: the DR letters inside an animated ring, with a sound wave drawn in code
+// flowing through them. Animated parts move only by transform/opacity (compositor-friendly).
+const LETTERS = `${import.meta.env.BASE_URL}dr-letters.webp`;
 function Emblem({ size = 'md' }) {
   return (
     <div className={`emb emb-${size}`} aria-hidden="true">
       <i className="emb-ring" /><i className="emb-pulse" />
       <div className="emb-art">
-        <img className="emb-logo" src={LOGO} alt="" decoding="async" />
-        <img className="emb-logo emb-g1" src={LOGO} alt="" decoding="async" />
-        <img className="emb-logo emb-g2" src={LOGO} alt="" decoding="async" />
+        <img className="emb-logo" src={LETTERS} alt="" decoding="async" />
+        <div className="emb-wave"><div className="emb-wave-beat">
+          <svg viewBox="0 0 800 100" preserveAspectRatio="none">
+            {WAVE_LAYERS.map((l, i) => <path key={i} d={l.d} fill={l.fill} stroke={i === 0 ? '#0d0820' : 'none'} strokeWidth="2" vectorEffect="non-scaling-stroke" />)}
+            {WAVE_BITS.map((b, i) => <rect key={i} x={b.x} y={b.y} width={b.s} height={b.s * 1.6} fill={b.fill} />)}
+          </svg>
+        </div></div>
       </div>
     </div>
   );
