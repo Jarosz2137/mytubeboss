@@ -864,9 +864,9 @@ function DiscoverySheet(){
   const close=()=>setSeed(null);
   const play=i=>{tap();playList(items,i);close();};
   return <div className="sheet-backdrop" onClick={close}>
-    <div className="sheet discovery-sheet" role="dialog" aria-modal="true" aria-label="Music Discovery" onClick={e=>e.stopPropagation()}>
+    <div className="sheet discovery-sheet" role="dialog" aria-modal="true" aria-label="Dripcovery" onClick={e=>e.stopPropagation()}>
       <div className="np-grabber"/>
-      <div className="tm-kicker">DRIPRING / ODKRYWAJ <button aria-label="Zamknij" onClick={close}>×</button></div>
+      <div className="tm-kicker">DRIPCOVERY <button aria-label="Zamknij" onClick={close}>×</button></div>
       <div className="discovery-intro"><h3>Odkrywaj dalej.</h3><p>Muzyka polecana na podstawie tego utworu.</p></div>
       <div className="discovery-seed"><Cover src={seed.thumb}/><div><small>PUNKT WYJŚCIA</small><b>{seed.title}</b><span>{seed.subtitle}</span></div></div>
       {error?<div className="discovery-empty">Nie udało się pobrać rekomendacji.<button onClick={()=>setRetry(x=>x+1)}>Spróbuj ponownie</button></div>:items===null?<Loader/>:!items.length?<div className="discovery-empty">Brak rekomendacji dla tego utworu.<button onClick={()=>setRetry(x=>x+1)}>Odśwież</button></div>:<>
@@ -931,7 +931,7 @@ function TrackMenu() {
       </div>
       <div className="tm-list">
         {action('M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',isDownloaded(t.id)?'Usuń pobranie':'Pobierz offline',isDownloaded(t.id)?'Zapisane na urządzeniu':'Słuchaj bez internetu',()=>act(()=>isDownloaded(t.id)?removeDownload(t.id):downloadTracks([t])))}
-        {action('M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3z','Music Discovery','Odkryj podobne utwory',()=>act(()=>openDiscovery(t)))}
+        {action('M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3z','Dripcovery','Odkryj podobne utwory',()=>act(()=>openDiscovery(t)))}
         {fromPlayer&&hasNativeAutomix()&&<button className="tm-action tm-smart" role="switch" aria-checked={automix} onClick={()=>{tap();setNativeAutomix(!automix);}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14m4-10v6m4-12v18m4-16v14m4-10v6M22 5v14"/></svg><span><b>Automix · beta</b><small>{automix?'Aktywny dla gotowych utworów':'Dwa kanały · miks około 2 sekund'}</small></span><i className={'tm-switch'+(automix?' on':'')}/></button>}
         {fromPlayer&&<button className="tm-action tm-smart" role="switch" aria-checked={smart} onClick={()=>{tap();setSmartTransition(!smart);}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l3-6 4 12 4-9 3 3h3"/></svg><span><b>Smart Transition</b><small>{smart?'Aktywne · pomijanie wykrytej ciszy':'Płynniejsza zmiana utworów · opcjonalne'}</small></span><i className={'tm-switch'+(smart?' on':'')}/></button>}
         {action('M4 19V9m5 10V5m6 14v-7m5 7V3','Szczegóły i statystyki',details?'Zwiń':'Audio · Twoje odsłuchy',()=>{tap();setDetails(v=>!v);})}
