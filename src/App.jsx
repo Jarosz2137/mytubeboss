@@ -13,7 +13,7 @@ import { useCoverColors, coverColors } from './colors.js';
 import { getLogs, clearLogs } from './debuglog.js';
 import {
   usePlayer, current, queueIdSet, playList, addNext, addLast, getAudioDetails, setSmartTransition, hasNativeAutomix, setNativeAutomix, jump, toggle, next, prev, seek, setMode, videoElement, audioElement,
-  cycleRepeat, toggleShuffle, toggleLike, useTime, togglePip, pickOutput, canPickOutput, dismissLoginPrompt, pipIfVideo, RATES, setRate, setSleep, readListeningHistory,
+  cycleRepeat, toggleShuffle, toggleLike, useTime, getRate, togglePip, pickOutput, canPickOutput, dismissLoginPrompt, pipIfVideo, RATES, setRate, setSleep, readListeningHistory,
 } from './player.js';
 import { setBeat, beatOn, onBeat, setBeatTarget, restoreBeat, beatStatus, bandLevels, onFrame, dropTime, onDrop, beatGrid, beatStructure, beatSection } from './beat.js';
 import { onOta, otaState, applyNow, BUILD, recheck } from './ota.js';
@@ -76,16 +76,54 @@ function Wordmark({ size = "md", showEgzey = false }) {
   );
 }
 
-// Dripring emblem: the DR letters inside an animated ring, with a sound wave drawn in code
-// flowing through them. Animated parts move only by transform/opacity (compositor-friendly).
+// Dripring emblem: the DR letters with a code-drawn sound wave, inside a quiet ring.
+// mode="intro" (launch): one short sequence, then it stays still.
+// mode="beat" (home): nothing moves unless music plays; then the wave only expands on each beat
+// (scaleY via the Web Animations API, compositor-only). Beat times come from the track's beat grid;
+// without a grid it falls back to a steady 120 BPM while playing.
 const LETTERS = `${import.meta.env.BASE_URL}dr-letters.webp`;
-function Emblem({ size = 'md' }) {
+function useWaveBeat(ref, on) {
+  const playing = usePlayer(s => s.playing);
+  const id = current()?.id;
+  const time = useTime(s => s.time);
+  const anchor = useRef({ t: 0, at: 0 });
+  anchor.current = { t: time, at: performance.now() };
+  useEffect(() => {
+    const el = ref.current;
+    if (!on || !el || !playing || !id || typeof el.animate !== 'function') return;
+    let timer = 0, dead = false;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) return;
+    const tick = () => {
+      if (dead) return;
+      if (document.hidden) { timer = setTimeout(tick, 500); return; }
+      const a = anchor.current, rate = getRate() || 1;
+      const t = a.t + (performance.now() - a.at) / 1000 * rate;
+      const grid = beatGrid(id);
+      const period = grid?.period > 0.25 && grid.period < 1.5 ? grid.period : 0.5;
+      const phase = grid ? grid.phase : 0;
+      const k = Math.ceil((t - phase) / period + 1e-3);
+      const wait = Math.max(60, ((phase + k * period) - t) / rate * 1000);
+      timer = setTimeout(() => {
+        if (dead) return;
+        el.animate([{ transform: 'scaleY(1.5)' }, { transform: 'scaleY(.9)', offset: .45 }, { transform: 'scaleY(1)' }],
+          { duration: Math.min(420, period * 850), easing: 'cubic-bezier(.2,.8,.3,1)' });
+        tick();
+      }, wait);
+    };
+    tick();
+    return () => { dead = true; clearTimeout(timer); };
+  }, [on, playing, id, ref]);
+}
+function Emblem({ size = 'md', mode = 'beat' }) {
+  const wave = useRef(null);
+  useWaveBeat(wave, mode === 'beat');
   return (
-    <div className={`emb emb-${size}`} aria-hidden="true">
-      <i className="emb-ring" /><i className="emb-pulse" />
+    <div className={`emb emb-${size} emb-${mode}`} aria-hidden="true">
+      <i className="emb-ring" />
       <div className="emb-art">
         <img className="emb-logo" src={LETTERS} alt="" decoding="async" />
-        <div className="emb-wave"><div className="emb-wave-beat">
+        <div className="emb-wave"><div className="emb-wave-beat" ref={wave}>
           <svg viewBox="0 0 800 100" preserveAspectRatio="none">
             {WAVE_LAYERS.map((l, i) => <path key={i} d={l.d} fill={l.fill} stroke={i === 0 ? '#0d0820' : 'none'} strokeWidth="2" vectorEffect="non-scaling-stroke" />)}
             {WAVE_BITS.map((b, i) => <rect key={i} x={b.x} y={b.y} width={b.s} height={b.s * 1.6} fill={b.fill} />)}
@@ -124,7 +162,7 @@ function Splash({ homeStatus }) {
   if (gone) return null;
   return (
     <div className={`splash ${hide ? 'hide' : ''}`}>
-      <Emblem size="xl" />
+      <Emblem size="xl" mode="intro" />
       <Wordmark size="xl" />
     </div>
   );
