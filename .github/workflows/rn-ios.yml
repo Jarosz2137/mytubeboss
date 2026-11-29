@@ -1,0 +1,40 @@
+# Dripring (React Native, rn/) - unsigned IPA for sideloading (iloader / SideStore).
+# Manual only: Actions -> "Dripring iOS (unsigned IPA)" -> Run workflow.
+name: Dripring iOS (unsigned IPA)
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: rn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rn/package-lock.json
+      - run: npm ci
+      - name: Generate native iOS project (runs pod install)
+        run: npx expo prebuild --platform ios --clean
+        env:
+          CI: 1
+      - name: Archive without signing
+        run: |
+          xcodebuild -workspace ios/Dripring.xcworkspace -scheme Dripring \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Dripring.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive | tail -n 40
+      - name: Package IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/Dripring.xcarchive/Products/Applications/Dripring.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Dripring.ipa" Payload)
+          ls -lh "$GITHUB_WORKSPACE/Dripring.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dripring-ipa
+          path: Dripring.ipa

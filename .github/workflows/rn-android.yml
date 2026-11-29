@@ -1,0 +1,35 @@
+# Dripring (React Native, rn/) - release APK signed with the debug key (fine for sideloading).
+# Manual only: Actions -> "Dripring Android (APK)" -> Run workflow.
+name: Dripring Android (APK)
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rn/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --clean
+        env:
+          CI: 1
+      - name: Build APK
+        working-directory: rn/android
+        run: ./gradlew assembleRelease --no-daemon
+      - run: cp android/app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Dripring.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dripring-apk
+          path: Dripring.apk

@@ -116,8 +116,8 @@ Wspólne API dla JS (play, pause, seek, queue, crossfade, eq, events), dwie impl
 
 ## 8. Kolejność prac
 
-1. **Szkielet**: Expo + pusty moduł natywny + build IPA i APK w Actions + OTA. Test: apka startuje
-   na telefonie i łapie aktualizację OTA.
+1. **Szkielet** (zrobione w `rn/`, czeka na pierwszy build): Expo + moduł natywny `drip-audio` +
+   build IPA i APK w Actions. Test: apka startuje na telefonie i pokazuje silnik audio. OTA dochodzi osobno.
 2. **YouTubeSource**: ukryty silnik z `yt.js`/`po.js`, logowanie Google, wyszukiwanie, pobranie
    utworu do pliku. Test: utwór pobrany z konta.
 3. **VolAudio na iOS**: odtwarzanie, kolejka, ekran blokady, przerwania. → **pierwsza używalna wersja**.
