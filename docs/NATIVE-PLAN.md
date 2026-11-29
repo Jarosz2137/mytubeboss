@@ -1,12 +1,12 @@
-# Voluminati — plan przepisania na React Native
+# Dripring — plan przepisania na React Native
 
-Stan na 29.11.2026. Decyzja: Boss przechodzi na **React Native + Skia** pod marką **Voluminati**.
+Stan na 29.11.2026. Decyzja: Boss przechodzi na **React Native + Skia** pod marką **Dripring**.
 Jeden kod na iOS i Androida, bez WebKita w interfejsie i odtwarzaniu. Desktop (Windows/Mac)
 zostaje na wersji webowej.
 
 Powody, potwierdzone logami: rzadkie freeze'y ~1,1 s po zamknięciu playera (WebKit, nie nasz kod),
 grzanie i wyższe zużycie baterii, limit 60 Hz, brak automatycznego PiP i EQ.
-Dlaczego nie czysty Swift: tylko iOS, a publiczne Voluminati bez Androida traci większość polskiego
+Dlaczego nie czysty Swift: tylko iOS, a publiczne Dripring bez Androida traci większość polskiego
 rynku; dwie natywne apki to podwójna robota przy każdej funkcji.
 
 ## 0. Zasady
@@ -27,7 +27,7 @@ rynku; dwie natywne apki to podwójna robota przy każdej funkcji.
   Teraz: `YouTubeSource`. Później: `AudiusSource`, `CatalogSource`.
 - **Nic, co liczy się co klatkę, nie chodzi w zwykłym JS.** Wizual na GPU (Skia), animacje na wątku
   UI (Reanimated), dźwięk i analiza w kodzie natywnym. JS tylko steruje.
-- **Publiczne Voluminati nie zawiera kodu YouTube'a** (osobny wariant builda bez `YouTubeSource`),
+- **Publiczne Dripring nie zawiera kodu YouTube'a** (osobny wariant builda bez `YouTubeSource`),
   bo App Store i warunki YouTube'a.
 
 ## 1. Szkielet
@@ -72,7 +72,7 @@ Wspólne API dla JS (play, pause, seek, queue, crossfade, eq, events), dwie impl
 - Dekodowanie do mono i downsampling (~8–11 kHz) natywnie, analiza w wątku w tle.
 - Wynik (kilka–kilkanaście KB) do bazy, PCM zwalniany od razu.
 - Analiza tylko gdy apka jest widoczna; w tle odłożona do powrotu.
-- Ten sam kod C++ może później trafić do The Temple (WebAssembly), żeby klipy i apka liczyły BEAT
+- Ten sam kod C++ może później trafić do Studio (WebAssembly), żeby klipy i apka liczyły BEAT
   identycznie.
 
 ## 5. Interfejs i wizual
@@ -85,6 +85,15 @@ Wspólne API dla JS (play, pause, seek, queue, crossfade, eq, events), dwie impl
   obwiedni z analizy po pozycji odtwarzania. **Pełne 120 Hz** na ekranach ProMotion.
 - Kolory z okładki: raz na miniaturze 32×32, cache po ID utworu.
 - Animacje stają w tle i gdy ekran jest zasłonięty.
+
+### Zasady wyglądu (Dripring)
+
+- **Ciemna rama, światło z muzyki.** Interfejs jest ciemny i spokojny; kolor pochodzi wyłącznie
+  z okładki i wizualu (poświata wokół okładki, sceny na dropie). Interfejs nigdy nie krzyczy, krzyczy numer.
+- Jeden akcent (mosiądz/złoto) tylko dla aktywnych rzeczy: play, postęp, zaznaczona zakładka, polubienie.
+- Zwykłe nazwy w apce: Playlisty, Polubione, Biblioteka, Offline, Odkrywaj, Podsumowanie.
+  Marka i hasło (DRIP. RING. BLING. KING.) żyją w logo, marketingu i klipach, nie w nazwach funkcji.
+- Pierścień światła wokół okładki pulsujący do bitu jako znak rozpoznawczy (stąd „ring”).
 
 ## 6. Teledyski i PiP
 
@@ -123,12 +132,12 @@ Wspólne API dla JS (play, pause, seek, queue, crossfade, eq, events), dwie impl
 Po kroku 3 apka nadaje się do codziennego słuchania; kolejne kroki wychodzą po kolei przez OTA,
 a te z kodem natywnym przez nowy build.
 
-## 9. Później: publiczne Voluminati
+## 9. Później: publiczne Dripring
 
 - `AudiusSource` (API Audiusa: metadane w bazie, dźwięk prosto z węzłów Audiusa, bez offline,
   z podpisem artysty i linkiem) — dopiero po pisemnej odpowiedzi Audiusa.
 - `CatalogSource` — własny katalog twórców (pliki, backend, zgody na publikację).
-- Konta użytkowników i twórców, The Temple (kreator klipów) w apce.
+- Konta użytkowników i twórców, Studio (kreator klipów) w apce.
 - Wariant builda bez `YouTubeSource`.
 
 ## Uwagi
