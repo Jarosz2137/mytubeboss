@@ -50,3 +50,10 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - [ ] Discovery: przycisk „Odtwórz miks” zasłania jeden utwór na liście (brak dolnego paddingu pod przyklejony przycisk).
 - [ ] Wrapped / Top utwory: kolejność nie zgadza się z licznikiem (1. Dom 2×, 2. Arianna 3×) — ranking po minutach a etykieta po odtworzeniach, albo zepsute sortowanie.
 - [ ] Mini player na Głównej: szpara między mini playerem a dolną nawigacją, prześwituje przewijana treść.
+
+## Na przepisanie natywne (iOS) — oszczędność baterii
+- [ ] Home po przesłuchanym utworze: pobierać tylko 1. stronę feedu (Szybki wybór, Posłuchaj ponownie), pełne 3 strony tylko przy tapnięciu zakładki / po dłuższej nieobecności.
+- [ ] Minimalny odstęp między odświeżeniami Home po słuchaniu: 1 min → ~5 min.
+- [ ] Discovery: pobierać dopiero po otwarciu (nie przy każdym utworze) — przy okazji sprawdzić bug z tymi samymi propozycjami.
+- [ ] Prefetch następnego utworu dopiero po ~20 s grania obecnego (nie ściągać na zapas przy przeklikiwaniu).
+- [ ] Rzadki freeze całej apki przy zmianie utworu (WebKit: GC dużych buforów / dekodowanie audio w głównym wątku) — natywnie odtwarzanie i analiza poza UI, problem powinien zniknąć. Na teraz: kliknięcia z czasu freeze'u są odrzucane.
