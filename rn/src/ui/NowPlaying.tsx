@@ -133,17 +133,22 @@ function ArtStrip({ width, height, c1, c3 }: { width: number; height: number; c1
   const k = useKick();
   useEffect(() => { k.start(); return k.stop; }, []);
   useEffect(() => { Animated.spring(big, { toValue: s.playing ? 1 : 0, useNativeDriver: true, damping: 14, stiffness: 120 }).start(); }, [s.playing]);
+  // Sway back and forth without end (Boss @keyframes sway); on pause it freezes where it is.
   useEffect(() => {
     if (!s.playing) return;
-    const a = Animated.loop(Animated.timing(sway, { toValue: 1, duration: 6000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }));
-    const b = Animated.loop(Animated.sequence([Animated.timing(bob, { toValue: 1, duration: 3750, easing: Easing.inOut(Easing.sin), useNativeDriver: true }), Animated.timing(bob, { toValue: 0, duration: 3750, easing: Easing.inOut(Easing.sin), useNativeDriver: true })]));
+    const ease = Easing.inOut(Easing.sin);
+    const a = Animated.loop(Animated.sequence([
+      Animated.timing(sway, { toValue: 1, duration: 3000, easing: ease, useNativeDriver: true }),
+      Animated.timing(sway, { toValue: -1, duration: 6000, easing: ease, useNativeDriver: true }),
+      Animated.timing(sway, { toValue: 0, duration: 3000, easing: ease, useNativeDriver: true })]));
+    const b = Animated.loop(Animated.sequence([Animated.timing(bob, { toValue: 1, duration: 3750, easing: ease, useNativeDriver: true }), Animated.timing(bob, { toValue: 0, duration: 3750, easing: ease, useNativeDriver: true })]));
     a.start(); b.start();
     return () => { a.stop(); b.stop(); };
   }, [s.playing]);
   const base = Math.min(width * .82, height * .82);           // cover size while playing
   const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.3,
-    onPanResponderTerminationRequest: () => false,
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
+    onPanResponderTerminationRequest: () => true,
     onPanResponderMove: (_, g) => x.setValue(g.dx),
     onPanResponderRelease: (_, g) => {
       const goNext = g.dx < 0 && !!nxt, goPrev = g.dx > 0;
@@ -175,8 +180,8 @@ function ArtStrip({ width, height, c1, c3 }: { width: number; height: number; c1
       {sideCover(nxt, false, pr)}
       <Animated.View style={{ alignItems: 'center', transform: [
         { translateX: x },
-        { translateY: s.playing ? sway.interpolate({ inputRange: [0, .25, .5, .75, 1], outputRange: [0, -9, -3, -11, 0] }) : 0 },
-        { rotate: s.playing ? sway.interpolate({ inputRange: [0, .25, .5, .75, 1], outputRange: ['-2.5deg', '0deg', '2.5deg', '.5deg', '-2.5deg'] }) : '0deg' },
+        { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
+        { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
         { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
         { scale: pulse },
         { scale: sp.interpolate({ inputRange: [0, 1], outputRange: [1, .66] }) }] }}>

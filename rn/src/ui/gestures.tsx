@@ -22,7 +22,8 @@ export function SwipeDown({ onClose, children, style, both, capture, slide }: { 
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => (both ? Math.abs(g.dy) : g.dy) > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
     // Take a clear vertical drag even when it starts on something inside (buttons, short lists).
-    onMoveShouldSetPanResponderCapture: (_, g) => !!capture && (both ? Math.abs(g.dy) : g.dy) > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 2,
+    // Axis lock like Boss: after 8 px the dominant direction wins; vertical goes to the sheet, before any child.
+    onMoveShouldSetPanResponderCapture: (_, g) => !!capture && (both ? Math.abs(g.dy) : g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
     onPanResponderTerminationRequest: () => false,
     onPanResponderMove: (_, g) => y.setValue(both ? g.dy : Math.max(0, g.dy)),
     onPanResponderRelease: (_, g) => {
