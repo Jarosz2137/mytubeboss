@@ -3,7 +3,7 @@
 import { AppState } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
-import { downloadTrack } from '../engine/download';
+import { cancelOthers, downloadTrack } from '../engine/download';
 import { engine } from '../engine/engine';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
 import { noteDownload } from '../store/downloads';
@@ -37,11 +37,24 @@ export const current = () => state.queue[state.index];
 
 let loadSeq = 0;
 
-async function loadIndex(i: number, autoplay = true) {
+let loadTimer: ReturnType<typeof setTimeout> | null = null;
+function loadIndex(i: number, autoplay = true): Promise<void> {
   const t = state.queue[i];
-  if (!t) return;
+  if (!t) return Promise.resolve();
   const seq = ++loadSeq;
+  // The UI switches at once; the actual load waits 200 ms so quick skipping doesn't start a
+  // download per tap, and everything except this track is cancelled.
   set({ mode: 'audio', index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
+  void DripAudio.pause().catch(() => {});
+  if (loadTimer) clearTimeout(loadTimer);
+  return new Promise((resolve) => {
+    loadTimer = setTimeout(() => { loadTimer = null; void run(t, i, seq, autoplay).finally(resolve); }, 200);
+  });
+}
+
+async function run(t: Track, i: number, seq: number, autoplay: boolean) {
+  if (seq !== loadSeq) return;
+  cancelOthers([t.id]);
   try {
     const { file } = await downloadTrack(t.id, (b) => { if (seq === loadSeq) set({ progress: b }); });
     noteDownload(t, file);
@@ -50,7 +63,8 @@ async function loadIndex(i: number, autoplay = true) {
     if (seq !== loadSeq) return;
     set({ duration, loading: false });
     if (autoplay) await DripAudio.play();
-    prefetch(i + 1);
+    // Prefetch the next one only once this track really plays.
+    setTimeout(() => { if (seq === loadSeq) prefetch(i + 1); }, 4000);
   } catch (e: any) {
     if (seq === loadSeq) set({ loading: false, error: e?.message || String(e) });
   }
