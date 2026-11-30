@@ -5,6 +5,8 @@ import { Innertube, Platform, Constants } from 'youtubei.js';
 import { sha1hex } from './sha1';
 import { Preferences, CapacitorCookies } from './prefs';
 import { ytCache } from './cache';
+import { SabrStream } from 'googlevideo/sabr-stream';
+import { buildSabrFormat, EnabledTrackTypes } from 'googlevideo/utils';
 
 // youtubei.js needs a JS evaluator to run YouTube's player code (n/sig decipher). Hermes compiles source at runtime.
 // The extracted functions are compiled once per player, not on every URL.
@@ -541,11 +543,11 @@ export async function related(videoId) {
 // direct stream URLs, as yt-dlp recommends). BotGuard needs a browser engine, so a tiny WebView mints
 // one token (bound to the account's DataSync ID, or the visitor) and is gone; the token is reused
 // until it expires. Clients without a token stay as fallbacks.
-const SIGNED_CLIENTS = ['MWEB', 'WEB', 'TV', 'TV_SIMPLY', 'WEB_EMBEDDED'];
+const SIGNED_CLIENTS = ['TV', 'TV_SIMPLY', 'WEB_EMBEDDED'];
 const ANON_CLIENTS = ['ANDROID_VR', 'IOS'];
 export let poStatus = 'brak';
-let playPromise = null, anonPromise = null, lastClient = null;
-function resetPlaySession(){ playPromise = null; anonPromise = null; lastClient = null; poStatus = 'brak'; }
+let playPromise = null, anonPromise = null, lastClient = null, playPo = null;
+function resetPlaySession(){ playPromise = null; anonPromise = null; lastClient = null; playPo = null; poStatus = 'brak'; }
 
 async function fetchDataSyncId(cookie) {
   try {
@@ -579,7 +581,9 @@ function session(withAccount) {
     try {
       const po_token = await poToken(binding);
       poStatus = 'ok' + (cookie ? ' (konto)' : '');
-      return Innertube.create({ ...base, visitor_data: visitorData, po_token });
+      const yt = await Innertube.create({ ...base, visitor_data: visitorData, po_token });
+      playPo = { po_token, binding, visitorData };
+      return yt;
     } catch (e) {
       poStatus = 'błąd: ' + String(e?.message || e).slice(0, 200);
       console.warn('[PO]', poStatus);
@@ -631,6 +635,128 @@ export async function audioSource(id, signal) {
     }
   }
   throw new Error('audio' + (signed ? '' : ' (niezalogowany)') + ': ' + errs.join(' | '));
+}
+
+
+// SABR: YouTube's own streaming protocol (what the web player uses; MWEB/WEB give no direct URLs any
+// more). Ported from Boss: the account session + PO token, audio-only AAC, chunks handed to onChunk as
+// they arrive (the caller appends them to the file). Expo's fetch streams the response bodies.
+const SABR_CLIENTS = { MWEB: { id: 2, version: '2.20260205.04.01' }, WEB: { id: 1, version: null } };
+export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal) {
+  const check = () => checkAbort(signal);
+  check();
+  let yt = await getPlayYT();
+  const po = playPo;
+  const po_token = po?.po_token;
+  const binding = po?.binding, visitorData = po?.visitorData;
+  const anonymous = !(binding && binding !== visitorData);
+  const loadInfo = async () => {
+    check();
+    const info = await yt.getBasicInfo(id, { client, po_token }); check();
+    const url = info.streaming_data?.server_abr_streaming_url;
+    return {
+      info,
+      serverAbrStreamingUrl: url ? await yt.session.player.decipher(url) : undefined,
+      videoPlaybackUstreamerConfig: info.player_config?.media_common_config?.media_ustreamer_request_config?.video_playback_ustreamer_config,
+    };
+  };
+  const first = await loadInfo();
+  const info = first.info, sd = info.streaming_data, ps = info.playability_status;
+  if (ps && ps.status && ps.status !== 'OK') throw new Error('SABR: ' + ps.status + ' ' + (ps.reason || ''));
+  if (!sd?.server_abr_streaming_url) throw new Error('SABR ' + client + ': brak URL');
+  if (!first.videoPlaybackUstreamerConfig) throw new Error('SABR: brak ustreamer config');
+  const formats = (sd.adaptive_formats || []).map((f) => buildSabrFormat(f));
+  const c = yt.session.context.client;
+  let cfg = { serverAbrStreamingUrl: first.serverAbrStreamingUrl, videoPlaybackUstreamerConfig: first.videoPlaybackUstreamerConfig };
+  let meta = null, bytes = 0, sps = '';
+  const durationMsTotal = Number(sd.adaptive_formats?.find((f) => f.mime_type?.startsWith('audio/mp4'))?.approx_duration_ms) || 0;
+
+  const runSession = (startTimeMs, snapshot) => new Promise((resolve, reject) => {
+    const sabr = new SabrStream({
+      videoId: id,
+      fetchFunction: (input, init) => { check(); return nativeFetch(input, { ...init, signal: signal || init?.signal, mtbPriority: () => 1 }); },
+      serverAbrStreamingUrl: cfg.serverAbrStreamingUrl,
+      videoPlaybackUstreamerConfig: cfg.videoPlaybackUstreamerConfig,
+      poToken: po_token,
+      formats,
+      clientInfo: { clientName: SABR_CLIENTS[client].id, clientVersion: SABR_CLIENTS[client].version || c.clientVersion, osName: c.osName, osVersion: c.osVersion },
+      callbacks: {
+        // Logged in, the GVS token is bound to the account: the cached one is the right one.
+        onMintPoToken: po_token ? async () => po_token : undefined,
+        onReloadPlayerResponse: async () => {
+          const r = await loadInfo();
+          return { serverAbrStreamingUrl: r.serverAbrStreamingUrl, videoPlaybackUstreamerConfig: r.videoPlaybackUstreamerConfig };
+        },
+      },
+    });
+    let bufferedMs = startTimeMs, pending = false, sabrErr = null;
+    try { sabr.on('streamProtectionStatusUpdate', (x) => { sps = String(x?.status ?? ''); pending = x?.status === 2 || x?.status === 3; }); } catch { /* */ }
+    try { sabr.on('trackStateUpdate', (tc) => { const b = tc?.buffered; if (Number.isFinite(b) && b > bufferedMs) bufferedMs = b; }); } catch { /* */ }
+    try { sabr.on('error', (e) => { sabrErr = e; }); } catch { /* */ }
+    const { audioStream, videoStream, selectedFormats } = sabr.start({
+      enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY,
+      audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' },
+      isPostLiveDvr: false,
+      ...(snapshot ? { snapshot } : { startTimeMs }),
+    });
+    if (!meta) {
+      const fmt = selectedFormats?.audioFormat;
+      meta = { mime: fmt?.mimeType || 'audio/mp4; codecs="mp4a.40.2"', durationMs: Number(fmt?.approxDurationMs) || durationMsTotal };
+      onMeta?.(meta);
+    }
+    if (videoStream) (async () => { const r = videoStream.getReader(); try { for (;;) { const { done } = await r.read(); if (done) break; } } finally { try { r.releaseLock(); } catch { /* */ } } })().catch(() => {});
+    const reader = audioStream.getReader();
+    const abort = () => { Promise.resolve(sabr.abort()).catch(() => {}); reader.cancel().catch(() => {}); };
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) abort();
+    let lastChunk = Date.now(), cut = false, snap = null;
+    const startBytes = bytes;
+    // Attestation wall: stop early, resume in a new session from a snapshot of what we have.
+    const watchdog = setInterval(() => {
+      const idle = Date.now() - lastChunk;
+      if ((pending && idle > 5000) || idle > 25000) {
+        cut = true; clearInterval(watchdog);
+        try { const tracks = sabr.trackCollection?.snapshot?.() || []; if (tracks.length) snap = { playerTimeMs: bufferedMs, tracks }; } catch (e) { console.warn('[SABR] snapshot failed', e?.message); }
+        Promise.resolve(sabr.abort()).catch(() => {});
+        reader.cancel(new Error('stall')).catch(() => {});
+      }
+    }, 1000);
+    (async () => {
+      try {
+        for (;;) {
+          let res;
+          try { res = await reader.read(); } catch (e) { if (cut) break; throw e; }
+          check();
+          if (res.done) break;
+          await onChunk?.(res.value);
+          bytes += res.value.byteLength;
+          lastChunk = Date.now();
+          onProgress?.(bytes);
+        }
+        clearInterval(watchdog);
+        if (sabrErr && !cut) throw sabrErr;
+        resolve({ cut, endMs: bufferedMs, snapshot: snap, gained: bytes - startBytes });
+      } catch (e) { clearInterval(watchdog); reject(e); }
+      finally { signal?.removeEventListener('abort', abort); try { reader.releaseLock(); } catch { /* */ } }
+    })();
+  });
+
+  let startMs = 0, snapshot = null;
+  for (let n = 0; n < 40; n++) {
+    check();
+    let r;
+    try { r = await runSession(startMs, snapshot); }
+    catch (e) { check(); throw new Error('SABR: ' + (e?.message || e) + ' po ' + Math.round(bytes / 1024) + ' KB (sps ' + sps + ')'); }
+    const total = meta?.durationMs || durationMsTotal;
+    if (!r.cut || (total && r.endMs >= total - 1500)) break;
+    if (anonymous) throw new Error('SABR: limit gościa po ' + Math.round(bytes / 1024) + ' KB');
+    if (n > 0 && (r.gained < 20000 || r.endMs <= startMs)) throw new Error('SABR: stanął po ' + Math.round(bytes / 1024) + ' KB (sps ' + sps + ')');
+    console.info('[SABR] session', n + 1, 'cut at', r.endMs, 'ms, continuing');
+    startMs = r.endMs; snapshot = r.snapshot;
+    const next = await loadInfo();
+    cfg = { serverAbrStreamingUrl: next.serverAbrStreamingUrl, videoPlaybackUstreamerConfig: next.videoPlaybackUstreamerConfig };
+  }
+  return { ...meta, bytes };
 }
 
 export async function streamUrl(id, mode, client) {
