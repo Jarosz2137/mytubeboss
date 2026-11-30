@@ -1655,7 +1655,7 @@ function Scrubber() {
 
 // Background scene picked per song (same song = same scene), all react to --bass / --mid / --high.
 // 'grid' (synthwave floor) is out of the rotation for now; its code stays for a later revival.
-const SCENES = ['drip', 'rings', 'tunnel', 'hex', 'dots', 'prism', 'rain'];
+const SCENES = ['drip', 'rings', 'tunnel', 'hex', 'dots', 'prism', 'rain', 'storm'];
 // rain: night rain on a wet street. Thin slanted streaks fall to a floor under the cover and
 // leave small flat ripples there (farther = smaller and higher). Fixed pseudo-random drops.
 const RAIN = Array.from({ length: 44 }, (_, i) => {
@@ -1683,6 +1683,7 @@ function GeometryScene({ kind, id }) {
     const sheet = canvas.closest('.np');
     let w = 0, h = 0, ratio = 1, elapsed = 0, last = 0, drawn = false;
     let color = '#65d9ff', bass = 0, mid = 0, kick = 0;
+    let bolt = null, lastBolt = -9; // storm scene: current lightning and when the last one struck
     let colorDirty = true;
     const paletteChanged = () => { colorDirty = true; drawn = false; window.dispatchEvent(new Event('mtb-render-wake')); };
     const paletteObserver = new MutationObserver(paletteChanged);
@@ -1799,7 +1800,7 @@ function GeometryScene({ kind, id }) {
             ctx.beginPath(); ctx.ellipse(cx,cy,rx,rx*.42,0,0,Math.PI*2); ctx.stroke();
           }
         }
-      } else if (kind === 'rain') {
+      } else if (kind === 'rain' || kind === 'storm') {
         ctx.scale(1/unit/pulse,1/unit/pulse);
         const top=-h*.48, boost=reactive ? 1+bass*.3+kick*.4 : 1;
         for(const d of RAIN) {
@@ -1818,6 +1819,40 @@ function GeometryScene({ kind, id }) {
           ctx.globalAlpha=Math.max(0,.95*(1-q))*depth*(reactive ? Math.min(1,.75+kick*.5) : .85);
           ctx.lineWidth=.9+1.8*(1-q)*depth;
           ctx.beginPath(); ctx.ellipse(x,floor,rx,rx*.28,0,0,Math.PI*2); ctx.stroke();
+        }
+        if (kind === 'storm') {
+          // Lightning on a strong kick (or every ~7 s without beat sync). At most one per 1.5 s and a
+          // faint screen flash, so it never turns into a strobe.
+          const strike = reactive ? kick > .72 : Math.floor(elapsed / 7) !== Math.floor((elapsed - dt / 1000) / 7);
+          if (strike && elapsed - lastBolt > 1.5) {
+            lastBolt = elapsed;
+            const pts = []; let bx = (Math.random() - .5) * w * .8, by = -h * .48;
+            const end = h * (.12 + Math.random() * .2);
+            while (by < end) { pts.push([bx, by]); by += h * (.02 + Math.random() * .025); bx += (Math.random() - .5) * w * .12; }
+            pts.push([bx, end]);
+            const k = 2 + Math.floor(Math.random() * (pts.length - 3));
+            const fork = [pts[k]]; let fx = pts[k][0], fy = pts[k][1];
+            for (let j = 0; j < 4; j++) { fx += (Math.random() - .3) * w * .07; fy += h * .035; fork.push([fx, fy]); }
+            bolt = { pts, fork, t: elapsed };
+          }
+          if (bolt) {
+            const age = elapsed - bolt.t;
+            if (age > .4) bolt = null;
+            else {
+              const a = 1 - age / .4;
+              ctx.save();
+              ctx.globalAlpha = .12 * Math.max(0, 1 - age / .15); ctx.fillStyle = color;
+              ctx.fillRect(-w, -h, w * 2, h * 2);
+              ctx.strokeStyle = '#fff'; ctx.lineJoin = 'round';
+              for (const [line, width] of [[bolt.pts, 2.6], [bolt.fork, 1.4]]) {
+                ctx.globalAlpha = a * .35; ctx.lineWidth = width * 4; ctx.strokeStyle = color;
+                ctx.beginPath(); line.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+                ctx.globalAlpha = a; ctx.lineWidth = width; ctx.strokeStyle = '#fff';
+                ctx.beginPath(); line.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+              }
+              ctx.restore();
+            }
+          }
         }
       } else if (kind === 'dots') {
         ctx.scale(1/unit/pulse,1/unit/pulse);
