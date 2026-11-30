@@ -2,6 +2,8 @@ import ExpoModulesCore
 import AVFoundation
 import MediaPlayer
 import UIKit
+import Accelerate
+import AVKit
 
 // Dripring native audio engine (iOS), step 3 of docs/NATIVE-PLAN.md.
 // AVAudioEngine + AVAudioPlayerNode playing local files (the engine downloads whole tracks),
@@ -10,6 +12,9 @@ import UIKit
 public class DripAudioModule: Module {
   private let engine = AVAudioEngine()
   private let node = AVAudioPlayerNode()
+  private let pitch = AVAudioUnitTimePitch()   // playback speed without changing the key
+  private var rate: Float = 1
+  private let levels = LevelMeter()
   private var file: AVAudioFile?
   private var sampleRate: Double = 44100
   private var lengthFrames: AVAudioFramePosition = 0
@@ -82,7 +87,10 @@ public class DripAudioModule: Module {
           self.segmentStart = 0
           self.pausedAt = 0
           self.engine.disconnectNodeOutput(self.node)
-          self.engine.connect(self.node, to: self.engine.mainMixerNode, format: f.processingFormat)
+          self.engine.disconnectNodeOutput(self.pitch)
+          self.engine.connect(self.node, to: self.pitch, format: f.processingFormat)
+          self.engine.connect(self.pitch, to: self.engine.mainMixerNode, format: f.processingFormat)
+          self.levels.install(on: self.engine.mainMixerNode)
           if !self.engine.isRunning { try self.engine.start() }
           self.schedule(from: 0)
           if let meta = meta { self.setNowPlayingInfo(meta) }
@@ -124,6 +132,26 @@ public class DripAudioModule: Module {
       return ["position": self.position, "duration": self.duration, "playing": self.node.isPlaying ? 1 : 0]
     }
 
+    // Playback speed (0.5 to 2), key kept by AVAudioUnitTimePitch.
+    AsyncFunction("setRate") { (r: Double) -> Void in
+      self.rate = Float(max(0.5, min(2, r)))
+      self.pitch.rate = self.rate
+      self.updateNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
+    }.runOnQueue(.main)
+
+    // 8 band levels 0..1 (bass to highs) of what is playing right now, for beat-reactive visuals.
+    Function("getLevels") { () -> [Double] in
+      return self.node.isPlaying ? self.levels.read() : [Double](repeating: 0, count: 8)
+    }
+
+    // AirPlay / Bluetooth output picker button.
+    View(DripRouteView.self) {
+      Prop("tint") { (view: DripRouteView, color: UIColor) in
+        view.picker.tintColor = color
+        view.picker.activeTintColor = color
+      }
+    }
+
     AsyncFunction("setNowPlaying") { (meta: [String: Any]) -> Void in
       self.setNowPlayingInfo(meta)
     }.runOnQueue(.main)
@@ -145,6 +173,7 @@ public class DripAudioModule: Module {
   private func wireEngine() {
     if wired { return }
     engine.attach(node)
+    engine.attach(pitch)
     wired = true
   }
 
@@ -282,7 +311,7 @@ public class DripAudioModule: Module {
     var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? nowPlaying
     info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position
     info[MPMediaItemPropertyPlaybackDuration] = duration
-    info[MPNowPlayingInfoPropertyPlaybackRate] = rate
+    info[MPNowPlayingInfoPropertyPlaybackRate] = rate * Double(self.rate)
     MPNowPlayingInfoCenter.default().nowPlayingInfo = info
   }
 
@@ -356,5 +385,78 @@ public class DripAudioModule: Module {
       self.seekTo(pos)
       if wasPlaying { self.node.play(); self.updateNowPlayingTime(rate: 1) }
     }
+  }
+}
+
+
+// System AirPlay / Bluetooth picker (AVRoutePickerView) as a React Native view.
+class DripRouteView: ExpoView {
+  let picker = AVRoutePickerView()
+  required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    picker.tintColor = .white
+    picker.activeTintColor = .white
+    picker.prioritizesVideoDevices = false
+    addSubview(picker)
+  }
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    picker.frame = bounds
+  }
+}
+
+// Mixer tap -> FFT -> 8 log-spaced bands, smoothed. Read from JS a few dozen times a second.
+final class LevelMeter {
+  private let size = 1024
+  private var setup: FFTSetup?
+  private var window: [Float]
+  private var bands = [Double](repeating: 0, count: 8)
+  private let lock = NSLock()
+  private weak var tapped: AVAudioMixerNode?
+
+  init() {
+    window = [Float](repeating: 0, count: size)
+    vDSP_hann_window(&window, vDSP_Length(size), Int32(vDSP_HANN_NORM))
+    setup = vDSP_create_fftsetup(vDSP_Length(log2(Float(size))), FFTRadix(kFFTRadix2))
+  }
+
+  func install(on mixer: AVAudioMixerNode) {
+    if tapped === mixer { return }
+    mixer.installTap(onBus: 0, bufferSize: AVAudioFrameCount(size), format: nil) { [weak self] buf, _ in self?.process(buf) }
+    tapped = mixer
+  }
+
+  func read() -> [Double] { lock.lock(); defer { lock.unlock() }; return bands }
+
+  private func process(_ buf: AVAudioPCMBuffer) {
+    guard let setup = setup, let ch = buf.floatChannelData, Int(buf.frameLength) >= size else { return }
+    var samples = [Float](repeating: 0, count: size)
+    vDSP_vmul(ch[0], 1, window, 1, &samples, 1, vDSP_Length(size))
+    var real = [Float](repeating: 0, count: size / 2), imag = [Float](repeating: 0, count: size / 2)
+    var mags = [Float](repeating: 0, count: size / 2)
+    real.withUnsafeMutableBufferPointer { rp in
+      imag.withUnsafeMutableBufferPointer { ip in
+        var split = DSPSplitComplex(realp: rp.baseAddress!, imagp: ip.baseAddress!)
+        samples.withUnsafeBufferPointer { sp in
+          sp.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: size / 2) { vDSP_ctoz($0, 2, &split, 1, vDSP_Length(size / 2)) }
+        }
+        vDSP_fft_zrip(setup, &split, 1, vDSP_Length(log2(Float(size))), FFTDirection(FFT_FORWARD))
+        vDSP_zvmags(&split, 1, &mags, 1, vDSP_Length(size / 2))
+      }
+    }
+    // Band edges in FFT bins (44.1/48 kHz, 1024 points): ~40 Hz .. ~16 kHz, log spaced.
+    let edges = [1, 2, 4, 8, 16, 32, 64, 160, 340]
+    var out = [Double](repeating: 0, count: 8)
+    for b in 0..<8 {
+      var sum: Float = 0
+      let lo = edges[b], hi = max(edges[b] + 1, edges[b + 1])
+      vDSP_sve(Array(mags[lo..<min(hi, mags.count)]), 1, &sum, vDSP_Length(min(hi, mags.count) - lo))
+      let avg = sum / Float(hi - lo)
+      let db = 10 * log10(max(avg, 1e-12))       // power in dB
+      out[b] = Double(max(0, min(1, (db + 20) / 60)))  // ~-20..40 dB -> 0..1
+    }
+    lock.lock()
+    for b in 0..<8 { bands[b] = out[b] > bands[b] ? out[b] : bands[b] * 0.85 + out[b] * 0.15 }
+    lock.unlock()
   }
 }

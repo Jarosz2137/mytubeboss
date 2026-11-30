@@ -1,6 +1,7 @@
 // WRUUM WRUUM car mode (Boss CarDashboard): big cover and controls, swipe sideways to skip,
 // like, "Moje hity" (Music DNA top), "Odkrywaj" (radio of similar, new songs first).
 import { LinearGradient } from 'expo-linear-gradient';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,10 +17,13 @@ import { usePalette } from './colors';
 import { discover } from './Discovery';
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon } from './icons';
 import { rowTrack } from './screens/Stats';
+import { RouteButton } from './RouteButton';
 import { fmt } from './theme';
 import { usePlayer } from './usePlayer';
 
 const HEART = 'M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.8 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.6 3.3 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2Z';
+
+function KeepAwake() { useKeepAwake('car'); return null; }
 
 export function Car({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const p = usePlayer();
@@ -62,6 +66,7 @@ export function Car({ visible, onClose }: { visible: boolean; onClose: () => voi
   );
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
+      {visible && <KeepAwake />}
       <View style={{ flex: 1, backgroundColor: '#08080b' }}>
         <LinearGradient colors={[`${pal?.c1 || '#ff5e8a'}38`, 'transparent']} start={{ x: .18, y: 0 }} end={{ x: .6, y: .65 }} style={{ position: 'absolute', inset: 0 }} />
         <View style={{ flex: 1, paddingTop: ins.top + 8, paddingBottom: ins.bottom + 12, paddingHorizontal: 18, gap: 14 }}>
@@ -70,9 +75,12 @@ export function Car({ visible, onClose }: { visible: boolean; onClose: () => voi
               <Text style={{ color: '#babac7', fontSize: 10, fontWeight: '700', letterSpacing: 1.3 }}>DRIPRING / DRIVE</Text>
               <Text style={{ color: '#fff', fontSize: 26, fontWeight: '900', letterSpacing: -1 }}>WRUUM WRUUM</Text>
             </View>
+            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+            <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(255,255,255,.07)', alignItems: 'center', justifyContent: 'center' }}><RouteButton size={30} /></View>
             <Pressable onPress={onClose} accessibilityLabel="Zamknij tryb auta" style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(255,255,255,.07)', alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: '#fff', fontSize: 30, lineHeight: 32 }}>×</Text>
             </Pressable>
+            </View>
           </View>
           <View {...pan.panHandlers} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
             <Cover uri={t?.artworkUrl} size={cover} radius={20} />

@@ -12,7 +12,10 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import * as player from '../player/player';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
-import { usePalette } from './colors';
+import { shiftHex, usePalette } from './colors';
+import { tap } from './haptics';
+import { RouteButton } from './RouteButton';
+import { Scene } from './Scene';
 import { DiscoveryLink } from './Discovery';
 import { SwipeDown } from './gestures';
 import { ChevronDown, NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
@@ -108,7 +111,7 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
   const prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
   const pal = usePalette(t?.artworkUrl);
   const ins = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [panel, setPanel] = useState<'art' | 'lyrics' | 'queue'>('art');
   const [tools, setTools] = useState(false);
   const liked = useLiked(t?.id);
@@ -122,12 +125,15 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
       <View style={{ flex: 1, backgroundColor: '#000' }}>
         {t && <Image source={{ uri: t.artworkUrl }} blurRadius={60} style={{ position: 'absolute', inset: 0, opacity: .85 }} contentFit="cover" transition={300} />}
         <LinearGradient colors={[`${mix(c1, '#000', .35)}cc`, `${mix(c2, '#000', .6)}e6`, '#000000f2']} locations={[0, .55, 1]} style={{ position: 'absolute', inset: 0 }} />
+        {t && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         <View style={{ flex: 1, paddingTop: ins.top + 4, paddingBottom: ins.bottom + 10, paddingHorizontal: 22 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Zwiń odtwarzacz" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -8 }}>
               <ChevronDown color="#fff" />
             </Pressable>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <RouteButton size={34} />
+              <Key label="Beat" d="M3 12h3l3-7 4 14 3-10 2 3h3" on={s.beat} accent={accent} onPress={() => { tap(); player.toggleBeat(); }} />
               <Key label="Tekst" d="M4 5h16M4 10h16M4 15h10M4 20h7" on={panel === 'lyrics'} accent={accent} onPress={() => setPanel(panel === 'lyrics' ? 'art' : 'lyrics')} />
               <Key label="Kolejka" d="M4 5h16M4 10h16M4 15h9M17 14v7l5-3.5z" on={panel === 'queue'} accent={accent} onPress={() => setPanel(panel === 'queue' ? 'art' : 'queue')} />
             </View>
@@ -173,12 +179,13 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
                 <Pressable onPress={() => setTools(!tools)} hitSlop={6} accessibilityLabel="Narzędzia odtwarzacza" accessibilityState={{ expanded: tools }} style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                   <I d="M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4" color={tools || s.sleep ? accent : '#fff'} size={22} />
                 </Pressable>
-                <Pressable onPress={() => toggleLike(t.id)} hitSlop={6} accessibilityLabel={liked ? 'Usuń z polubionych' : 'Polub'} style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable onPress={() => { tap(true); toggleLike(t.id); }} hitSlop={6} accessibilityLabel={liked ? 'Usuń z polubionych' : 'Polub'} style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                   <I d={HEART} fill={liked} color={liked ? accent : '#fff'} size={24} />
                 </Pressable>
               </View>
               {tools && (
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  <Key label={`${s.rate}×`} d="M4.2 18a9 9 0 1 1 15.6 0H4.2zM12 14l4-5M6 13h1M12 6v1M17 13h1" on={s.rate !== 1} accent={accent} onPress={() => { tap(); player.cycleRate(); }} />
                   <Key label={sleepLabel} d="M20 15.5A8.8 8.8 0 0 1 8.5 4 8.8 8.8 0 1 0 20 15.5z" on={!!s.sleep} accent={accent} onPress={player.cycleSleep} />
                   {onCar && <Key label="WRUUM" d="m5 10 2-5h10l2 5M4 10h16l1 3v5H3v-5l1-3zM6 18v2M18 18v2M6 14h2M16 14h2" accent={accent} onPress={onCar} />}
                 </View>
@@ -190,13 +197,13 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
                   <ShuffleIcon color={s.shuffle ? accent : 'rgba(255,255,255,.75)'} />
                   {s.shuffle && <View style={{ position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: accent }} />}
                 </Pressable>
-                <Pressable onPress={() => void player.previous()} accessibilityLabel="Poprzedni utwór" style={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable onPress={() => { tap(); void player.previous(); }} accessibilityLabel="Poprzedni utwór" style={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}>
                   <PrevIcon color="#fff" size={40} />
                 </Pressable>
-                <Pressable onPress={() => void player.toggle()} accessibilityLabel={s.playing ? 'Pauza' : 'Odtwórz'} style={({ pressed }) => ({ width: 80, height: 80, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? .9 : 1 }] })}>
+                <Pressable onPress={() => { tap(true); void player.toggle(); }} accessibilityLabel={s.playing ? 'Pauza' : 'Odtwórz'} style={({ pressed }) => ({ width: 80, height: 80, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? .9 : 1 }] })}>
                   {s.loading ? <ActivityIndicator color="#fff" size="large" /> : s.playing ? <PauseIcon color="#fff" size={46} /> : <PlayIcon color="#fff" size={46} />}
                 </Pressable>
-                <Pressable onPress={() => void player.next()} accessibilityLabel="Następny utwór" style={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable onPress={() => { tap(); void player.next(); }} accessibilityLabel="Następny utwór" style={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}>
                   <NextIcon color="#fff" size={40} />
                 </Pressable>
                 <Pressable onPress={player.toggleRepeat} accessibilityLabel={s.repeat === 'one' ? 'Powtarzaj utwór' : s.repeat === 'all' ? 'Powtarzaj kolejkę' : 'Powtarzanie wyłączone'}

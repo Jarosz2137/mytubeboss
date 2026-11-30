@@ -18,6 +18,8 @@ class DripAudioModule : Module() {
     Function("otaInfo") { mapOf("current" to "", "bad" to "", "runtime" to "", "build" to "", "boots" to 0) }
     Function("otaSet") { _: String, _: String -> }
     Function("otaGood") { }
+    AsyncFunction("setRate") { _: Double -> }
+    Function("getLevels") { List(8) { 0.0 } }
 
     Function("info") {
       val am = appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager

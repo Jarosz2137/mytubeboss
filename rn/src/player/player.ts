@@ -21,9 +21,11 @@ export type PlayerState = {
   /** Sleep timer: epoch ms to stop at, 'track' = at the end of this track, 0 = off. */
   sleep: number | 'track';
   radio: boolean; // fetching more tracks for the end of the queue
+  rate: number;
+  beat: boolean; // scenes pulse to the music
 };
 
-let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off', shuffle: false, sleep: 0, radio: false };
+let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off', shuffle: false, sleep: 0, radio: false, rate: 1, beat: false };
 const subs = new Set<(s: PlayerState) => void>();
 const set = (patch: Partial<PlayerState>) => { state = { ...state, ...patch }; subs.forEach((f) => f(state)); };
 export const getState = () => state;
@@ -97,6 +99,14 @@ export function toggleShuffle() {
     set({ queue: q, index: Math.max(0, q.findIndex((x) => x.id === cur?.id)), shuffle: false });
   } else { unshuffled = state.queue; shuffleRest(); set({ shuffle: true }); }
 }
+
+export const RATES = [0.8, 0.9, 1, 1.15, 1.25];
+export function cycleRate() {
+  const r = RATES[(RATES.indexOf(state.rate) + 1) % RATES.length];
+  set({ rate: r });
+  DripAudio.setRate?.(r)?.catch?.(() => {});
+}
+export const toggleBeat = () => set({ beat: !state.beat });
 
 // Sleep timer cycle like Boss: off -> 15 -> 30 -> 45 -> 60 min -> end of track -> off.
 export function cycleSleep() {

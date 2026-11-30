@@ -57,3 +57,12 @@ export function usePalette(url?: string) {
   useEffect(() => { let alive = true; void coverPalette(url).then((x) => alive && setP(x)); return () => { alive = false; }; }, [url]);
   return p;
 }
+
+/** Hue/lightness shift of a hex color (Boss --cx2 = accent with hue -20, lightness -6). */
+export function shiftHex(hexIn: string, dh: number, dl: number) {
+  const n = parseInt(hexIn.slice(1), 16), r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+  let h = 0; const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return hex(toRgb(`hsl(${(h * 60 + dh + 360) % 360} ${s * 100}% ${Math.max(0, l * 100 + dl)}%)`));
+}

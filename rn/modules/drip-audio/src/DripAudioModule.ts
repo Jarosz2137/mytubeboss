@@ -16,6 +16,8 @@ declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   otaInfo(): { current: string; bad: string; runtime: string; build: string; boots: number };
   otaSet(build: string, runtime: string): void;
   otaGood(): void;
+  setRate(rate: number): Promise<void>;
+  getLevels(): number[];
 }
 
 export default requireNativeModule<DripAudioModule>('DripAudio');
