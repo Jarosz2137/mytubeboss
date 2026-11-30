@@ -7,7 +7,7 @@ import { YouTubeSource } from '../sources/YouTubeSource';
 import { deleteLocal, getLocal, isLocalId, renameLocal, useLocalLists } from '../store/local';
 import { BackBar } from './BackBar';
 import { Cover, ErrorNote, Loading, TrackRow, st } from './bits';
-import { trackMenu } from './trackMenu';
+import { openTrackMenu } from './sheets';
 import { nav } from './nav';
 import { C } from './theme';
 import { usePlayer } from './usePlayer';
@@ -50,7 +50,7 @@ export function Collection({ id, title }: { id: string; title: string }) {
               </View>
             </View>}
           ListEmptyComponent={local ? <Text style={{ color: C.sub, textAlign: 'center', padding: 24 }}>Pusta playlista. Przytrzymaj dowolny utwór i wybierz „Dodaj do”.</Text> : undefined}
-          renderItem={({ item, index }) => <TrackRow t={item} active={now?.id === item.id} onPress={() => void player.playQueue(data.tracks, index)} onLongPress={local ? () => trackMenu(item, { id, index }) : undefined} />} />
+          renderItem={({ item, index }) => <TrackRow t={item} active={now?.id === item.id} onPress={() => void player.playQueue(data.tracks, index)} onLongPress={local ? () => openTrackMenu(item, { inList: { id, index } }) : undefined} />} />
       )}
     </View>
   );

@@ -14,6 +14,7 @@ import { Search } from './src/ui/Search';
 import { checkOta } from './src/ota';
 import './src/store/history';
 import { SwipeBack } from './src/ui/gestures';
+import { SheetHost } from './src/ui/sheets';
 import { Artist } from './src/ui/screens/Artist';
 import { Downloads } from './src/ui/screens/Downloads';
 import { Dripped } from './src/ui/screens/Dripped';
@@ -66,6 +67,7 @@ function Shell() {
         </View>
       </View>
       <NowPlaying visible={np} onClose={() => setNp(false)} />
+      <SheetHost />
       <StatusBar style="light" />
     </View>
   );

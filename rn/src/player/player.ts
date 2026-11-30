@@ -70,6 +70,11 @@ export function addNext(t: Track) {
   set({ queue: q });
   prefetch(state.index + 1);
 }
+/** Add at the end of the queue. */
+export function addLast(t: Track) {
+  if (state.index < 0) { void playQueue([t], 0); return; }
+  set({ queue: [...state.queue.filter((x, i) => i <= state.index || x.id !== t.id), t] });
+}
 /** Shuffle what's left after the current track. */
 export function shuffleRest() {
   const head = state.queue.slice(0, state.index + 1), rest = state.queue.slice(state.index + 1);

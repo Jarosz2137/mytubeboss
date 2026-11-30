@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as player from '../player/player';
 import { Cover } from './bits';
-import { DiscoveryLink, DiscoverySheet } from './Discovery';
+import { DiscoveryLink } from './Discovery';
+import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
 import { SwipeDown } from './gestures';
 import { usePalette } from './colors';
 import { ChevronDown, NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
@@ -27,7 +28,6 @@ export function NowPlaying({ visible, onClose }: { visible: boolean; onClose: ()
   const pal = usePalette(t?.artworkUrl);
   const ins = useSafeAreaInsets();
   const [barW, setBarW] = useState(1);
-  const [disc, setDisc] = useState(false);
   const pct = s.duration ? Math.min(1, s.position / s.duration) : 0;
   const c1 = pal?.c1 || '#3a2a4a', accent = pal?.accent || C.accent;
   const label = { color: 'rgba(255,255,255,.55)', fontSize: 11, fontWeight: '800' as const, letterSpacing: 2.2 };
@@ -42,7 +42,10 @@ export function NowPlaying({ visible, onClose }: { visible: boolean; onClose: ()
             <ChevronDown color="#fff" />
           </Pressable>
           <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.3)' }} />
-          <View style={{ width: 44 }} />
+          <Pressable onPress={() => t && openTrackMenu(t, { fromPlayer: true })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Opcje utworu"
+            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -8 }}>
+            <Text style={{ color: '#fff', fontSize: 20, letterSpacing: 1 }}>•••</Text>
+          </Pressable>
         </View>
         {t && (
           <>
@@ -95,12 +98,12 @@ export function NowPlaying({ visible, onClose }: { visible: boolean; onClose: ()
                 {s.repeat === 'one' && <View style={{ position: 'absolute', bottom: 4, width: 16, height: 2, borderRadius: 1, backgroundColor: accent }} />}
               </Pressable>
             </View>
-            <View style={{ marginTop: 10 }}><DiscoveryLink accent={accent} onPress={() => setDisc(true)} /></View>
+            <View style={{ marginTop: 10 }}><DiscoveryLink accent={accent} onPress={() => t && openDiscovery(t, true)} /></View>
           </>
         )}
       </LinearGradient>
      </SwipeDown>
-     <DiscoverySheet seed={disc ? t || null : null} onClose={() => setDisc(false)} c1={c1} />
+     <SheetHost inPlayer c1={c1} />
     </Modal>
   );
 }

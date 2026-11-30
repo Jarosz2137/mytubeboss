@@ -22,3 +22,10 @@ export function removeDownload(id: string) {
   try { if (e) new File(e.file).delete(); } catch { /* */ }
   store.set(store.get().filter((x) => x.t.id !== id), true);
 }
+
+export const isDownloaded = (id: string) => store.get().some((e) => e.t.id === id && alive(e));
+export function downloadInfo(id: string) {
+  const e = store.get().find((x) => x.t.id === id);
+  if (!e || !alive(e)) return null;
+  try { const f = new File(e.file); return { size: f.size || 0, ext: e.file.split('.').pop() || '' }; } catch { return null; }
+}
