@@ -4,7 +4,7 @@
 import { File, Paths } from 'expo-file-system';
 
 import { profJob } from '../store/prof';
-import { audioSource } from '../yt/yt.js';
+import { audioSource, sabrAudioChunks } from '../yt/yt.js';
 
 export type Downloaded = { file: string; mime: string; bytes: number };
 
@@ -28,27 +28,42 @@ export function downloadTrack(id: string, onProgress?: (bytes: number) => void):
   const progress = new Set<(b: number) => void>(onProgress ? [onProgress] : []);
   const promise = (async () => {
     const done = profJob('download');
-    const src = await audioSource(id, ctrl.signal);
     const part = new File(Paths.cache, `audio-${id}.part`);
-    if (part.exists) part.delete();
-    let last = 0;
-    try {
-      await File.downloadFileAsync(src.url, part, {
-        headers: src.headers,
-        idempotent: true,
-        signal: ctrl.signal,
-        // Progress at most ~4x/s: the UI only shows megabytes.
-        onProgress: ({ bytesWritten }) => { const now = Date.now(); if (now - last < 250) return; last = now; progress.forEach((f) => f(bytesWritten)); },
-      });
-    } catch (e) { try { if (part.exists) part.delete(); } catch { /* */ } throw e; }
+    let last = 0, how = '', mime = 'audio/mp4';
+    const tell = (b: number) => { const now = Date.now(); if (now - last < 250) return; last = now; progress.forEach((f) => f(b)); };
+    const clean = () => { try { if (part.exists) part.delete(); } catch { /* */ } };
+    const errs: string[] = [];
+    // 1) SABR like Boss (account + PO token): chunks go straight to the file as they arrive.
+    for (const client of ['WEB', 'MWEB'] as const) {
+      if (how) break;
+      clean(); part.create();
+      const h = part.open();
+      try {
+        const r = await sabrAudioChunks(id, { onChunk: (u8: Uint8Array) => h.writeBytes(u8), onProgress: tell }, client, ctrl.signal);
+        mime = r.mime || mime; how = 'SABR ' + client;
+      } catch (e: any) {
+        if (ctrl.signal.aborted) { try { h.close(); } catch { /* */ } clean(); throw e; }
+        errs.push(client + ': ' + String(e?.message || e).slice(0, 100));
+        console.warn('[download]', id, 'SABR', client, 'odrzucony:', String(e?.message || e).slice(0, 140));
+      } finally { try { h.close(); } catch { /* */ } }
+    }
+    // 2) Direct URL from the clients that still give one; native download into the file.
+    if (!how) {
+      clean();
+      try {
+        const src = await audioSource(id, ctrl.signal);
+        await File.downloadFileAsync(src.url, part, { headers: src.headers, idempotent: true, signal: ctrl.signal, onProgress: ({ bytesWritten }) => tell(bytesWritten) });
+        mime = String(src.mime); how = String(src.client);
+      } catch (e: any) { clean(); if (ctrl.signal.aborted) throw e; throw new Error([...errs, String(e?.message || e)].join(' | ')); }
+    }
     const size = part.size ?? 0;
-    if (size < 10000) { part.delete(); throw new Error(`audio: za mały plik (${size} B, ${src.client})`); }
+    if (size < 10000) { clean(); throw new Error(`audio: za mały plik (${size} B, ${how})`); }
     const file = new File(Paths.cache, `audio-${id}.m4a`);
     if (file.exists) file.delete();
     part.move(file);
     done(size);
-    console.info('[download]', id, size, 'B', src.client);
-    return { file: file.uri, mime: src.mime, bytes: size };
+    console.info('[download]', id, size, 'B', how);
+    return { file: file.uri, mime, bytes: size };
   })().finally(() => { if (inflight.get(id)?.ctrl === ctrl) inflight.delete(id); });
   inflight.set(id, { ctrl, promise, progress });
   return promise;
