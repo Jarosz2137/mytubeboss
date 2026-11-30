@@ -27,8 +27,8 @@ export function ImportSheet({ visible, onClose, onDone }: { visible: boolean; on
     } catch (e: any) { setBusy(''); setErr(e?.message || String(e)); }
   };
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <SwipeDown capture onClose={onClose} style={{ justifyContent: 'flex-end' }}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+      <SwipeDown capture slide onClose={onClose} style={{ justifyContent: 'flex-end' }}>
         <View style={{ backgroundColor: '#151518', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 40, gap: 14 }}>
           <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.25)' }} />
           <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800' }}>Import playlisty</Text>

@@ -61,9 +61,9 @@ export function DiscoverySheet({ seed, onClose, c1 = '#666' }: { seed: Track | n
   const next = (t: Track) => { player.addNext(t); onClose(); };
   const small = { fontSize: 10, fontWeight: '800' as const, letterSpacing: 1.4, color: 'rgba(255,255,255,.5)' };
   return (
-    <Modal visible={!!seed} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={!!seed} transparent animationType="none" onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.45)' }} onPress={onClose} accessibilityLabel="Zamknij Dripcovery" />
-      <SwipeDown capture onClose={onClose} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flex: 0, maxHeight: '86%' }}>
+      <SwipeDown capture slide onClose={onClose} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flex: 0, maxHeight: '86%' }}>
         <LinearGradient colors={[`${c1}33`, '#141418']} locations={[0, .65]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
           style={{ backgroundColor: '#17171c', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,.1)', paddingTop: 10, paddingHorizontal: 20, paddingBottom: 34 }}>
           <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.25)', marginBottom: 12 }} />

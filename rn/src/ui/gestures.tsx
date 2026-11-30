@@ -1,29 +1,47 @@
 // Gestures without native libraries (OTA-safe): swipe down to close a sheet, swipe from the left
 // edge to go back, like iOS. Movement is transform-only on the native driver.
-import { useEffect, useMemo, useRef } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { Animated, BackHandler, Dimensions, PanResponder, type ViewStyle } from 'react-native';
 
-export function SwipeDown({ onClose, children, style, both, capture }: { onClose: () => void; children: React.ReactNode; style?: ViewStyle; both?: boolean; capture?: boolean }) {
-  const y = useRef(new Animated.Value(0)).current;
+// Lets buttons inside (e.g. the player's chevron) close with the same slide.
+const CloseCtx = createContext<() => void>(() => {});
+export const useSlideClose = () => useContext(CloseCtx);
+
+/** Sheet that slides in itself and closes by dragging (down, or both ways). Use inside a Modal
+ *  with animationType="none" when `slide` is set, so the system animation can't run afterwards. */
+export function SwipeDown({ onClose, children, style, both, capture, slide }: { onClose: () => void; children: React.ReactNode; style?: ViewStyle; both?: boolean; capture?: boolean; slide?: boolean }) {
+  const H = Dimensions.get('window').height;
+  const y = useRef(new Animated.Value(slide ? H : 0)).current;
+  const closing = useRef(false);
+  const out = (dir: number) => {
+    if (closing.current) return;
+    closing.current = true;
+    Animated.timing(y, { toValue: dir * H, duration: 220, useNativeDriver: true }).start(() => onClose());
+  };
+  useEffect(() => { if (slide) Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 22, stiffness: 220, mass: .9 }).start(); }, []);
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => (both ? Math.abs(g.dy) : g.dy) > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
-    // Sheets: take a clear downward drag even when it starts on a list inside (lists there are short).
+    // Take a clear vertical drag even when it starts on something inside (buttons, short lists).
     onMoveShouldSetPanResponderCapture: (_, g) => !!capture && (both ? Math.abs(g.dy) : g.dy) > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 2,
     onPanResponderTerminationRequest: () => false,
     onPanResponderMove: (_, g) => y.setValue(both ? g.dy : Math.max(0, g.dy)),
     onPanResponderRelease: (_, g) => {
       const up = both && (g.dy < -130 || g.vy < -1.1);
-      if (up || g.dy > 130 || g.vy > 1.1) {
-        Animated.timing(y, { toValue: (up ? -1 : 1) * Dimensions.get('window').height, duration: 200, useNativeDriver: true }).start(() => onClose());
-      } else Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
+      if (up) out(-1);
+      else if (g.dy > 130 || g.vy > 1.1) out(1);
+      else Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
     },
     onPanResponderTerminate: () => Animated.spring(y, { toValue: 0, useNativeDriver: true }).start(),
   }), [onClose, y, both, capture]);
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { out(1); return true; });
     return () => sub.remove();
   }, [onClose]);
-  return <Animated.View {...pan.panHandlers} style={[{ flex: 1, transform: [{ translateY: y }] }, style]}>{children}</Animated.View>;
+  return (
+    <CloseCtx.Provider value={() => out(1)}>
+      <Animated.View {...pan.panHandlers} style={[{ flex: 1, transform: [{ translateY: y }] }, style]}>{children}</Animated.View>
+    </CloseCtx.Provider>
+  );
 }
 
 export function SwipeBack({ onBack, children }: { onBack: () => void; children: React.ReactNode }) {

@@ -20,7 +20,7 @@ import { Scene } from './Scene';
 import { VideoPanel, videoTime } from './VideoPanel';
 import { kick, useKick } from './kick';
 import { DiscoveryLink } from './Discovery';
-import { SwipeDown } from './gestures';
+import { SwipeDown, useSlideClose } from './gestures';
 import { ChevronDown, NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
 import { Lyrics } from './Lyrics';
 import { nav } from './nav';
@@ -111,6 +111,15 @@ function ArtStrip({ size }: { size: number }) {
   );
 }
 
+function ChevronClose() {
+  const close = useSlideClose();
+  return (
+    <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Zwiń odtwarzacz" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -8 }}>
+      <ChevronDown color="#fff" />
+    </Pressable>
+  );
+}
+
 export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onClose: () => void; onCar?: () => void }) {
   const s = usePlayer();
   const t = s.queue[s.index];
@@ -128,17 +137,15 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
   const sleepLabel = s.sleep === 'track' ? 'Do końca' : s.sleep ? `${Math.max(1, Math.round((s.sleep - Date.now()) / 60000))} min` : 'Timer';
   const toArtist = () => { if (t?.artistId) { onClose(); nav.open({ type: 'artist', id: t.artistId, title: t.artist }); } };
   return (
-    <Modal visible={visible && !!t} animationType="slide" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
-     <SwipeDown onClose={onClose} both capture={panel === 'art' && s.mode !== 'video'}>
+    <Modal visible={visible && !!t} animationType="none" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
+     <SwipeDown onClose={onClose} both slide capture={panel === 'art' && s.mode !== 'video'}>
       <View style={{ flex: 1, backgroundColor: '#000' }}>
         {t && <Image source={{ uri: t.artworkUrl }} blurRadius={60} style={{ position: 'absolute', inset: 0, opacity: .85 }} contentFit="cover" transition={300} />}
         <LinearGradient colors={[`${mix(c1, '#000', .35)}cc`, `${mix(c2, '#000', .6)}e6`, '#000000f2']} locations={[0, .55, 1]} style={{ position: 'absolute', inset: 0 }} />
         {t && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         <View style={{ flex: 1, paddingTop: ins.top + 4, paddingBottom: ins.bottom + 10, paddingHorizontal: 22 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Zwiń odtwarzacz" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -8 }}>
-              <ChevronDown color="#fff" />
-            </Pressable>
+            <ChevronClose />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 1, marginLeft: 6 }} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
               <RouteButton size={34} />
               <Key label="Wideo" d="M3 5h18v14H3zM10 9l5 3-5 3z" on={s.mode === 'video'} accent={accent} onPress={() => {
