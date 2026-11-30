@@ -15,7 +15,7 @@ import { PlusIcon } from './icons';
 import { C } from './theme';
 
 const cache = new Map<string, { at: number; tracks: Track[] }>();
-async function discover(id: string, refresh: boolean): Promise<Track[]> {
+export async function discover(id: string, refresh = false): Promise<Track[]> {
   const c = cache.get(id);
   if (!refresh && c && Date.now() - c.at < 300000) return c.tracks;
   const [rel, up] = await Promise.allSettled([YouTubeSource.related!(id), engine.call<any[]>('upNext', id).then((x) => (x || []).filter(isPlayable).map(toTrack))]);

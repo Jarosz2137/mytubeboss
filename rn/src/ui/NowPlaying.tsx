@@ -102,7 +102,7 @@ function ArtStrip({ size }: { size: number }) {
   );
 }
 
-export function NowPlaying({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onClose: () => void; onCar?: () => void }) {
   const s = usePlayer();
   const t = s.queue[s.index];
   const prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
@@ -180,6 +180,7 @@ export function NowPlaying({ visible, onClose }: { visible: boolean; onClose: ()
               {tools && (
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                   <Key label={sleepLabel} d="M20 15.5A8.8 8.8 0 0 1 8.5 4 8.8 8.8 0 1 0 20 15.5z" on={!!s.sleep} accent={accent} onPress={player.cycleSleep} />
+                  {onCar && <Key label="WRUUM" d="m5 10 2-5h10l2 5M4 10h16l1 3v5H3v-5l1-3zM6 18v2M18 18v2M6 14h2M16 14h2" accent={accent} onPress={onCar} />}
                 </View>
               )}
               {!!s.error && <Text style={{ color: '#ff8a9c', fontSize: 13, marginTop: 8 }} numberOfLines={2}>{s.error}</Text>}

@@ -16,6 +16,7 @@ import './src/store/history';
 import { SwipeBack } from './src/ui/gestures';
 import { SheetHost } from './src/ui/sheets';
 import { Splash } from './src/ui/Splash';
+import { Car } from './src/ui/Car';
 import { Artist } from './src/ui/screens/Artist';
 import { Downloads } from './src/ui/screens/Downloads';
 import { Dripped } from './src/ui/screens/Dripped';
@@ -34,6 +35,7 @@ function Shell() {
   const [ready, setReady] = useState(false);
   const [np, setNp] = useState(false);
   const [homeReady, setHomeReady] = useState(false);
+  const [car, setCar] = useState(false);
   useEffect(() => { void checkOta(); }, []);
   useEffect(() => engine.on('ready', () => { setReady(true); void loadFlags(); }), []);
   const top = stack[stack.length - 1];
@@ -68,7 +70,8 @@ function Shell() {
           ))}
         </View>
       </View>
-      <NowPlaying visible={np} onClose={() => setNp(false)} />
+      <NowPlaying visible={np} onClose={() => setNp(false)} onCar={() => { setNp(false); setTimeout(() => setCar(true), 450); }} />
+      <Car visible={car} onClose={() => setCar(false)} />
       <SheetHost />
       <Splash ready={homeReady} />
       <StatusBar style="light" />
