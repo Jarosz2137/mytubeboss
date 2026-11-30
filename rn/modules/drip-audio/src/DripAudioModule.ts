@@ -19,6 +19,7 @@ declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   setRate(rate: number): Promise<void>;
   getLevels(): number[];
   listen(): Promise<{ status: string; phrase?: string }>;
+  diag(): Promise<{ cpu: number; wall: number; mem: number; battery: number; charging: boolean; thermal: number; lowPower: boolean; foreground: boolean }>;
   stopListening(): Promise<void>;
 }
 

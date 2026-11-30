@@ -22,6 +22,7 @@ class DripAudioModule : Module() {
     Function("getLevels") { List(8) { 0.0 } }
     AsyncFunction("listen") { mapOf("status" to "unavailable") }
     AsyncFunction("stopListening") { }
+    AsyncFunction("diag") { mapOf("cpu" to 0.0, "wall" to 0.0, "mem" to 0.0, "battery" to -1.0, "charging" to false, "thermal" to 0, "lowPower" to false, "foreground" to true) }
 
     Function("info") {
       val am = appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager

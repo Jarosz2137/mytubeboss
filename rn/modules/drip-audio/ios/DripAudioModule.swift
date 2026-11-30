@@ -158,6 +158,31 @@ public class DripAudioModule: Module {
       self.voice.finish("cancelled")
     }.runOnQueue(.main)
 
+    // Power diagnostics: process CPU time (user+system, this app's process; the engine WebView runs
+    // in its own WebKit process), memory footprint, battery level/state, thermal state, low power.
+    AsyncFunction("diag") { () -> [String: Any] in
+      UIDevice.current.isBatteryMonitoringEnabled = true
+      var u = rusage()
+      getrusage(RUSAGE_SELF, &u)
+      let cpu = Double(u.ru_utime.tv_sec) + Double(u.ru_utime.tv_usec) / 1e6 + Double(u.ru_stime.tv_sec) + Double(u.ru_stime.tv_usec) / 1e6
+      var info = task_vm_info_data_t()
+      var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+      let kr = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+      }
+      let st = UIDevice.current.batteryState
+      return [
+        "cpu": cpu,
+        "wall": ProcessInfo.processInfo.systemUptime,
+        "mem": kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1048576 : 0,
+        "battery": Double(UIDevice.current.batteryLevel),
+        "charging": st == .charging || st == .full,
+        "thermal": ProcessInfo.processInfo.thermalState.rawValue,
+        "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
+        "foreground": UIApplication.shared.applicationState == .active,
+      ]
+    }.runOnQueue(.main)
+
     // AirPlay / Bluetooth output picker button.
     View(DripRouteView.self) {
       Prop("tint") { (view: DripRouteView, color: UIColor) in

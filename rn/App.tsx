@@ -15,12 +15,14 @@ import { Search } from './src/ui/Search';
 import { checkOta } from './src/ota';
 import './src/store/history';
 import './src/store/beat';
+import './src/store/diag';
 import { SwipeBack } from './src/ui/gestures';
 import { SheetHost } from './src/ui/sheets';
 import { Splash } from './src/ui/Splash';
 import { Car } from './src/ui/Car';
 import { Artist } from './src/ui/screens/Artist';
 import { Downloads } from './src/ui/screens/Downloads';
+import { Diagnostics } from './src/ui/screens/Diagnostics';
 import { Dripped } from './src/ui/screens/Dripped';
 import { MusicDNA } from './src/ui/screens/MusicDNA';
 import { loadFlags } from './src/ui/colors';
@@ -56,6 +58,7 @@ function Shell() {
               {top.type === 'downloads' && <Downloads />}
               {top.type === 'dripped' && <Dripped />}
               {top.type === 'dna' && <MusicDNA />}
+              {top.type === 'diag' && <Diagnostics />}
             </View>
           </SwipeBack>
         )}

@@ -122,6 +122,10 @@ export function Library({ ready }: { ready: boolean }) {
           {ghost('Wyloguj', () => void signOut())}
         </View>
       )}
+      <Pressable onPress={() => nav.open({ type: 'diag', id: 'diag', title: 'Diagnostyka' })} style={({ pressed }) => ({ marginHorizontal: 16, marginTop: 24, padding: 14, borderRadius: 16, backgroundColor: pressed ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.04)', borderWidth: .5, borderColor: 'rgba(255,255,255,.1)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' })}>
+        <View><Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>Diagnostyka zasilania</Text><Text style={{ color: C.sub, fontSize: 12.5, marginTop: 2 }}>CPU, bateria na godzinę, temperatura</Text></View>
+        <Text style={{ color: C.sub, fontSize: 20 }}>›</Text>
+      </Pressable>
       <View style={{ alignItems: 'center', marginTop: 22, gap: 8 }}>
         {ota.ready ? (
           <Primary label="Uruchom nową wersję" c1={c1} c2={c2} onPress={() => void applyOta()} />
