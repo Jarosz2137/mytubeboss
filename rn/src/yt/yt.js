@@ -576,7 +576,9 @@ export async function audioSource(id, signal) {
     checkAbort(signal);
     try {
       const yt = account ? await getPlayYT() : await getAnonYT();
+      checkAbort(signal);
       const f = await yt.getStreamingData(id, { type: 'audio', quality: 'best', format: 'mp4', client });
+      checkAbort(signal); // skipped meanwhile: stop here, don't try the other clients
       if (!f?.url) throw new Error('brak URL');
       const bytes = Number(f.content_length) || 0;
       const url = bytes ? f.url + (f.url.includes('?') ? '&' : '?') + 'range=0-' + (bytes - 1) : f.url;
@@ -590,6 +592,7 @@ export async function audioSource(id, signal) {
     } catch (e) {
       if (e?.name === 'AbortError') throw e;
       errs.push(client + ': ' + String(e?.message || e).slice(0, 80));
+      console.warn('[audio]', id, client, 'odrzucony:', String(e?.message || e).slice(0, 120));
     }
   }
   throw new Error('audio' + (signed ? '' : ' (niezalogowany)') + ': ' + errs.join(' | '));
