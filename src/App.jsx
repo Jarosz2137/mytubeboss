@@ -1,6 +1,7 @@
 import {traceBegin,tracePoint} from './lagTrace.js';
 import { buildMusicDNA } from './musicDNA.js';
 import { WAVE_LAYERS, WAVE_BITS } from './emblemWave.js';
+import { feature, toggleFeature } from './features.js';
 import {carCommand,carRecommendations} from './carCommands.js';
 import {nativeVoiceAvailable,voiceToken,nativeListen,nativeStop} from './nativeVoice.js';
 import { energyLevel } from './energy.js';
@@ -2141,11 +2142,17 @@ function VideoPop({ show, onOpen }) {
 // Small version line at the bottom of the Library: shows what's running and what OTA is doing.
 function VersionLine() {
   const [o, setO] = useState(otaState);
+  const taps = useRef({ current: 0, last: 0 }).current;
   useEffect(() => onOta(setO), []);
   const label = { idle: '', checking: 'sprawdzam…', latest: 'aktualna', downloading: `pobieram ${o.version}…`, ready: 'nowa wersja gotowa', error: `błąd: ${o.message || ''}` }[o.status] || o.status;
   return (
     <div className="version-wrap">
-      <button className="version-line" onClick={() => (o.status === 'ready' ? applyNow() : recheck())}>
+      <button className="version-line" onClick={() => {
+        // Hidden: 5 quick taps toggle the premium cover-matched visual accent.
+        const now = Date.now(); taps.current = now - taps.last < 600 ? taps.current + 1 : 1; taps.last = now;
+        if (taps.current >= 5) { taps.current = 0; alert('Przełamanie z okładki: ' + (toggleFeature('smartAccent') ? 'włączone' : 'wyłączone') + '. Zadziała od następnego utworu.'); return; }
+        o.status === 'ready' ? applyNow() : recheck();
+      }}>
         Dripring build {BUILD || 'dev'}{o.remote ? ` · serwer ${o.remote}` : ''}{label ? ` · ${label}` : ''}
       </button>
       <button className="version-line logs" onClick={profilerPanel}>Profiler wydajności</button>
@@ -2217,6 +2224,7 @@ function LoginPrompt() {
 
 function OtaPill() {
   const [o, setO] = useState(otaState);
+  const taps = useRef({ current: 0, last: 0 }).current;
   useEffect(() => onOta(setO), []);
   if (o.status !== 'ready') return null;
   return (
@@ -2336,7 +2344,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [nextThumb, curThumb]);
   const cols = useCoverColors(curThumb);
-  const vars = cols ? { '--c1': cols[0], '--c2': cols[1], '--c3': cols[2], ...(cols[3] ? { '--ca': cols[3] } : {}) } : {};
+  const vars = cols ? { '--c1': cols[0], '--c2': cols[1], '--c3': cols[2], ...(cols[3] && feature('smartAccent') ? { '--ca': cols[3] } : {}) } : {};
 
   return (
     <div className="app" style={vars}>

@@ -148,6 +148,13 @@ a te z kodem natywnym przez nowy build.
 - `CatalogSource` — własny katalog twórców (pliki, backend, zgody na publikację).
 - Konta użytkowników i twórców, Studio (kreator RingClipów) w apce.
 - Wariant builda bez `YouTubeSource`.
+- **Model Studio:** dodanie utworu i publikacja przez Studio za darmo, płatne są efekty (motywy
+  RingClipów, wersje bez znaku wodnego itd.). Podpowiedź przełamania (kolor dobrany do okładki)
+  widoczna dla każdego jako podgląd, płatna jako wybór.
+- **Ukryte funkcje premium** (`src/features.js`, w RN odpowiednik): w publicznym wydaniu wyłączone,
+  domyślnie działa baza. Pierwsza: `smartAccent` (kolor wizualu z okładki zamiast dopełnienia).
+  Właściciel włącza je u siebie (w Bossie: 5 szybkich tapnięć w linię wersji w Bibliotece);
+  przy sprzedaży produktu kupujący dostaje gotowe przełączniki.
 
 ## Uwagi
 
