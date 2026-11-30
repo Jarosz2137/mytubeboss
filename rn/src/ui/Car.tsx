@@ -7,7 +7,8 @@ import { ActivityIndicator, Modal, PanResponder, Pressable, Text, View, useWindo
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { carRecommendations } from '../lib/carCommands';
+import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
+import { carCommand, carRecommendations } from '../lib/carCommands';
 import { buildMusicDNA } from '../lib/musicDNA';
 import * as player from '../player/player';
 import { readHistory } from '../store/history';
@@ -35,6 +36,30 @@ export function Car({ visible, onClose }: { visible: boolean; onClose: () => voi
   const liked = useLiked(t?.id);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const run = (cmd: string) => {
+    if (cmd === 'next') void player.next();
+    else if (cmd === 'prev') void player.previous();
+    else if (cmd === 'pause') { if (player.getState().playing) void player.toggle(); }
+    else if (cmd === 'play') { if (!player.getState().playing) void player.toggle(); }
+    else if (cmd === 'like') { const cur = player.current(); if (cur) { toggleLike(cur.id); setNotice('Dodano do ulubionych'); } }
+    else if (cmd === 'familiar') familiar();
+    else if (cmd === 'discovery') void explore();
+    else setNotice('Ta komenda nie działa jeszcze w nowej apce.');
+  };
+  const voice = async () => {
+    if (listening) { setListening(false); setNotice('Mikrofon wyłączony'); DripAudio.stopListening?.().catch(() => {}); return; }
+    if (!DripAudio.listen) { setNotice('Sterowanie głosem wymaga nowej IPA.'); return; }
+    setListening(true); setNotice('Słucham…');
+    try {
+      const r = await DripAudio.listen();
+      setListening(false);
+      if (r.status === 'ok') {
+        const cmd = carCommand(r.phrase || '');
+        if (cmd) { setNotice('Polecenie rozpoznane'); run(cmd); } else setNotice('Nie rozpoznano polecenia. Spróbuj np. „następna”.');
+      } else setNotice(({ 'speech-denied': 'Zezwól na rozpoznawanie mowy w ustawieniach iOS.', 'mic-denied': 'Zezwól na mikrofon w ustawieniach iOS.', timeout: 'Koniec nasłuchiwania.', cancelled: 'Mikrofon wyłączony', unavailable: 'Rozpoznawanie mowy niedostępne.' } as Record<string, string>)[r.status] || 'Nie udało się rozpoznać.');
+    } catch { setListening(false); setNotice('Błąd mikrofonu.'); }
+  };
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
     onPanResponderRelease: (_, g) => { if (Math.abs(g.dx) >= 65) void (g.dx < 0 ? player.next() : player.previous()); },
@@ -114,9 +139,10 @@ export function Car({ visible, onClose }: { visible: boolean; onClose: () => voi
           <View style={{ flexDirection: 'row', gap: 7 }}>
             {sec('Polubione', <Svg width={24} height={24} viewBox="0 0 24 24"><Path d={HEART} fill={liked ? '#fff' : 'none'} stroke="#fff" strokeWidth={2} /></Svg>, () => { if (t) { toggleLike(t.id); if (!liked) setNotice('Dodano do ulubionych'); } }, liked, !t)}
             {sec('Moje hity', <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2}><Path d="M4 3c16 0 0 18 16 18M20 3C4 3 20 21 4 21M7 6h10M9 10h6M9 14h6M7 18h10" /></Svg>, familiar)}
+            {sec(listening ? 'Słucham' : 'Głos', <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round"><Path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" /></Svg>, () => void voice(), listening)}
             {sec('Odkrywaj', busy ? <ActivityIndicator color="#fff" /> : <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2}><Circle cx={12} cy={12} r={9} /><Path d="m15.5 8.5-2 5-5 2 2-5z" /></Svg>, () => void explore(), false, !t || busy)}
           </View>
-          <Text style={{ minHeight: 30, fontSize: 12, color: '#c3c3cf', textAlign: 'center' }}>{notice || 'Przesuń okładkę w bok, żeby zmienić utwór.'}</Text>
+          <Text style={{ minHeight: 30, fontSize: 12, color: '#c3c3cf', textAlign: 'center' }}>{notice || 'Głos na żądanie: „następna”, „pauza”, „moje hity”. Przesuń okładkę w bok, żeby zmienić utwór.'}</Text>
         </View>
       </View>
     </Modal>

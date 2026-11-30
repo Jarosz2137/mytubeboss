@@ -23,9 +23,10 @@ export type PlayerState = {
   radio: boolean; // fetching more tracks for the end of the queue
   rate: number;
   beat: boolean; // scenes pulse to the music
+  mode: 'audio' | 'video';
 };
 
-let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off', shuffle: false, sleep: 0, radio: false, rate: 1, beat: false };
+let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off', shuffle: false, sleep: 0, radio: false, rate: 1, beat: false, mode: 'audio' };
 const subs = new Set<(s: PlayerState) => void>();
 const set = (patch: Partial<PlayerState>) => { state = { ...state, ...patch }; subs.forEach((f) => f(state)); };
 export const getState = () => state;
@@ -38,7 +39,7 @@ async function loadIndex(i: number, autoplay = true) {
   const t = state.queue[i];
   if (!t) return;
   const seq = ++loadSeq;
-  set({ index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
+  set({ mode: 'audio', index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
   try {
     const { file } = await downloadTrack(t.id, (b) => { if (seq === loadSeq) set({ progress: b }); });
     noteDownload(t, file);
@@ -107,6 +108,7 @@ export function cycleRate() {
   DripAudio.setRate?.(r)?.catch?.(() => {});
 }
 export const toggleBeat = () => set({ beat: !state.beat });
+export const setMode = (mode: 'audio' | 'video') => set({ mode });
 
 // Sleep timer cycle like Boss: off -> 15 -> 30 -> 45 -> 60 min -> end of track -> off.
 export function cycleSleep() {

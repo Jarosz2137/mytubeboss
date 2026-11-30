@@ -4,6 +4,7 @@ import MediaPlayer
 import UIKit
 import Accelerate
 import AVKit
+import Speech
 
 // Dripring native audio engine (iOS), step 3 of docs/NATIVE-PLAN.md.
 // AVAudioEngine + AVAudioPlayerNode playing local files (the engine downloads whole tracks),
@@ -15,6 +16,7 @@ public class DripAudioModule: Module {
   private let pitch = AVAudioUnitTimePitch()   // playback speed without changing the key
   private var rate: Float = 1
   private let levels = LevelMeter()
+  private let voice = VoiceSession()
   private var file: AVAudioFile?
   private var sampleRate: Double = 44100
   private var lengthFrames: AVAudioFramePosition = 0
@@ -143,6 +145,18 @@ public class DripAudioModule: Module {
     Function("getLevels") { () -> [Double] in
       return self.node.isPlaying ? self.levels.read() : [Double](repeating: 0, count: 8)
     }
+
+    // One bounded Polish speech session for car mode (Boss MTBVoice): on request only, ~6 s.
+    AsyncFunction("listen") { (promise: Promise) in
+      self.voice.listen { status, phrase in
+        var r: [String: Any] = ["status": status]
+        if let phrase = phrase { r["phrase"] = phrase }
+        promise.resolve(r)
+      }
+    }.runOnQueue(.main)
+    AsyncFunction("stopListening") { () -> Void in
+      self.voice.finish("cancelled")
+    }.runOnQueue(.main)
 
     // AirPlay / Bluetooth output picker button.
     View(DripRouteView.self) {
@@ -458,5 +472,98 @@ final class LevelMeter {
     lock.lock()
     for b in 0..<8 { bands[b] = out[b] > bands[b] ? out[b] : bands[b] * 0.85 + out[b] * 0.15 }
     lock.unlock()
+  }
+}
+
+
+// Speech for car commands, ported from Boss's MTBVoice plugin. Restores the audio session afterwards.
+final class VoiceSession {
+  private var done: ((String, String?) -> Void)?
+  private var engine: AVAudioEngine?
+  private var request: SFSpeechAudioBufferRecognitionRequest?
+  private var task: SFSpeechRecognitionTask?
+  private var recognizer: SFSpeechRecognizer?
+  private var deadline: DispatchWorkItem?
+  private var hardDeadline: DispatchWorkItem?
+  private var tapInstalled = false
+  private var previous: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+
+  func listen(_ callback: @escaping (String, String?) -> Void) {
+    if done != nil { callback("busy", nil); return }
+    if UIApplication.shared.applicationState == .background { callback("cancelled", nil); return }
+    done = callback
+    SFSpeechRecognizer.requestAuthorization { status in
+      DispatchQueue.main.async {
+        guard self.done != nil else { return }
+        guard status == .authorized else { self.finish("speech-denied"); return }
+        AVAudioSession.sharedInstance().requestRecordPermission { allowed in
+          DispatchQueue.main.async {
+            guard self.done != nil else { return }
+            guard allowed else { self.finish("mic-denied"); return }
+            self.begin()
+          }
+        }
+      }
+    }
+  }
+
+  private func begin() {
+    guard let speech = SFSpeechRecognizer(locale: Locale(identifier: "pl-PL")), speech.isAvailable else { finish("unavailable"); return }
+    let audio = AVAudioSession.sharedInstance()
+    previous = (audio.category, audio.mode, audio.categoryOptions)
+    do {
+      try audio.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+      try audio.setActive(true)
+      let input = AVAudioEngine()
+      engine = input
+      let format = input.inputNode.outputFormat(forBus: 0)
+      guard format.sampleRate > 0, format.channelCount > 0 else { finish("unavailable"); return }
+      let buffer = SFSpeechAudioBufferRecognitionRequest()
+      buffer.shouldReportPartialResults = true
+      buffer.taskHint = .confirmation
+      if speech.supportsOnDeviceRecognition { buffer.requiresOnDeviceRecognition = true }
+      request = buffer
+      recognizer = speech
+      input.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { pcm, _ in buffer.append(pcm) }
+      tapInstalled = true
+      task = speech.recognitionTask(with: buffer) { [weak self] result, error in
+        DispatchQueue.main.async {
+          guard let self = self, self.done != nil else { return }
+          if let result = result, result.isFinal { self.finish("ok", phrase: result.bestTranscription.formattedString) }
+          else if error != nil { self.finish("recognition-error") }
+        }
+      }
+      input.prepare()
+      try input.start()
+      let endInput = DispatchWorkItem { [weak self] in self?.stopInput(); self?.request?.endAudio() }
+      deadline = endInput
+      DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: endInput)
+      let timeout = DispatchWorkItem { [weak self] in self?.finish("timeout") }
+      hardDeadline = timeout
+      DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: timeout)
+    } catch { finish("audio-error") }
+  }
+
+  private func stopInput() {
+    engine?.stop()
+    if tapInstalled { engine?.inputNode.removeTap(onBus: 0); tapInstalled = false }
+    engine = nil
+  }
+
+  func finish(_ status: String, phrase: String? = nil) {
+    guard let cb = done else { return }
+    done = nil
+    deadline?.cancel(); deadline = nil
+    hardDeadline?.cancel(); hardDeadline = nil
+    stopInput()
+    request?.endAudio(); request = nil
+    task?.cancel(); task = nil; recognizer = nil
+    if let old = previous {
+      previous = nil
+      let audio = AVAudioSession.sharedInstance()
+      try? audio.setCategory(old.0, mode: old.1, options: old.2)
+      try? audio.setActive(true)
+    }
+    cb(status, phrase)
   }
 }

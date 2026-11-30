@@ -48,8 +48,10 @@ jobs:
           cd "$RUNNER_TEMP/pub"
           # Files first, manifest last, so the manifest never points at something missing.
           ls | grep -v '^manifest.json$' | xargs gh release upload rn-ios --repo "$OTA_REPO" --clobber
-          gh release upload rn-ios manifest.json --repo "$OTA_REPO" --clobber
-          for a in $(gh release view rn-ios --repo "$OTA_REPO" --json assets --jq '.assets[].name' | grep '^main-' | grep -v "^main-$BUILD.js$"); do
+          RT=$(node -p "require('./manifest.json').runtime")
+          cp manifest.json "manifest-$RT.json"
+          gh release upload rn-ios "manifest-$RT.json" manifest.json --repo "$OTA_REPO" --clobber
+          for a in $(gh release view rn-ios --repo "$OTA_REPO" --json assets --jq '.assets[].name' | grep '^main-' | grep -v "^main-$BUILD.js$" | grep -v -F -f <(gh api "repos/$OTA_REPO/releases/tags/rn-ios" --jq '.assets[].name' | grep '^manifest-' | while read f; do gh release download rn-ios -R "$OTA_REPO" -p "$f" -O - | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{JSON.parse(s).files.forEach(f=>console.log(f.name))}catch{}})"; done)); do
             gh release delete-asset rn-ios "$a" --repo "$OTA_REPO" --yes
           done
           cat manifest.json | head -c 400

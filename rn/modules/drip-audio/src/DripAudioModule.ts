@@ -18,6 +18,8 @@ declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   otaGood(): void;
   setRate(rate: number): Promise<void>;
   getLevels(): number[];
+  listen(): Promise<{ status: string; phrase?: string }>;
+  stopListening(): Promise<void>;
 }
 
 export default requireNativeModule<DripAudioModule>('DripAudio');

@@ -5,7 +5,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, FlatList, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, FlatList, Modal, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -17,6 +17,7 @@ import { shiftHex, usePalette } from './colors';
 import { tap } from './haptics';
 import { RouteButton } from './RouteButton';
 import { Scene } from './Scene';
+import { VideoPanel, videoTime } from './VideoPanel';
 import { DiscoveryLink } from './Discovery';
 import { SwipeDown } from './gestures';
 import { ChevronDown, NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
@@ -135,17 +136,22 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
             <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Zwiń odtwarzacz" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -8 }}>
               <ChevronDown color="#fff" />
             </Pressable>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 1, marginLeft: 6 }} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
               <RouteButton size={34} />
+              <Key label="Wideo" d="M3 5h18v14H3zM10 9l5 3-5 3z" on={s.mode === 'video'} accent={accent} onPress={() => {
+                tap();
+                if (s.mode === 'video') { player.setMode('audio'); setTimeout(() => { void player.seek(videoTime()); void player.toggle(); }, 300); }
+                else { setPanel('art'); player.setMode('video'); }
+              }} />
               <Key label="Beat" d="M3 12h3l3-7 4 14 3-10 2 3h3" on={s.beat} accent={accent} onPress={() => { tap(); player.toggleBeat(); }} />
               <Key label="Tekst" d="M4 5h16M4 10h16M4 15h10M4 20h7" on={panel === 'lyrics'} accent={accent} onPress={() => setPanel(panel === 'lyrics' ? 'art' : 'lyrics')} />
               <Key label="Kolejka" d="M4 5h16M4 10h16M4 15h9M17 14v7l5-3.5z" on={panel === 'queue'} accent={accent} onPress={() => setPanel(panel === 'queue' ? 'art' : 'queue')} />
-            </View>
+            </ScrollView>
           </View>
           {t && (
             <>
               <View style={{ flex: 1, marginVertical: 10, marginHorizontal: -22, overflow: 'hidden' }}>
-                {panel === 'art' && <ArtStrip size={Math.min(width - 64, 340)} />}
+                {panel === 'art' && (s.mode === 'video' ? <VideoPanel id={t.id} startAt={s.position} /> : <ArtStrip size={Math.min(width - 64, 340)} />)}
                 {panel === 'lyrics' && <View style={{ flex: 1, paddingHorizontal: 22 }}><Lyrics t={t} position={s.position} accent={accent} /></View>}
                 {panel === 'queue' && (
                   <FlatList data={s.queue} keyExtractor={(q, i) => q.id + i} initialScrollIndex={Math.max(0, s.index - 1)} getItemLayout={(_, i) => ({ length: 64, offset: 64 * i, index: i })}

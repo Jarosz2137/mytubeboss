@@ -46,7 +46,9 @@ async function doCheck() {
   const ready = status.ready;
   setStatus({ running: runningBuild || `ipa ${info.build}`, ready, checking: true });
   try {
-    const m: Manifest = await (await fetch(`${BASE}/manifest.json?t=${Date.now()}`, { cache: 'no-store' } as RequestInit)).json();
+    // Each native runtime has its own channel, so an older IPA keeps getting updates it can run.
+    const get = async (name: string) => { const r = await fetch(`${BASE}/${name}?t=${Date.now()}`, { cache: 'no-store' } as RequestInit); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<Manifest>; };
+    const m: Manifest = await get(`manifest-${info.runtime}.json`).catch(() => get('manifest.json'));
     const newest = [info.current, info.build].filter(Boolean).sort().pop() || '0';
     if (m.runtime !== info.runtime) {
       setStatus({ ...status, checking: false, error: `ta aktualizacja wymaga nowej IPA (apka ${info.runtime || '?'}, OTA ${m.runtime})` });

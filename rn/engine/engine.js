@@ -65,6 +65,8 @@ serve({
     const r = await computeBeat(channels, decoded.sampleRate, { yieldWork: true });
     return { drop: Number.isFinite(r.drop) ? r.drop : null, bpm: r.grid?.bpm || null, structure: r.structure ? { duration: r.structure.duration, sections: r.structure.sections } : null };
   },
+  // Video mode: HLS of the music video (or the linked video of an album track), like Boss.
+  hlsUrl: async (id) => { try { return await yt.hlsUrl(id); } catch (e) { const cid = await yt.counterpartId(id).catch(() => null); if (cid) return yt.hlsUrl(cid); throw e; } },
   // Lyrics from LRCLIB (Boss lyrics.js): synced lines when available. Track in Boss shape.
   lyrics: (t) => getLyrics(t),
   // Like / unlike on YouTube Music.

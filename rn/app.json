@@ -13,7 +13,9 @@
         "UIBackgroundModes": [
           "audio"
         ],
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "Mikrofon służy tylko do krótkich komend głosowych w trybie auta, gdy sam je włączysz.",
+        "NSSpeechRecognitionUsageDescription": "Rozpoznawanie mowy zamienia Twoją komendę (np. „następna”) na sterowanie muzyką w trybie auta."
       }
     },
     "android": {
@@ -38,6 +40,13 @@
           "fonts": [
             "./assets/fonts/Unbounded_800ExtraBold.ttf"
           ]
+        }
+      ],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": true,
+          "supportsPictureInPicture": true
         }
       ]
     ]
