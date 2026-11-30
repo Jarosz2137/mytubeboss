@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { b64ToBytes } from '../engine/base64';
+import { b64ToBytes, bytesToB64 } from '../engine/base64';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
 import { jsonFile } from './jsonFile';
@@ -22,7 +22,12 @@ export async function analyse(id: string) {
   if (store.get()[id] || busy.has(id)) return;
   busy.add(id);
   try {
-    const full = await engine.call<(BeatInfo & { env?: string; bands?: string[] }) | null>('analyse', id);
+    let full = await engine.call<(BeatInfo & { env?: string; bands?: string[] }) | null>('analyse', id);
+    if (!full) {
+      // Played from the phone: send the file to the engine once (in pieces, spaced out), then analyse.
+      if (!(await feedFile(id))) return;
+      full = await engine.call<(BeatInfo & { env?: string; bands?: string[] }) | null>('analyse', id);
+    }
     if (full) {
       const { env, bands, ...r } = full;
       if (env && bands) saveCurves(id, env, bands);
@@ -33,13 +38,27 @@ export async function analyse(id: string) {
     }
   } catch { /* not decodable here; no drop for this track */ } finally { busy.delete(id); }
 }
+async function feedFile(id: string) {
+  let f: File | null = null;
+  for (const ext of ['m4a', 'webm']) { const x = new File(Paths.cache, `audio-${id}.${ext}`); if (x.exists) { f = x; break; } }
+  if (!f) return false;
+  const bytes = await f.bytes();
+  const CH = 256 * 1024, total = Math.ceil(bytes.length / CH), mime = f.uri.endsWith('webm') ? 'audio/webm' : 'audio/mp4';
+  for (let i = 0; i < total; i++) {
+    if (player.current()?.id !== id) return false;          // skipped meanwhile: not worth it
+    await engine.call('feedBytes', id, i, total, mime, bytesToB64(bytes.subarray(i * CH, (i + 1) * CH)));
+    await new Promise((r) => setTimeout(r, 30));            // keep the UI smooth
+  }
+  return true;
+}
+
 // Analyse the current track once it is loaded (only if its bytes are still in the engine).
 let last = '';
 player.subscribe((s) => {
   const t = s.queue[s.index];
   if (!t || s.loading || t.id === last) return;
   last = t.id;
-  setTimeout(() => { if (player.current()?.id === t.id) void analyse(t.id); }, 1500);
+  setTimeout(() => { if (player.current()?.id === t.id) void analyse(t.id); }, 2500);
 });
 export const SECTION_LABEL: Record<string, string> = { intro: 'Spokojny początek', build: 'Narastanie', peak: 'Wysoka energia', break: 'Wyciszenie', outro: 'Spokojne zakończenie', steady: 'Stabilna energia' };
 export const SECTION_COLOR: Record<string, string> = { intro: '#6b8298', build: '#e8ac69', peak: '#d8a0f4', break: '#5d9caa', outro: '#6b8298', steady: '#8c8d9f' };

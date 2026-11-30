@@ -54,6 +54,18 @@ serve({
   cancel: (jobId) => { jobs.get(jobId)?.abort(); return true; },
   // Same palette code as Boss (3 cover colors + hybrid accent), computed on a canvas in the engine.
   coverColors: (url) => coverColors(url),
+  // A track the app already had on disk: its bytes arrive in chunks, then analyse() can run.
+  feedBytes: (id, seq, total, mime, b64s) => {
+    const bin = atob(b64s), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    const key = 'feed:' + id;
+    const job = recent.get(key) || { parts: [], mime };
+    job.parts[seq] = u;
+    recent.delete(key); recent.set(key, job);
+    if (job.parts.filter(Boolean).length === total) { recent.delete(key); remember(id, job.parts, mime); }
+    while (recent.size > 4) recent.delete(recent.keys().next().value);
+    return true;
+  },
   // BEAT like Boss: decode at 8 kHz mono, then the same computeBeat (drop, beat grid, energy structure).
   analyse: async (id) => {
     const job = recent.get(id);
