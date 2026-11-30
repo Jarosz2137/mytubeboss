@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { b64ToBytes, bytesToB64 } from '../engine/base64';
+import { b64ToBytes } from '../engine/base64';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
 import { jsonFile } from './jsonFile';
@@ -24,12 +24,8 @@ export async function analyse(id: string) {
   busy.add(id);
   const done = profJob('beat.analysis');
   try {
-    let full = await engine.call<(BeatInfo & { env?: string; bands?: string[] }) | null>('analyse', id);
-    if (!full) {
-      // Played from the phone: send the file to the engine once (in pieces, spaced out), then analyse.
-      if (!(await feedFile(id))) return;
-      full = await engine.call<(BeatInfo & { env?: string; bands?: string[] }) | null>('analyse', id);
-    }
+    // Engine analysis is gone with the WebView; the native analyser comes with the next IPA.
+    const full = await engine.call<(BeatInfo & { env?: string; bands?: string[] }) | null>('analyse', id);
     if (full) {
       const { env, bands, ...r } = full;
       if (env && bands) saveCurves(id, env, bands);
@@ -40,20 +36,6 @@ export async function analyse(id: string) {
     }
   } catch (e: any) { console.warn('[beat] analysis', id, e?.message); } finally { busy.delete(id); done(); }
 }
-async function feedFile(id: string) {
-  let f: File | null = null;
-  for (const ext of ['m4a', 'webm']) { const x = new File(Paths.cache, `audio-${id}.${ext}`); if (x.exists) { f = x; break; } }
-  if (!f) return false;
-  const bytes = await f.bytes();
-  const CH = 256 * 1024, total = Math.ceil(bytes.length / CH), mime = f.uri.endsWith('webm') ? 'audio/webm' : 'audio/mp4';
-  for (let i = 0; i < total; i++) {
-    if (player.current()?.id !== id) return false;          // skipped meanwhile: not worth it
-    await engine.call('feedBytes', id, i, total, mime, bytesToB64(bytes.subarray(i * CH, (i + 1) * CH)));
-    await new Promise((r) => setTimeout(r, 30));            // keep the UI smooth
-  }
-  return true;
-}
-
 // Analyse the current track once it is loaded (only if its bytes are still in the engine).
 let last = '';
 player.subscribe((s) => {

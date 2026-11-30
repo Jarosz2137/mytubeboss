@@ -1,18 +1,14 @@
-// Downloads a whole track through the engine (SABR) into a local file. Same path for playback,
-// offline and cache. Bytes arrive as base64 'audio' events while downloading.
-// One download per track at a time (a prefetch and a play of the same track share it), and the
-// player cancels everything except the current track when you skip.
+// Downloads a whole track into a local file. youtubei.js (in Hermes) resolves the direct googlevideo
+// URL; the bytes go straight from the network to disk in native code (expo-file-system), never through JS.
+// One download per track at a time, and the player cancels everything except the current track on skip.
 import { File, Paths } from 'expo-file-system';
 
 import { profJob } from '../store/prof';
-import { b64ToBytes } from './base64';
-import { engine } from './engine';
+import { audioSource } from '../yt/yt.js';
 
 export type Downloaded = { file: string; mime: string; bytes: number };
 
-let jobSeq = 0;
-const extFor = (mime: string) => (mime.includes('webm') ? 'webm' : 'm4a');
-type Job = { jobId: string; promise: Promise<Downloaded>; progress: Set<(b: number) => void> };
+type Job = { ctrl: AbortController; promise: Promise<Downloaded>; progress: Set<(b: number) => void> };
 const inflight = new Map<string, Job>();
 
 function cached(id: string): Downloaded | null {
@@ -28,40 +24,33 @@ export function downloadTrack(id: string, onProgress?: (bytes: number) => void):
   if (hit) return Promise.resolve(hit);
   const running = inflight.get(id);
   if (running) { if (onProgress) running.progress.add(onProgress); return running.promise; }
-  const jobId = 'dl' + (++jobSeq);
+  const ctrl = new AbortController();
   const progress = new Set<(b: number) => void>(onProgress ? [onProgress] : []);
   const promise = (async () => {
     const done = profJob('download');
-    const parts: Uint8Array[] = [];
-    let got = 0;
-    const off = engine.on('audio', (d) => {
-      if (d?.jobId !== jobId || !d.b64) return;
-      const u8 = b64ToBytes(d.b64);
-      parts[d.seq] = u8;
-      got += u8.length;
-      progress.forEach((f) => f(got));
-    });
+    const src = await audioSource(id, ctrl.signal);
+    const part = new File(Paths.cache, `audio-${id}.part`);
+    if (part.exists) part.delete();
+    let last = 0;
     try {
-      const r = await engine.call<{ mime: string; bytes: number; chunks: number }>('download', jobId, id);
-      await new Promise((res) => setTimeout(res, 0)); // last events arrive before the reply
-      if (parts.filter(Boolean).length !== r.chunks) throw new Error(`download: ${parts.length}/${r.chunks} części`);
-      const all = new Uint8Array(got);
-      let o = 0;
-      for (const p of parts) { all.set(p, o); o += p.length; }
-      parts.length = 0;
-      const file = new File(Paths.cache, `audio-${id}.${extFor(r.mime)}`);
-      if (file.exists) file.delete();
-      file.create();
-      file.write(all);
-      done(all.length);
-      console.info('[download]', id, all.length, 'B', r.mime);
-      return { file: file.uri, mime: r.mime, bytes: all.length };
-    } finally {
-      off();
-      if (inflight.get(id)?.jobId === jobId) inflight.delete(id);
-    }
-  })();
-  inflight.set(id, { jobId, promise, progress });
+      await File.downloadFileAsync(src.url, part, {
+        headers: src.headers,
+        idempotent: true,
+        signal: ctrl.signal,
+        // Progress at most ~4x/s: the UI only shows megabytes.
+        onProgress: ({ bytesWritten }) => { const now = Date.now(); if (now - last < 250) return; last = now; progress.forEach((f) => f(bytesWritten)); },
+      });
+    } catch (e) { try { if (part.exists) part.delete(); } catch { /* */ } throw e; }
+    const size = part.size ?? 0;
+    if (size < 10000) { part.delete(); throw new Error(`audio: za mały plik (${size} B, ${src.client})`); }
+    const file = new File(Paths.cache, `audio-${id}.m4a`);
+    if (file.exists) file.delete();
+    part.move(file);
+    done(size);
+    console.info('[download]', id, size, 'B', src.client);
+    return { file: file.uri, mime: src.mime, bytes: size };
+  })().finally(() => { if (inflight.get(id)?.ctrl === ctrl) inflight.delete(id); });
+  inflight.set(id, { ctrl, promise, progress });
   return promise;
 }
 
@@ -69,9 +58,8 @@ export function downloadTrack(id: string, onProgress?: (bytes: number) => void):
 export function cancelOthers(keep: string[]) {
   for (const [id, j] of inflight) {
     if (keep.includes(id)) continue;
-    inflight.delete(id); // coming back to this track starts a fresh download, not the cancelled one
-    engine.call('cancel', j.jobId).catch(() => {});
+    inflight.delete(id);
+    j.ctrl.abort();
     console.info('[download] cancelled', id);
   }
 }
-export const cancelDownload = (jobId: string) => engine.call('cancel', jobId);

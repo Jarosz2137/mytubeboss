@@ -36,12 +36,17 @@ AppState.addEventListener('change', (s) => record(`[app] ${s}`, s !== 'active'))
 record(`[blackbox] boot ${session}`, true);
 
 // JS stall detector (Boss [lag-longtask]): a 1 s timer that fires late means the JS thread was blocked.
-let tick = Date.now();
-setInterval(() => {
-  const now = Date.now(), late = now - tick - 1000;
-  tick = now;
-  if (late > 250 && AppState.currentState === 'active') incident(`[lag] JS zablokowany ${late} ms`);
-}, 1000);
+let tick = Date.now(), stall: ReturnType<typeof setInterval> | null = null;
+const watch = (s: string) => {
+  if (s === 'active' && !stall) { tick = Date.now(); stall = setInterval(() => {
+    const now = Date.now(), late = now - tick - 1000;
+    tick = now;
+    if (late > 250) incident(`[lag] JS zablokowany ${late} ms`);
+  }, 1000); }
+  else if (s !== 'active' && stall) { clearInterval(stall); stall = null; }
+};
+watch(AppState.currentState || 'active');
+AppState.addEventListener('change', watch);
 
 export function getLogs(engineLogs = '') {
   save();

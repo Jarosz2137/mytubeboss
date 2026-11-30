@@ -10,7 +10,7 @@ export function BigTitle({ children, c1 = C.c1 }: { children: string; c1?: strin
     <Svg width={width} height={52} accessibilityRole="header" accessibilityLabel={children} style={{ marginTop: 14, marginBottom: 10 }}>
       <Defs>
         <LinearGradient id="bt" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor="#fff" /><Stop offset=".4" stopColor="#fff" /><Stop offset="1" stopColor={c1} stopOpacity=".9" />
+          <Stop offset={0} stopColor="#fff" /><Stop offset={0.4} stopColor="#fff" /><Stop offset={1} stopColor={c1} stopOpacity={0.9} />
         </LinearGradient>
       </Defs>
       <Text x={16} y={40} fill="url(#bt)" fontSize={36} fontWeight="800" letterSpacing={-.7}>{children}</Text>

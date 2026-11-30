@@ -17,8 +17,8 @@ export function Wordmark({ size = 40 }: { size?: number }) {
     <Svg width={w} height={h} accessibilityRole="header" accessibilityLabel="Dripring">
       <Defs>
         <LinearGradient id="wmRing" gradientUnits="userSpaceOnUse" x1={rx} y1={0} x2={rx + RING * size} y2={size * .35}>
-          <Stop offset="0" stopColor="#ff10d8" /><Stop offset=".3" stopColor="#ff10d8" />
-          <Stop offset=".58" stopColor="#a03cff" /><Stop offset=".88" stopColor="#12f0ff" /><Stop offset="1" stopColor="#12f0ff" />
+          <Stop offset={0} stopColor="#ff10d8" /><Stop offset={0.3} stopColor="#ff10d8" />
+          <Stop offset={0.58} stopColor="#a03cff" /><Stop offset={0.88} stopColor="#12f0ff" /><Stop offset={1} stopColor="#12f0ff" />
         </LinearGradient>
       </Defs>
       <G>

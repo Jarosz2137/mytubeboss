@@ -168,9 +168,13 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
     return () => { clearInterval(i); k.stop(); };
   }, [beat, playing]);
 
+  const lastT = useSharedValue(0);
   useFrameCallback((f) => {
     'worklet';
-    const dtMs = Math.min(50, f.timeSincePreviousFrame ?? 16);
+    // Boss draws at the display rate; 30 fps is plenty for these scenes and halves the GPU/CPU work on 120 Hz.
+    if (f.timestamp - lastT.value < 32) return;
+    const dtMs = Math.min(50, lastT.value ? f.timestamp - lastT.value : 16);
+    lastT.value = f.timestamp;
     const play = playSV.value;
     st.modify((s) => {
       'worklet';
