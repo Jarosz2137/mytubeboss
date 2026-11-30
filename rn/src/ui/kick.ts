@@ -12,7 +12,7 @@ export const pulse = new Animated.Value(1);   // cover scale, 1..~1.11
 export const kick = new Animated.Value(0);    // fast flash on each bass hit, 0..1
 export const levels: number[] = [0, 0, 0, 0, 0, 0, 0, 0]; // bands now, for scenes
 
-let users = 0, timer: ReturnType<typeof setInterval> | null = null, cur = 1, k = 0, last = 0;
+let users = 0, timer: ReturnType<typeof setInterval> | null = null, cur = 1, k = 0, last = 0, bassAvg = -1;
 const at = (a: Uint8Array, x: number) => { const i = Math.floor(x), f = x - i; return ((a[i] || 0) * (1 - f) + (a[i + 1] || 0) * f) / 255; };
 
 function tick() {
@@ -27,7 +27,14 @@ function tick() {
     v = at(c.env, x);
     for (let b = 0; b < 8; b++) levels[b] = c.bands[b] ? at(c.bands[b], x) : 0;
   } else {
-    try { const L = DripAudio.getLevels(); for (let b = 0; b < 8; b++) levels[b] = L[b] || 0; v = Math.max(0, ((L[0] + L[1]) / 2 - .55) * 2.2); } catch { /* */ }
+    // No analysis: hits = bass above its own running average (~1.5 s). A fixed threshold went silent
+    // as soon as a track's bass level dropped below it, so the pulse died mid-song.
+    try {
+      const L = DripAudio.getLevels(); for (let b = 0; b < 8; b++) levels[b] = L[b] || 0;
+      const bass = (L[0] + L[1]) / 2;
+      bassAvg = bassAvg < 0 ? bass : bassAvg + (bass - bassAvg) * Math.min(1, .02 * fk);
+      v = Math.max(0, Math.min(1, (bass - bassAvg - .02) * 7));
+    } catch { /* */ }
   }
   cur = Math.max(1 + v * .11, 1 + (cur - 1) * Math.pow(.86, fk));
   k = Math.max(v, k * Math.pow(.82, fk));
@@ -36,7 +43,7 @@ function tick() {
 }
 function sync() {
   const on = users > 0 && player.getState().playing && AppState.currentState === 'active';
-  if (on && !timer) { last = 0; timer = setInterval(tick, 33); }
+  if (on && !timer) { last = 0; bassAvg = -1; timer = setInterval(tick, 33); }
   if (!on && timer) {
     clearInterval(timer); timer = null; cur = 1; k = 0; levels.fill(0);
     Animated.spring(pulse, { toValue: 1, useNativeDriver: true }).start(); kick.setValue(0);
