@@ -163,6 +163,12 @@ public class DripAudioModule: Module {
 
     // Power diagnostics: process CPU time (user+system, this app's process; the engine WebView runs
     // in its own WebKit process), memory footprint, battery level/state, thermal state, low power.
+    // BEAT like Boss (beatCompute.js / beatGrid.js / beatStructure.js), natively: decode the cached file
+    // to 8 kHz mono, then the same filters, curves, drop, beat grid and energy sections. Off the main thread.
+    AsyncFunction("analyseBeat") { (path: String) -> [String: Any]? in
+      return BeatAnalyser.analyse(path: path)
+    }
+
     AsyncFunction("diag") { () -> [String: Any] in
       UIDevice.current.isBatteryMonitoringEnabled = true
       var u = rusage()
@@ -616,5 +622,174 @@ final class VoiceSession {
       try? audio.setActive(true)
     }
     cb(status, phrase)
+  }
+}
+
+
+// Port of Boss's computeBeat (src/beatCompute.js + beatGrid.js + beatStructure.js), same constants.
+enum BeatAnalyser {
+  static let bandHz: [Double] = [55, 110, 220, 440, 880, 1600, 2800, 3700]
+
+  static func decode(_ path: String) -> [Float]? {
+    let url = path.hasPrefix("file://") ? URL(string: path)! : URL(fileURLWithPath: path)
+    guard let file = try? AVAudioFile(forReading: url),
+          let out = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 8000, channels: 1, interleaved: false),
+          let conv = AVAudioConverter(from: file.processingFormat, to: out) else { return nil }
+    let inCap: AVAudioFrameCount = 32768
+    guard let inBuf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: inCap) else { return nil }
+    var pcm = [Float](); pcm.reserveCapacity(Int(Double(file.length) * 8000 / file.processingFormat.sampleRate) + 1024)
+    var done = false
+    while true {
+      guard let outBuf = AVAudioPCMBuffer(pcmFormat: out, frameCapacity: 8192) else { return nil }
+      var err: NSError?
+      let st = conv.convert(to: outBuf, error: &err) { _, status in
+        if done { status.pointee = .endOfStream; return nil }
+        do { try file.read(into: inBuf, frameCount: inCap) } catch { done = true; status.pointee = .endOfStream; return nil }
+        if inBuf.frameLength == 0 { done = true; status.pointee = .endOfStream; return nil }
+        status.pointee = .haveData; return inBuf
+      }
+      if let ch = outBuf.floatChannelData, outBuf.frameLength > 0 { pcm.append(contentsOf: UnsafeBufferPointer(start: ch[0], count: Int(outBuf.frameLength))) }
+      if st == .endOfStream || st == .error || (outBuf.frameLength == 0 && done) { break }
+    }
+    return pcm.isEmpty ? nil : pcm
+  }
+
+  // biquad (WebAudio formulas, as Boss) -> RMS per 20 ms frame
+  static func filterRms(_ x: [Float], rate: Double, type: String, hz: Double, q: Double = 1) -> [Float] {
+    let frame = max(1, Int((rate * 0.02).rounded()))
+    let omega = 2 * Double.pi * min(hz, rate * 0.499) / rate, c = cos(omega), sn = sin(omega)
+    let alpha = sn / (2 * (type == "bandpass" ? q : pow(10, q / 20)))
+    let a0 = 1 + alpha, a1 = -2 * c / a0, a2 = (1 - alpha) / a0
+    let b0 = (type == "lowpass" ? (1 - c) / 2 : type == "highpass" ? (1 + c) / 2 : alpha) / a0
+    let b1 = type == "bandpass" ? 0 : (type == "lowpass" ? 2 * b0 : -2 * b0), b2 = type == "bandpass" ? -b0 : b0
+    let n = x.count / frame
+    var out = [Float](repeating: 0, count: n)
+    var z1 = 0.0, z2 = 0.0
+    x.withUnsafeBufferPointer { p in
+      for i in 0..<n {
+        var sum = 0.0
+        var j = i * frame
+        let end = j + frame
+        while j < end {
+          let v = Double(p[j])
+          let y = b0 * v + z1; z1 = b1 * v - a1 * y + z2; z2 = b2 * v - a2 * y; sum += y * y
+          j += 1
+        }
+        out[i] = Float((sum / Double(frame)).squareRoot())
+      }
+    }
+    return out
+  }
+
+  static func pct(_ a: [Float], _ q: Double) -> Float {
+    let s = a.sorted(); let i = Int(floor(Double(s.count) * q))
+    return i < s.count && s[i] != 0 ? s[i] : 1e-6
+  }
+
+  static func grid(_ env: [Float], hz: Double = 50) -> [String: Double]? {
+    let n = env.count
+    if n < Int(hz * 12) { return nil }
+    let length = min(n, Int((hz * 32).rounded()))
+    let start = min(Int(floor(Double(n) * 0.12)), n - length)
+    var x = [Double](repeating: 0, count: length); var mean = 0.0
+    for i in 0..<length { x[i] = max(0, Double(env[start + i])); mean += x[i] }
+    mean /= Double(length); if mean < 0.001 { return nil }
+    for i in 0..<length { x[i] -= mean }
+    let minLag = Int(ceil(hz * 60 / 175)), maxLag = Int(floor(hz * 60 / 75))
+    var scores = [Int: Double]()
+    for lag in minLag...maxLag {
+      var sum = 0.0, a = 0.0, b = 0.0
+      for i in lag..<length { let u = x[i], v = x[i - lag]; sum += u * v; a += u * u; b += v * v }
+      let d = (a * b).squareRoot(); scores[lag] = sum / (d == 0 ? 1 : d)
+    }
+    var bestLag = 0, best = -Double.infinity
+    for lag in minLag...maxLag { let v = scores[lag]!; let score = v + 0.015 * (1 - abs(120 - hz * 60 / Double(lag)) / 60); if score > best { best = score; bestLag = lag } }
+    let confidence = scores[bestLag] ?? 0
+    if confidence < 0.25 { return nil }
+    var shift = 0.0
+    if let l = scores[bestLag - 1], let r = scores[bestLag + 1], abs(l - 2 * confidence + r) > 1e-6 { shift = max(-0.5, min(0.5, 0.5 * (l - r) / (l - 2 * confidence + r))) }
+    let period = (Double(bestLag) + shift) / hz
+    let bins = max(8, Int((period * hz).rounded()))
+    var phases = [Double](repeating: 0, count: bins)
+    for i in 0..<length {
+      let v = max(0, x[i]); let pos = (Double(start + i) / hz).truncatingRemainder(dividingBy: period) / period
+      phases[min(bins - 1, Int(floor(pos * Double(bins))))] += v
+    }
+    var peak = 0; for i in 1..<bins where phases[i] > phases[peak] { peak = i }
+    let all = phases.reduce(0, +)
+    if all == 0 || phases[peak] / all < 1.6 / Double(bins) { return nil }
+    return ["bpm": 60 / period, "period": period, "confidence": confidence]
+  }
+
+  static func structure(_ bands: [[Float]], _ env: [Float], hz: Double = 50) -> [String: Any]? {
+    let n = min(env.count, bands.map { $0.count }.min() ?? 0)
+    if n < Int(hz * 10) { return nil }
+    let step = max(Int(hz.rounded()), Int(ceil(Double(n) / 1200))), count = Int(ceil(Double(n) / Double(step)))
+    var energy = [Double](repeating: 0, count: count)
+    for k in 0..<count {
+      let start = k * step, end = min(n, start + step)
+      var sum = 0.0, samples = 0, i = start
+      while i < end { var e = 0.0; for b in bands { e += Double(b[i]) }; sum += e / Double(bands.count); samples += 1; i += 2 }
+      energy[k] = sum / Double(max(1, samples))
+    }
+    var sm = [Double](repeating: 0, count: count)
+    for i in 0..<count { let v = energy[i]; sm[i] = (v * 2 + (i > 0 ? energy[i - 1] : v) + (i < count - 1 ? energy[i + 1] : v)) / 4 }
+    let sorted = sm.sorted()
+    let lo = sorted[Int(floor(Double(count - 1) * 0.15))], hi = sorted[Int(floor(Double(count - 1) * 0.85))]
+    let spread = hi - lo, relative = spread >= 0.09
+    let level = sm.map { max(0, min(1, relative ? ($0 - lo) / spread : $0)) }
+    let total = Double(n) / hz, edge = min(12, total * 0.16)
+    var labels = [String]()
+    for i in 0..<count {
+      let e = level[i], rise = sm[min(count - 1, i + 2)] - sm[max(0, i - 2)]
+      var label = "steady"
+      if relative {
+        if e < 0.28 { label = Double(i * step) / hz < edge ? "intro" : Double((count - i) * step) / hz < edge ? "outro" : "break" }
+        else if rise > max(0.06, spread * 0.24) && e < 0.83 { label = "build" }
+        else if e > 0.75 { label = "peak" }
+      }
+      labels.append(label)
+    }
+    if count > 2 { for i in 1..<(count - 1) where labels[i - 1] == labels[i + 1] && labels[i] != labels[i - 1] { labels[i] = labels[i - 1] } }
+    var sections = [[String: Any]]()
+    for i in 0..<count {
+      let end = Double(min(n, (i + 1) * step)) / hz
+      if let last = sections.last, (last["kind"] as? String) == labels[i] { sections[sections.count - 1]["end"] = end }
+      else { sections.append(["kind": labels[i], "start": Double(i * step) / hz, "end": end]) }
+    }
+    return ["duration": total, "sections": sections]
+  }
+
+  static func q8(_ a: [Float]) -> String {
+    Data(a.map { UInt8(max(0, min(255, ($0 * 255).rounded()))) }).base64EncodedString()
+  }
+
+  static func analyse(path: String) -> [String: Any]? {
+    guard let pcm = decode(path) else { return nil }
+    let rate = 8000.0
+    let bass = filterRms(pcm, rate: rate, type: "lowpass", hz: 150)
+    var bands = [[Float]]()
+    for hz in bandHz {
+      var e = filterRms(pcm, rate: rate, type: hz < 100 ? "lowpass" : hz > 3500 ? "highpass" : "bandpass", hz: hz, q: 1.1)
+      let p = pct(e, 0.985)
+      for i in 0..<e.count { e[i] = min(1, powf(e[i] / p, 0.8)) }
+      bands.append(e)
+    }
+    let n = bass.count, W = 200
+    var pre = [Double](repeating: 0, count: n + 1)
+    for i in 0..<n { var e = 0.0; for b in bands { e += Double(b[i]) }; pre[i + 1] = pre[i] + e }
+    func avg(_ a: Int, _ b: Int) -> Double { let lo = max(0, a), hi = min(n, b); return (pre[hi] - pre[lo]) / Double(max(1, hi - lo)) }
+    var best = -1.0, bestI = -1
+    var i = Int(floor(Double(n) * 0.12))
+    while Double(i) < Double(n) * 0.85 { let jump = avg(i, i + W) - avg(i - W, i), score = jump + avg(i, i + W) * 0.25; if score > best { best = score; bestI = i }; i += 10 }
+    let drop: Any = bestI > 0 ? Double(bestI) / 50 : NSNull()
+    var env = [Float](repeating: 0, count: n); var a = Double(bass.first ?? 0)
+    for k in 0..<n { a = a * 0.96 + Double(bass[k]) * 0.04; env[k] = Float(max(0, Double(bass[k]) - a * 1.08)) }
+    let p = pct(env, 0.97)
+    for k in 0..<n { env[k] = min(1, env[k] / p) }
+    let g = grid(env)
+    let bpm: Any = (g?["bpm"]).map { $0 as Any } ?? NSNull()
+    let st: Any = structure(bands, env).map { $0 as Any } ?? NSNull()
+    return ["drop": drop, "bpm": bpm, "structure": st, "env": q8(env), "bands": bands.map { q8($0) }]
   }
 }
