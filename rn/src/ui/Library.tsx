@@ -6,6 +6,7 @@ import { GoogleLogin } from '../engine/GoogleLogin';
 import type { Section } from '../sources/MusicSource';
 import { YouTubeSource, youtubeAccount } from '../sources/YouTubeSource';
 import { ErrorNote, Loading, SectionTitle, TrackRow, st } from './bits';
+import { otaStatus } from '../ota';
 import { smartAccentOn, toggleSmartAccent } from './colors';
 import { openItem } from './open';
 import { C } from './theme';
@@ -66,7 +67,7 @@ export function Library({ ready }: { ready: boolean }) {
           <Text style={{ color: C.sub }}>Wyloguj</Text>
         </Pressable>
       )}
-      <Text onPress={tap} style={{ color: C.line, fontSize: 12, textAlign: 'center', marginTop: 24, paddingVertical: 8 }}>Dripring · {audio} · silnik {ready ? 'gotowy' : 'startuje'}{smart ? ' · akcent+' : ''}</Text>
+      <Text onPress={tap} style={{ color: C.line, fontSize: 12, textAlign: 'center', marginTop: 24, paddingVertical: 8 }}>Dripring · {audio} · silnik {ready ? 'gotowy' : 'startuje'}{smart ? ' · akcent+' : ''}{'\n'}wersja {otaStatus().running}{otaStatus().ready ? ` · nowa ${otaStatus().ready} po restarcie` : ''}</Text>
       <GoogleLogin visible={login}
         onDone={(c) => { setLogin(false); void signIn(c); }}
         onCancel={(e) => { setLogin(false); if (e && e.message !== 'cancelled') setErr(e.message); }} />

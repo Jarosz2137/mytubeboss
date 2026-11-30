@@ -1,0 +1,55 @@
+# Dripring (rn/) over-the-air update: every push touching the app builds the JS bundle (Hermes
+# bytecode) and publishes it to the prerelease "rn-ios" in the public OTA repo (prerelease, so Boss's
+# releases/latest is untouched). The app downloads it in the background and runs it from the next
+# start, only on an IPA with the same native runtime (rn/scripts/runtime.js). Native changes need a new IPA.
+name: Dripring OTA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['rn/**', 'src/yt.js', 'src/po.js', 'src/colors.js', '.github/workflows/rn-ota.yml']
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      OTA_REPO: ${{ vars.OTA_REPO || 'Jarosz2137/mytubeboss-ota' }}
+      GH_TOKEN: ${{ secrets.OTA_TOKEN }}
+    defaults:
+      run:
+        working-directory: rn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rn/package-lock.json
+      - name: Install engine deps (yt.js lives in the repo root)
+        run: npm ci
+        working-directory: .
+      - run: npm ci
+      - run: npm run engine
+      - name: Build bundle
+        run: |
+          BUILD=$(date -u +%Y%m%d%H%M%S)
+          RUNTIME=$(node scripts/runtime.js)
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          npx expo export:embed --platform ios --dev false --entry-file index.ts \
+            --bundle-output "$RUNNER_TEMP/exp/main.js" --assets-dest "$RUNNER_TEMP/exp"
+          node_modules/hermes-compiler/hermesc/linux64-bin/hermesc -emit-binary -max-diagnostic-width=80 -O -w \
+            -out "$RUNNER_TEMP/exp/main.jsbundle" "$RUNNER_TEMP/exp/main.js"
+          rm "$RUNNER_TEMP/exp/main.js"
+          node scripts/ota-pack.js "$RUNNER_TEMP/exp" "$RUNNER_TEMP/pub" "$BUILD" "$RUNTIME"
+      - name: Publish to the rn-ios prerelease
+        run: |
+          gh release view rn-ios --repo "$OTA_REPO" >/dev/null 2>&1 || \
+            gh release create rn-ios --repo "$OTA_REPO" --prerelease --latest=false \
+              --title "Dripring iOS OTA" --notes "Rolling OTA channel for the Dripring app. Do not delete."
+          cd "$RUNNER_TEMP/pub"
+          # Files first, manifest last, so the manifest never points at something missing.
+          ls | grep -v '^manifest.json$' | xargs gh release upload rn-ios --repo "$OTA_REPO" --clobber
+          gh release upload rn-ios manifest.json --repo "$OTA_REPO" --clobber
+          for a in $(gh release view rn-ios --repo "$OTA_REPO" --json assets --jq '.assets[].name' | grep '^main-' | grep -v "^main-$BUILD.hbc$"); do
+            gh release delete-asset rn-ios "$a" --repo "$OTA_REPO" --yes
+          done
+          cat manifest.json | head -c 400

@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - name: Build data engine (rn/engine -> src/engine/engineHtml.ts)
         run: npm run engine
+      - name: Build stamp (OTA only replaces this IPA's bundle with newer builds)
+        run: echo "DRIP_BUILD=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_ENV"
       - name: Generate native iOS project (runs pod install)
         run: npx expo prebuild --platform ios --clean
         env:

@@ -13,6 +13,9 @@ declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   stop(): Promise<void>;
   getPosition(): { position: number; duration: number; playing: number };
   setNowPlaying(meta: NowPlayingMeta): Promise<void>;
+  otaInfo(): { current: string; bad: string; runtime: string; build: string; boots: number };
+  otaSet(build: string, runtime: string): void;
+  otaGood(): void;
 }
 
 export default requireNativeModule<DripAudioModule>('DripAudio');

@@ -11,6 +11,7 @@ import { MiniPlayer } from './src/ui/MiniPlayer';
 import { nav, useNav, type Tab } from './src/ui/nav';
 import { NowPlaying } from './src/ui/NowPlaying';
 import { Search } from './src/ui/Search';
+import { checkOta } from './src/ota';
 import { loadFlags } from './src/ui/colors';
 import { HomeIcon, LibraryIcon, SearchIcon } from './src/ui/icons';
 import { C } from './src/ui/theme';
@@ -24,6 +25,7 @@ function Shell() {
   const { tab, stack } = useNav();
   const [ready, setReady] = useState(false);
   const [np, setNp] = useState(false);
+  useEffect(() => { void checkOta(); }, []);
   useEffect(() => engine.on('ready', () => { setReady(true); void loadFlags(); }), []);
   const top = stack[stack.length - 1];
   return (

@@ -26,6 +26,29 @@ public class DripAudioModule: Module {
 
     Events("onState", "onRemote")
 
+    // OTA bookkeeping read by DripOTA.bundleURL() in AppDelegate (injected by plugins/withDripOta.js).
+    Function("otaInfo") { () -> [String: Any] in
+      let d = UserDefaults.standard
+      return [
+        "current": d.string(forKey: "dripOta.current") ?? "",
+        "bad": d.string(forKey: "dripOta.bad") ?? "",
+        "runtime": Bundle.main.object(forInfoDictionaryKey: "DripRuntime") as? String ?? "",
+        "build": Bundle.main.object(forInfoDictionaryKey: "DripBuild") as? String ?? "",
+        "boots": d.integer(forKey: "dripOta.boots")
+      ]
+    }
+    // Next cold start runs this downloaded build (folder Documents/ota/<build>).
+    Function("otaSet") { (build: String, runtime: String) in
+      let d = UserDefaults.standard
+      d.set(build, forKey: "dripOta.current")
+      d.set(runtime, forKey: "dripOta.runtime")
+      d.set(0, forKey: "dripOta.boots")
+    }
+    // The running JS got far enough: clear the crash counter.
+    Function("otaGood") { () in
+      UserDefaults.standard.set(0, forKey: "dripOta.boots")
+    }
+
     Function("info") { () -> [String: Any] in
       return [
         "engine": "AVAudioEngine",

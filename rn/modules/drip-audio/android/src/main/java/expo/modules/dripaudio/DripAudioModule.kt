@@ -14,6 +14,11 @@ class DripAudioModule : Module() {
 
     Events("onState", "onRemote")
 
+    // OTA is iOS-only for now.
+    Function("otaInfo") { mapOf("current" to "", "bad" to "", "runtime" to "", "build" to "", "boots" to 0) }
+    Function("otaSet") { _: String, _: String -> }
+    Function("otaGood") { }
+
     Function("info") {
       val am = appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
       val rate = am?.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toDoubleOrNull() ?: 0.0
