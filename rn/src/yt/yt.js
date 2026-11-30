@@ -202,7 +202,7 @@ export function getYT() {
         fetch: isNative ? nativeFetch : devFetch,
         cache: ytCache,
         generate_session_locally: !cookie,
-        retrieve_player: true,
+        retrieve_player: false, // browsing needs no player; only playback (getPlayYT) loads it
         lang: 'pl',
         location: 'PL',
         cookie,
