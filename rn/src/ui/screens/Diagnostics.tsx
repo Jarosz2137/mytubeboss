@@ -45,7 +45,7 @@ export function Diagnostics() {
       <BackBar />
       <BigTitle>Diagnostyka</BigTitle>
       <View style={{ paddingHorizontal: 16, gap: 10 }}>
-        <Text style={{ color: C.sub, fontSize: 13, lineHeight: 19 }}>Pomiary robi sama apka co 30 s, także w tle, gdy gra muzyka. CPU to procesor procesu apki (100% = jeden rdzeń w pełni). Silnik YouTube działa w osobnym procesie WebKit i nie wlicza się tutaj, ale iOS i tak dolicza go do baterii apki.</Text>
+        <Text style={{ color: C.sub, fontSize: 13, lineHeight: 19 }}>Pomiary robi sama apka co 30 s, także w tle, gdy gra muzyka. CPU to procesor procesu apki (100% = jeden rdzeń w pełni). Wszystko, łącznie z silnikiem YouTube, działa w tym jednym procesie i wlicza się tutaj.</Text>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Stat label="CPU teraz" value={pct(live.cpuPct)} hint="ostatnie 2 s" />
           <Stat label="Bateria" value={live.battery >= 0 ? `${Math.round(live.battery * 100)}%` : '—'} hint={live.charging ? 'ładuje się' : live.lowPower ? 'tryb niskiego zużycia' : 'na baterii'} />

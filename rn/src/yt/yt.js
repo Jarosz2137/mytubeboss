@@ -4,11 +4,15 @@ import './polyfills';
 import { Innertube, Platform, Constants } from 'youtubei.js';
 import { sha1hex } from './sha1';
 import { Preferences, CapacitorCookies } from './prefs';
+import { ytCache } from './cache';
 
 // youtubei.js needs a JS evaluator to run YouTube's player code (n/sig decipher). Hermes compiles source at runtime.
+// The extracted functions are compiled once per player, not on every URL.
+const compiled = new Map();
 Platform.shim.eval = (data, env) => {
-  const a = (v) => JSON.stringify(v ?? '');
-  return new Function(`${data.output}\nreturn process(${a(env.n)}, ${a(env.sp)}, ${a(env.sig)});`)();
+  let fn = compiled.get(data.output);
+  if (!fn) { fn = new Function('n', 'sp', 'sig', `${data.output}\nreturn process(n, sp, sig);`); compiled.clear(); compiled.set(data.output, fn); }
+  return fn(env.n ?? '', env.sp ?? '', env.sig ?? '');
 };
 Platform.shim.sha1Hash = async (str) => sha1hex(str);
 
@@ -196,6 +200,7 @@ export function getYT() {
       return Innertube.create({
         player_id,
         fetch: isNative ? nativeFetch : devFetch,
+        cache: ytCache,
         generate_session_locally: !cookie,
         retrieve_player: true,
         lang: 'pl',
@@ -544,7 +549,7 @@ function session(withAccount) {
   return (async () => {
     const player_id = await getPlayerId();
     const cookie = withAccount ? (await Preferences.get({ key: COOKIE_KEY })).value || undefined : undefined;
-    return Innertube.create({ player_id, fetch: nativeFetch, retrieve_player: true, lang: 'pl', location: 'PL', cookie, generate_session_locally: false });
+    return Innertube.create({ player_id, fetch: nativeFetch, cache: ytCache, retrieve_player: true, lang: 'pl', location: 'PL', cookie, generate_session_locally: false });
   })();
 }
 function getPlayYT() {

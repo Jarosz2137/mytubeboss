@@ -26,6 +26,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     return () => { clearInterval(i); k.stop(); };
   }, [playing]);
   const lastT = useSharedValue(0);
+  const prevPic = useSharedValue<SkPicture | null>(null);
   useFrameCallback((f) => {
     'worklet';
     if (f.timestamp - lastT.value < 32) return; // 30 fps cap (see Scene)
@@ -47,13 +48,18 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     const rec = Skia.PictureRecorder();
     const c = rec.beginRecording(Skia.XYWHRect(0, 0, width, H));
     const paint = Skia.Paint(); paint.setAntiAlias(true);
-    paint.setShader(Skia.Shader.MakeLinearGradient(vec(0, 0), vec(0, H), [Skia.Color(cols.value[0]), Skia.Color(cols.value[0]), Skia.Color(cols.value[1])], [0, .5, 1], 0));
+    const shader = Skia.Shader.MakeLinearGradient(vec(0, 0), vec(0, H), [Skia.Color(cols.value[0]), Skia.Color(cols.value[0]), Skia.Color(cols.value[1])], [0, .5, 1], 0);
+    paint.setShader(shader);
     const step = (width - 3) / (N - 1);
     for (let j = 0; j < N; j++) {
       const h = Math.max(2, next[j] * H);
       c.drawRRect(Skia.RRectXY(Skia.XYWHRect(j * step, (H - h) / 2, 3, h), 1.5, 1.5), paint);
     }
+    const old = pic.value;
     pic.value = rec.finishRecordingAsPicture();
+    paint.dispose?.(); shader.dispose?.(); rec.dispose?.();
+    if (prevPic.value && prevPic.value !== empty) prevPic.value.dispose?.();
+    prevPic.value = old;
   }, true);
   return <Canvas style={{ width, height: H, marginTop: 14 }}><Picture picture={pic} /></Canvas>;
 }

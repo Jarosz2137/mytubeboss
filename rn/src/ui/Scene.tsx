@@ -25,14 +25,17 @@ const WIND: Record<string, number> = { rain: 2.7, storm: 2.7, drip: 5.2, dots: 5
 type St = { elapsed: number; resumeAt: number; pauseAt: number; wasPlaying: boolean; drawn: boolean; kick: number; bass: number; mid: number; lastBolt: number;
   bolt: { pts: number[][]; fork: number[][]; t: number } | null };
 
-function drawScene(c: SkCanvas, kind: string, s: St, w: number, h: number, color: string, color2: string, reactive: boolean, high: number, playing: boolean, dt: number) {
+function drawScene(bin: { dispose?: () => void }[], c: SkCanvas, kind: string, s: St, w: number, h: number, color: string, color2: string, reactive: boolean, high: number, playing: boolean, dt: number) {
   'worklet';
+  // Every Skia object made for this frame goes in `bin` and is freed right after recording:
+  // left to the GC, ~60 paints/paths a frame piled up as native memory.
+  const keep = <T,>(o: T): T => { bin.push(o as any); return o; };
   const stroke = (col: string, alpha: number, width: number): SkPaint => {
-    const p = Skia.Paint(); p.setAntiAlias(true); p.setStyle(1); p.setStrokeJoin(1); p.setColor(Skia.Color(col)); p.setAlphaf(Math.max(0, Math.min(1, alpha))); p.setStrokeWidth(width); return p;
+    const p = keep(Skia.Paint()); p.setAntiAlias(true); p.setStyle(1); p.setStrokeJoin(1); p.setColor(Skia.Color(col)); p.setAlphaf(Math.max(0, Math.min(1, alpha))); p.setStrokeWidth(width); return p;
   };
   const fill = (col: string, alpha: number, blur = 0): SkPaint => {
-    const p = Skia.Paint(); p.setAntiAlias(true); p.setColor(Skia.Color(col)); p.setAlphaf(Math.max(0, Math.min(1, alpha)));
-    if (blur) p.setMaskFilter(Skia.MaskFilter.MakeBlur(0, blur, true)); return p;
+    const p = keep(Skia.Paint()); p.setAntiAlias(true); p.setColor(Skia.Color(col)); p.setAlphaf(Math.max(0, Math.min(1, alpha)));
+    if (blur) p.setMaskFilter(keep(Skia.MaskFilter.MakeBlur(0, blur, true))); return p;
   };
   const visible = (offset: number, period: number, rank: number) => {
     const start = Math.floor((s.elapsed + offset) / period) * period - offset;
@@ -40,9 +43,9 @@ function drawScene(c: SkCanvas, kind: string, s: St, w: number, h: number, color
   };
   const poly = (pts: number[][], scale: number, angleDeg: number, alpha: number, width: number, col: string) => {
     c.save(); c.rotate(angleDeg, 0, 0); c.scale(scale, scale);
-    const b = Skia.PathBuilder.Make();
+    const b = keep(Skia.PathBuilder.Make());
     pts.forEach(([x, y], i) => (i ? b.lineTo(x, y) : b.moveTo(x, y))); b.close();
-    c.drawPath(b.build(), stroke(col, alpha, width / scale)); c.restore();
+    c.drawPath(keep(b.build()), stroke(col, alpha, width / scale)); c.restore();
   };
   const unit = Math.max(w, h) * 1.15 / 200;
   const kick = s.kick, bass = s.bass, mid = s.mid, el = s.elapsed;
@@ -93,8 +96,8 @@ function drawScene(c: SkCanvas, kind: string, s: St, w: number, h: number, color
       const p = ((el + d.offset) % d.period) / d.period, depth = .35 + .65 * d.z, floor = h * (.25 + .32 * d.z), x = d.x * w;
       if (p < .72) {
         const f = p / .72, y = top + (floor - top) * f, len = 26 + 30 * depth;
-        const pb = Skia.PathBuilder.Make(); pb.moveTo(x + len * .18, y - len); pb.lineTo(x, y);
-        c.drawPath(pb.build(), stroke(color, .75 * depth, 1 + 1.1 * depth)); continue;
+        const pb = keep(Skia.PathBuilder.Make()); pb.moveTo(x + len * .18, y - len); pb.lineTo(x, y);
+        c.drawPath(keep(pb.build()), stroke(color, .75 * depth, 1 + 1.1 * depth)); continue;
       }
       const q = (p - .72) / .28, rx = (8 + 36 * q) * depth * boost;
       c.drawOval(Skia.XYWHRect(x - rx, floor - rx * .28, rx * 2, rx * .56), stroke(color, Math.max(0, .95 * (1 - q)) * depth * (reactive ? Math.min(1, .75 + kick * .5) : .85), .9 + 1.8 * (1 - q) * depth));
@@ -120,8 +123,8 @@ function drawScene(c: SkCanvas, kind: string, s: St, w: number, h: number, color
           c.drawRect(Skia.XYWHRect(-w, -h, w * 2, h * 2), fill(color, .12 * Math.max(0, 1 - age / .15)));
           const lines: [number[][], number][] = [[s.bolt.pts, 2.6], [s.bolt.fork, 1.4]];
           for (const [line, width] of lines) {
-            const pb = Skia.PathBuilder.Make(); line.forEach(([x, y], i) => (i ? pb.lineTo(x, y) : pb.moveTo(x, y)));
-            const path = pb.build();
+            const pb = keep(Skia.PathBuilder.Make()); line.forEach(([x, y], i) => (i ? pb.lineTo(x, y) : pb.moveTo(x, y)));
+            const path = keep(pb.build());
             c.drawPath(path, stroke(color, a * .35, width * 4));
             c.drawPath(path, stroke('#ffffff', a, width));
           }
@@ -169,6 +172,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   }, [beat, playing]);
 
   const lastT = useSharedValue(0);
+  const prevPic = useSharedValue<SkPicture | null>(null);
   useFrameCallback((f) => {
     'worklet';
     // Boss draws at the display rate; 30 fps is plenty for these scenes and halves the GPU/CPU work on 120 Hz.
@@ -191,8 +195,15 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
       s.kick = Math.max(b, s.kick * .82); s.bass += (b - s.bass) * .35; s.mid += (m - s.mid) * .35;
       const rec = Skia.PictureRecorder();
       const c = rec.beginRecording(Skia.XYWHRect(0, 0, width, height));
-      drawScene(c, kind, s, width, height, colSV.value, col2SV.value, reactive, hi, play, dtMs / 1000);
+      const bin: { dispose?: () => void }[] = [];
+      drawScene(bin, c, kind, s, width, height, colSV.value, col2SV.value, reactive, hi, play, dtMs / 1000);
+      const old = pic.value;
       pic.value = rec.finishRecordingAsPicture();
+      for (const o of bin) o.dispose?.();
+      rec.dispose?.();
+      // The previous frame's picture may still be on screen this frame: free the one before it.
+      if (prevPic.value && prevPic.value !== empty) prevPic.value.dispose?.();
+      prevPic.value = old;
       s.drawn = true;
       return s;
     });
