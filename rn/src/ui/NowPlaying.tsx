@@ -5,6 +5,8 @@
 // mark, transport, Dripcovery. Drag up or down anywhere on the card to close.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, FlatList, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 
@@ -122,11 +124,12 @@ function Scrubber({ position, duration, drop }: { position: number; duration: nu
   );
 }
 
-// Boss .np-strip: centre cover with reflection, neighbours tilted in 3D, sway while playing, swipe to skip.
+// Boss .np-strip: centre cover with reflection, neighbours tilted in 3D, sway while playing. The sideways
+// swipe runs on the native UI thread (gesture handler + Reanimated) like the card drag.
 function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: string }) {
   const s = usePlayer();
   const t = s.queue[s.index], prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
-  const x = useRef(new Animated.Value(0)).current;
+  const x = useSharedValue(0);
   const big = useRef(new Animated.Value(s.playing ? 1 : 0)).current;
   const sway = useRef(new Animated.Value(0)).current;
   const bob = useRef(new Animated.Value(0)).current;
@@ -145,54 +148,66 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
     a.start(); b.start();
     return () => { a.stop(); b.stop(); };
   }, [s.playing]);
-  const base = Math.min(width * .82, height * .82);           // cover size while playing
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderTerminationRequest: () => true,
-    onPanResponderMove: (_, g) => x.setValue(g.dx),
-    onPanResponderRelease: (_, g) => {
-      const goNext = g.dx < 0 && !!nxt, goPrev = g.dx > 0;
-      if ((Math.abs(g.dx) > 70 || Math.abs(g.vx) > .6) && (goNext || goPrev)) {
-        tap();
-        Animated.timing(x, { toValue: (g.dx < 0 ? -1 : 1) * width * .51, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => {
-          x.setValue(0); void (g.dx < 0 ? player.next() : player.previous());
-        });
-      } else Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 9 }).start();
+  const base = Math.min(width * .82, height * .82);
+  const step = width * .51;
+  // The new track's cover takes the centre once it is current (no flash of the old one).
+  useEffect(() => { x.value = 0; }, [t?.id]);
+  const go = (dir: number) => { tap(); void (dir < 0 ? player.next() : player.previous()); };
+  const hasNext = !!nxt;
+  const pan = usePanGesture({
+    activeOffsetX: [-8, 8],
+    failOffsetY: [-8, 8],
+    onUpdate: (e) => { 'worklet'; x.value = e.translationX; },
+    onDeactivate: (e) => {
+      'worklet';
+      const dx = e.translationX;
+      const ok = (Math.abs(dx) > 70 || Math.abs(e.velocityX) > 600) && (dx > 0 || hasNext);
+      if (ok) {
+        const dir = dx < 0 ? -1 : 1;
+        x.value = withTiming(dir * step, { duration: 240 }, (done) => { if (done) runOnJS(go)(dir); });
+      } else x.value = withSpring(0, { damping: 12, stiffness: 180 });
     },
-    onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(),
-  }), [nxt, width, x]);
+  });
+  const coverMove = useAnimatedStyle(() => {
+    const sp = Math.min(1, Math.abs(x.value) / step);
+    return { transform: [{ translateX: x.value }, { scale: 1 - .34 * sp }] };
+  });
+  const sideStyle = (left: boolean) => useAnimatedStyle(() => {
+    const p = left ? Math.max(0, Math.min(1, x.value / step)) : Math.max(0, Math.min(1, -x.value / step));
+    return { opacity: .55 + .45 * p, zIndex: p > 0 ? 3 : 1,
+      transform: [{ perspective: 700 }, { rotateY: `${(left ? 28 : -28) * (1 - p)}deg` }, { scale: .82 + .7 * p }] };
+  });
+  const leftStyle = sideStyle(true), rightStyle = sideStyle(false);
   if (!t) return null;
   const side = width * .54;
-  const sp = x.interpolate({ inputRange: [-width * .51, 0, width * .51], outputRange: [1, 0, 1], extrapolate: 'clamp' });
-  const pl = x.interpolate({ inputRange: [0, width * .51], outputRange: [0, 1], extrapolate: 'clamp' });
-  const pr = x.interpolate({ inputRange: [-width * .51, 0], outputRange: [1, 0], extrapolate: 'clamp' });
-  const sideCover = (tr: typeof t, left: boolean, p: Animated.AnimatedInterpolation<number>) => tr && (
-    <Animated.View style={{ position: 'absolute', left: left ? -width * .32 : width * .74, width: side, opacity: p.interpolate({ inputRange: [0, 1], outputRange: [.55, 1] }),
-      transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }, { perspective: 700 },
-        { rotateY: p.interpolate({ inputRange: [0, 1], outputRange: [left ? '28deg' : '-28deg', '0deg'] }) }, { scale: p.interpolate({ inputRange: [0, 1], outputRange: [.82, 1.52] }) }],
-      shadowColor: '#000', shadowOpacity: .5, shadowRadius: 20, shadowOffset: { width: 0, height: 18 } }}>
-      <Pressable onPress={() => { tap(); void (left ? player.previous() : player.next()); }}><Cover uri={tr.artworkUrl} size={side} radius={10} /></Pressable>
-    </Animated.View>
+  const sideCover = (tr: typeof t, left: boolean) => tr && (
+    <Reanimated.View style={[{ position: 'absolute', left: left ? -width * .32 : width * .74, width: side, shadowColor: '#000', shadowOpacity: .5, shadowRadius: 20, shadowOffset: { width: 0, height: 18 } }, left ? leftStyle : rightStyle]}>
+      <Animated.View style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }] }}>
+        <Pressable onPress={() => go(left ? 1 : -1)}><Cover uri={tr.artworkUrl} size={side} radius={10} /></Pressable>
+      </Animated.View>
+    </Reanimated.View>
   );
   return (
-    <View {...pan.panHandlers} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      {sideCover(prev, true, pl)}
-      {sideCover(nxt, false, pr)}
-      <Animated.View style={{ alignItems: 'center', transform: [
-        { translateX: x },
-        { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
-        { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
-        { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
-        { scale: pulse },
-        { scale: sp.interpolate({ inputRange: [0, 1], outputRange: [1, .66] }) }] }}>
-        <View style={{ shadowColor: c1, shadowOpacity: .55, shadowRadius: 40, shadowOffset: { width: 0, height: 0 } }}>
-          <View style={{ shadowColor: '#000', shadowOpacity: .7, shadowRadius: 30, shadowOffset: { width: 0, height: 30 }, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
-            <Cover uri={t.artworkUrl} size={base} radius={12} />
-          </View>
-        </View>
-        <Reflection uri={t.artworkUrl} size={base} />
-      </Animated.View>
-    </View>
+    <GestureDetector gesture={pan}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        {sideCover(prev, true)}
+        {sideCover(nxt, false)}
+        <Reanimated.View style={[{ alignItems: 'center', zIndex: 2 }, coverMove]}>
+          <Animated.View style={{ alignItems: 'center', transform: [
+            { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
+            { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
+            { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
+            { scale: pulse }] }}>
+            <View style={{ shadowColor: c1, shadowOpacity: .55, shadowRadius: 40, shadowOffset: { width: 0, height: 0 } }}>
+              <View style={{ shadowColor: '#000', shadowOpacity: .7, shadowRadius: 30, shadowOffset: { width: 0, height: 30 }, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
+                <Cover uri={t.artworkUrl} size={base} radius={12} />
+              </View>
+            </View>
+            <Reflection uri={t.artworkUrl} size={base} />
+          </Animated.View>
+        </Reanimated.View>
+      </View>
+    </GestureDetector>
   );
 }
 
