@@ -4,14 +4,14 @@ name: Dripring iOS (unsigned IPA)
 on:
   workflow_dispatch:
     inputs:
-      cloud:
-        description: 'Build on a GitHub cloud Mac instead of your own Mac (self-hosted runner)'
+      own_mac:
+        description: 'Build on a Mac registered as a self-hosted runner instead of a GitHub cloud Mac'
         type: boolean
         default: false
 jobs:
   build:
-    # Default: Michał's own Mac registered as a self-hosted runner (no queue). Cloud Macs as a fallback.
-    runs-on: ${{ inputs.cloud && 'macos-latest' || fromJSON('["self-hosted","macOS"]') }}
+    # GitHub cloud Mac by default; a self-hosted Mac only when asked.
+    runs-on: ${{ inputs.own_mac && fromJSON('["self-hosted","macOS"]') || 'macos-latest' }}
     defaults:
       run:
         working-directory: rn
