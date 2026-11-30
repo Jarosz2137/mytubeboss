@@ -1,4 +1,3 @@
-import { Unbounded_800ExtraBold, useFonts } from '@expo-google-fonts/unbounded';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -36,14 +35,14 @@ function Shell() {
         <View style={{ flex: 1, display: tab === 'library' && !top ? 'flex' : 'none' }}><Library ready={ready} /></View>
         {top && <Collection key={top.id} id={top.id} title={top.title} />}
       </View>
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: ins.bottom, backgroundColor: 'rgba(11,10,16,.94)' }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: ins.bottom, backgroundColor: 'rgba(14,14,16,.94)' }}>
         <MiniPlayer onOpen={() => setNp(true)} />
-        <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.line }}>
+        <View style={{ flexDirection: 'row', borderTopWidth: .5, borderTopColor: C.line }}>
           {TABS.map((x) => (
             <Pressable key={x.id} onPress={() => nav.tab(x.id)} accessibilityRole="tab" accessibilityState={{ selected: tab === x.id }}
               style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
-              <x.Icon color={tab === x.id ? '#fff' : C.sub} />
-              <Text style={{ color: tab === x.id ? '#fff' : C.sub, fontWeight: '700', fontSize: 12 }}>{x.label}</Text>
+              <x.Icon color={tab === x.id ? C.accent : C.dim} />
+              <Text style={{ color: tab === x.id ? C.accent : C.dim, fontWeight: '600', fontSize: 10.5 }}>{x.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -55,6 +54,5 @@ function Shell() {
 }
 
 export default function App() {
-  useFonts({ Unbounded_800ExtraBold });
   return <SafeAreaProvider><Shell /></SafeAreaProvider>;
 }

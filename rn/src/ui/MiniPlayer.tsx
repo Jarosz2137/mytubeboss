@@ -15,7 +15,7 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
   if (!t) return null;
   return (
     <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Teraz gra ${t.title}`}
-      style={{ marginHorizontal: 8, marginBottom: 6, borderRadius: 14, backgroundColor: C.card, overflow: 'hidden', shadowColor: pal?.accent || C.accent, shadowOpacity: .35, shadowRadius: 18 }}>
+      style={{ marginHorizontal: 8, marginBottom: 6, borderRadius: 14, backgroundColor: 'rgba(36,36,42,.96)', overflow: 'hidden', shadowColor: '#000', shadowOpacity: .45, shadowRadius: 15, shadowOffset: { width: 0, height: 8 } }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 }}>
         <Cover uri={t.artworkUrl} size={44} radius={8} />
         <View style={{ flex: 1, minWidth: 0 }}>

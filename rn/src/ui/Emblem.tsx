@@ -1,22 +1,50 @@
-// Dripring emblem as in Boss: the DR letters inside a thin, quiet gradient ring.
-// Static for now; it starts reacting to beats once BEAT (step 4 of the plan) runs natively.
+// Dripring emblem as in Boss: thin conic-like ring at half opacity, DR letters, and the generated
+// wave across them (edges faded). On home the wave takes the playing cover's colors, letters stay brand.
+// Static for now; beat-driven expansion comes with native BEAT.
 import { Image } from 'expo-image';
 import { View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 
-export function Emblem({ size = 112, c1 = '#ff2e88', c2 = '#2ee6d6', c3 = '#7b5cff' }: { size?: number; c1?: string; c2?: string; c3?: string }) {
-  const r = size / 2 - 2;
+import { WAVE_BITS, WAVE_LAYERS } from './emblemWave';
+
+const ASPECT = 541 / 640;
+
+export function Emblem({ size = 112, c1, c2, c3 }: { size?: number; c1?: string; c2?: string; c3?: string }) {
+  const art = size * .88, artH = art * ASPECT;
+  const waveW = art * 1.18, waveH = artH * .5;
+  const fills = c1 && c2 && c3 ? [c3, c2, c1, c2] : null;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width={size} height={size} style={{ position: 'absolute', opacity: .5 }}>
         <Defs>
-          <LinearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={c1} /><Stop offset=".5" stopColor={c3} /><Stop offset="1" stopColor={c2} />
+          <LinearGradient id="embRing" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#ff2e88" /><Stop offset=".25" stopColor="#ffd23f" />
+            <Stop offset=".5" stopColor="#2ee6d6" /><Stop offset=".75" stopColor="#7b5cff" /><Stop offset="1" stopColor="#ff2e88" />
           </LinearGradient>
         </Defs>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="url(#ring)" strokeWidth={2.5} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={size / 2 * .97} stroke="url(#embRing)" strokeWidth={size * .015} fill="none" />
       </Svg>
-      <Image source={require('../../assets/brand/dr-letters.webp')} style={{ width: size * .78, height: size * .66 }} contentFit="contain" />
+      <View style={{ width: art, height: artH }}>
+        <Image source={require('../../assets/brand/dr-letters.webp')} style={{ width: art, height: artH }} contentFit="contain" />
+        <Svg width={waveW} height={waveH} viewBox="0 0 400 100" preserveAspectRatio="none"
+          style={{ position: 'absolute', left: -art * .09, top: artH * .44 - waveH / 2 }}>
+          <Defs>
+            <LinearGradient id="embFade" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor="#fff" stopOpacity="0" /><Stop offset=".14" stopColor="#fff" />
+              <Stop offset=".86" stopColor="#fff" /><Stop offset="1" stopColor="#fff" stopOpacity="0" />
+            </LinearGradient>
+            <Mask id="embMask"><Rect x="0" y="0" width="400" height="100" fill="url(#embFade)" /></Mask>
+          </Defs>
+          <G mask="url(#embMask)">
+            {WAVE_LAYERS.map((l: { d: string; fill: string }, i: number) => (
+              <Path key={i} d={l.d} fill={fills?.[i] || l.fill} stroke={i === 0 ? '#0d0820' : 'none'} strokeWidth={1} />
+            ))}
+            {WAVE_BITS.filter((b: { x: number }) => b.x < 400).map((b: { x: number; y: number; s: number; fill: string }, i: number) => (
+              <Rect key={i} x={b.x} y={b.y} width={b.s} height={b.s * 1.6} fill={b.fill} />
+            ))}
+          </G>
+        </Svg>
+      </View>
     </View>
   );
 }

@@ -4,6 +4,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 const here = path.dirname(new URL(import.meta.url).pathname);
 export default defineConfig({
+  // Lib mode leaves process.env.NODE_ENV in place; the WebView has no `process`, so the whole engine died on load.
+  define: { 'process.env.NODE_ENV': JSON.stringify('production') },
   resolve: { alias: {
     '@capacitor/core': path.join(here, 'shims/capacitor-core.js'),
     '@capacitor/preferences': path.join(here, 'shims/capacitor-preferences.js'),

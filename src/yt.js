@@ -174,26 +174,40 @@ async function devFetch(input, init) {
 // youtubei.js scrapes the player id from /iframe_api and fails on some responses
 // (e.g. logged-in). Do it ourselves with looser patterns and a second source.
 let playerIdPromise = null;
+// Last id that worked, and a known-good fallback: a player script stays valid for weeks, so a slightly old
+// id beats failing outright when YouTube answers the scrape with a consent/odd page on some devices.
+const PLAYER_ID_KEY = 'yt_player_id';
+const PLAYER_ID_FALLBACK = '4a1e575f';
+const ID_RES = [/player\\?\/([A-Za-z0-9_-]{6,})\\?\//, /\/s\/player\/([A-Za-z0-9_-]{6,})\//, /"jsUrl":"\\?\/s\\?\/player\\?\/([A-Za-z0-9_-]{6,})/];
 function getPlayerId() {
   if (!playerIdPromise) {
     playerIdPromise = (async () => {
       const f = isNative ? nativeFetch : devFetch;
-      const tries = [
-        ['https://www.youtube.com/iframe_api', /player\\?\/([A-Za-z0-9_-]{6,})\\?\//],
-        ['https://www.youtube.com/embed/', /\/s\/player\/([A-Za-z0-9_-]{6,})\//],
-        ['https://music.youtube.com/', /\/s\/player\/([A-Za-z0-9_-]{6,})\//],
+      const urls = [
+        'https://www.youtube.com/iframe_api',
+        'https://www.youtube.com/embed/',
+        'https://music.youtube.com/',
+        'https://www.youtube.com/watch?v=jNQXAC9IVRw',
       ];
-      for (const [url, re] of tries) {
+      for (const url of urls) {
         try {
           const t = await (await f(url)).text();
-          const m = t.match(re);
-          if (m) { console.info('[player] id', m[1], 'from', url); return m[1]; }
+          for (const re of ID_RES) {
+            const m = t.match(re);
+            if (m) {
+              console.info('[player] id', m[1], 'from', url);
+              try { localStorage.setItem(PLAYER_ID_KEY, m[1]); } catch { /* */ }
+              return m[1];
+            }
+          }
           console.warn('[player] no id in', url, t.slice(0, 120));
         } catch (e) { console.warn('[player] fetch failed', url, e?.message); }
       }
-      return undefined;
+      let saved = null;
+      try { saved = localStorage.getItem(PLAYER_ID_KEY); } catch { /* */ }
+      console.warn('[player] scrape failed, using', saved ? 'saved id' : 'built-in id');
+      return saved || PLAYER_ID_FALLBACK;
     })();
-    playerIdPromise.then((id) => { if (!id) playerIdPromise = null; });
   }
   return playerIdPromise;
 }
