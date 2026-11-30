@@ -6,7 +6,18 @@ import { sha1hex } from './sha1';
 import { Preferences, CapacitorCookies } from './prefs';
 import { ytCache } from './cache';
 import { SabrStream } from 'googlevideo/sabr-stream';
-import { buildSabrFormat, EnabledTrackTypes } from 'googlevideo/utils';
+import { buildSabrFormat, EnabledTrackTypes, Logger, LogLevel } from 'googlevideo/utils';
+
+// SABR's own log into the black box (debug routed as info), capped per download, to see where it waits.
+let sabrLogBudget = 0;
+try {
+  const L = Logger.getInstance();
+  L.setLogLevels(LogLevel.ALL);
+  L.log = (level, tag, ...m) => {
+    if (level === LogLevel.ERROR || level === LogLevel.WARN) { console.warn('[SABR:' + tag + ']', ...m); return; }
+    if (sabrLogBudget-- > 0) console.info('[SABR:' + tag + ']', ...m.map((x) => (typeof x === 'string' ? x.slice(0, 200) : x)));
+  };
+} catch { /* */ }
 
 // youtubei.js needs a JS evaluator to run YouTube's player code (n/sig decipher). Hermes compiles source at runtime.
 // The extracted functions are compiled once per player, not on every URL.
@@ -680,8 +691,16 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
   // did not report its end, so every request hung until the 25 s watchdog (~20 s of audio per cut).
   const sabrFetch = async (input, init) => {
     check();
-    const r = await nativeFetch(input, { ...init, signal: signal || init?.signal, mtbPriority: () => 1 });
+    // Both the download's signal (skip) and SABR's own per-request timeout must be able to abort.
+    const ctl = new AbortController();
+    const fwd = () => ctl.abort();
+    signal?.addEventListener('abort', fwd, { once: true });
+    init?.signal?.addEventListener?.('abort', fwd, { once: true });
+    if (signal?.aborted || init?.signal?.aborted) ctl.abort();
+    const t0 = Date.now();
+    const r = await nativeFetch(input, { ...init, signal: ctl.signal, mtbPriority: () => 1 });
     const buf = new Uint8Array(await r.arrayBuffer());
+    if (sabrLogBudget > 0) console.info('[SABR] response', r.status, buf.byteLength, 'B in', Date.now() - t0, 'ms');
     check();
     return {
       ok: r.ok, status: r.status, statusText: r.statusText, headers: r.headers, url: r.url, redirected: r.redirected,
@@ -690,6 +709,7 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
       text: async () => new TextDecoder().decode(buf),
     };
   };
+  sabrLogBudget = 60;
   const runSession = (startTimeMs, snapshot) => new Promise((resolve, reject) => {
     const sabr = new SabrStream({
       videoId: id,
