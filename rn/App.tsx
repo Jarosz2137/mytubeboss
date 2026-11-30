@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, TextIn
 import DripAudio from './modules/drip-audio/src/DripAudioModule';
 import { engine, EngineHost } from './src/engine/engine';
 import { downloadTrack } from './src/engine/download';
+import { GoogleLogin } from './src/engine/GoogleLogin';
 import type { Track } from './src/sources/MusicSource';
 import { YouTubeSource, youtubeAccount } from './src/sources/YouTubeSource';
 
@@ -14,6 +15,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [cookie, setCookie] = useState('');
+  const [login, setLogin] = useState(false);
   const [q, setQ] = useState('');
   const [items, setItems] = useState<Track[]>([]);
   const [busy, setBusy] = useState(false);
@@ -55,8 +57,19 @@ export default function App() {
       <Text style={s.meta}>Audio: {audio} · Silnik danych: {ready ? 'gotowy' : 'startuje…'} · Konto: {signedIn == null ? '…' : signedIn ? 'zalogowany' : 'brak'}</Text>
 
       {signedIn === false && (
+        <Pressable style={[s.btn, { alignSelf: 'stretch', alignItems: 'center' }]} onPress={() => setLogin(true)} disabled={busy || !ready}>
+          <Text style={s.btnT}>Zaloguj przez Google</Text>
+        </Pressable>
+      )}
+      <GoogleLogin
+        visible={login}
+        onDone={(c) => { setLogin(false); run(async () => { await youtubeAccount.signInWithCookie(c); setSignedIn(await youtubeAccount.isSignedIn()); }); }}
+        onCancel={(e) => { setLogin(false); if (e && e.message !== 'cancelled') setNote(e.message); }}
+      />
+
+      {signedIn === false && (
         <View style={s.row}>
-          <TextInput style={s.input} value={cookie} onChangeText={setCookie} placeholder="Cookie z YouTube (jak w Bossie)" placeholderTextColor="#8d84a3" autoCapitalize="none" autoCorrect={false} />
+          <TextInput style={s.input} value={cookie} onChangeText={setCookie} placeholder="albo wklej cookie" placeholderTextColor="#8d84a3" autoCapitalize="none" autoCorrect={false} />
           <Pressable style={s.btn} onPress={signIn} disabled={busy || !cookie}><Text style={s.btnT}>Zaloguj</Text></Pressable>
         </View>
       )}
