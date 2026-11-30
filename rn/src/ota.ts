@@ -48,7 +48,15 @@ async function doCheck() {
   try {
     const m: Manifest = await (await fetch(`${BASE}/manifest.json?t=${Date.now()}`, { cache: 'no-store' } as RequestInit)).json();
     const newest = [info.current, info.build].filter(Boolean).sort().pop() || '0';
-    if (m.runtime !== info.runtime || m.build === info.bad || m.build <= newest) {
+    if (m.runtime !== info.runtime) {
+      setStatus({ ...status, checking: false, error: `ta aktualizacja wymaga nowej IPA (apka ${info.runtime || '?'}, OTA ${m.runtime})` });
+      return cleanup(runningBuild, info.current);
+    }
+    if (m.build === info.bad) {
+      setStatus({ ...status, checking: false, error: `wersja ${m.build} wywaliła apkę przy starcie, wróciłem do poprzedniej` });
+      return cleanup(runningBuild, info.current);
+    }
+    if (m.build <= newest) {
       setStatus({ ...status, checking: false, upToDate: !ready });
       return cleanup(runningBuild, info.current);
     }

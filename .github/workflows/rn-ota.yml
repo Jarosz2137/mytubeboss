@@ -33,6 +33,7 @@ jobs:
         run: |
           BUILD=$(date -u +%Y%m%d%H%M%S)
           RUNTIME=$(node scripts/runtime.js)
+          echo "Native runtime: $RUNTIME"
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
           # Plain JS, not Hermes bytecode: the IPA's Hermes runs source of any version, while bytecode
           # must match the engine inside the IPA exactly (a mismatch crashes and rolls back).
