@@ -92,7 +92,6 @@ public class DripAudioModule: Module {
           self.engine.disconnectNodeOutput(self.pitch)
           self.engine.connect(self.node, to: self.pitch, format: f.processingFormat)
           self.engine.connect(self.pitch, to: self.engine.mainMixerNode, format: f.processingFormat)
-          self.levels.install(on: self.engine.mainMixerNode)
           if !self.engine.isRunning { try self.engine.start() }
           self.schedule(from: 0)
           if let meta = meta { self.setNowPlayingInfo(meta) }
@@ -138,11 +137,15 @@ public class DripAudioModule: Module {
     AsyncFunction("setRate") { (r: Double) -> Void in
       self.rate = Float(max(0.5, min(2, r)))
       self.pitch.rate = self.rate
+      self.pitch.bypass = abs(self.rate - 1) < 0.001
       self.updateNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
     }.runOnQueue(.main)
 
     // 8 band levels 0..1 (bass to highs) of what is playing right now, for beat-reactive visuals.
+    // The FFT tap runs only while levels are being read (fallback before BEAT analysis exists);
+    // it removes itself after 3 s without reads.
     Function("getLevels") { () -> [Double] in
+      self.levels.touch(self.engine.mainMixerNode)
       return self.node.isPlaying ? self.levels.read() : [Double](repeating: 0, count: 8)
     }
 
@@ -213,6 +216,7 @@ public class DripAudioModule: Module {
     if wired { return }
     engine.attach(node)
     engine.attach(pitch)
+    pitch.bypass = true   // 1x: pass-through, no time-stretch DSP
     wired = true
   }
 
@@ -466,6 +470,25 @@ final class LevelMeter {
   }
 
   func read() -> [Double] { lock.lock(); defer { lock.unlock() }; return bands }
+
+  private var lastRead = Date.distantPast
+  private var idleTimer: Timer?
+  func touch(_ mixer: AVAudioMixerNode) {
+    lastRead = Date()
+    if tapped !== mixer {
+      DispatchQueue.main.async {
+        if self.tapped !== mixer { self.install(on: mixer) }
+        self.idleTimer?.invalidate()
+        self.idleTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
+          guard let self = self else { t.invalidate(); return }
+          if Date().timeIntervalSince(self.lastRead) > 3, let m = self.tapped {
+            m.removeTap(onBus: 0); self.tapped = nil; t.invalidate()
+            self.lock.lock(); self.bands = [Double](repeating: 0, count: 8); self.lock.unlock()
+          }
+        }
+      }
+    }
+  }
 
   private func process(_ buf: AVAudioPCMBuffer) {
     guard let setup = setup, let ch = buf.floatChannelData, Int(buf.frameLength) >= size else { return }
