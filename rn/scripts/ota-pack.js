@@ -15,7 +15,7 @@ const files = [];
     const rel = path.relative(src, p).split(path.sep).join('/');
     const data = fs.readFileSync(p);
     const sha256 = crypto.createHash('sha256').update(data).digest('hex');
-    const name = rel === 'main.jsbundle' ? `main-${build}.hbc` : `a-${sha256.slice(0, 20)}${path.extname(rel)}`;
+    const name = rel === 'main.jsbundle' ? `main-${build}.js` : `a-${sha256.slice(0, 20)}${path.extname(rel)}`;
     fs.copyFileSync(p, path.join(out, name));
     files.push({ path: rel, name, size: data.length, sha256 });
   }
