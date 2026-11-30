@@ -9,7 +9,7 @@ export const useSlideClose = () => useContext(CloseCtx);
 
 /** Sheet that slides in itself and closes by dragging (down, or both ways). Use inside a Modal
  *  with animationType="none" when `slide` is set, so the system animation can't run afterwards. */
-export function SwipeDown({ onClose, children, style, both, capture, slide }: { onClose: () => void; children: React.ReactNode; style?: ViewStyle; both?: boolean; capture?: boolean; slide?: boolean }) {
+export function SwipeDown({ onClose, children, style, both, capture, slide, card }: { onClose: () => void; children: React.ReactNode; style?: ViewStyle; both?: boolean; capture?: boolean; slide?: boolean; card?: boolean }) {
   const H = Dimensions.get('window').height;
   const y = useRef(new Animated.Value(slide ? H : 0)).current;
   const closing = useRef(false);
@@ -27,9 +27,10 @@ export function SwipeDown({ onClose, children, style, both, capture, slide }: { 
     onPanResponderTerminationRequest: () => false,
     onPanResponderMove: (_, g) => y.setValue(both ? g.dy : Math.max(0, g.dy)),
     onPanResponderRelease: (_, g) => {
-      const up = both && (g.dy < -130 || g.vy < -1.1);
-      if (up) out(-1);
-      else if (g.dy > 130 || g.vy > 1.1) out(1);
+      // Boss thresholds: past 120 px, or a 30 px flick faster than .5 px/ms.
+      const far = (d: number, v: number) => d > 120 || (d > 30 && v > .5);
+      if (both && far(-g.dy, -g.vy)) out(-1);
+      else if (far(g.dy, g.vy)) out(1);
       else Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
     },
     onPanResponderTerminate: () => Animated.spring(y, { toValue: 0, useNativeDriver: true }).start(),
@@ -40,7 +41,10 @@ export function SwipeDown({ onClose, children, style, both, capture, slide }: { 
   }, [onClose]);
   return (
     <CloseCtx.Provider value={() => out(1)}>
-      <Animated.View {...pan.panHandlers} style={[{ flex: 1, transform: [{ translateY: y }] }, style]}>{children}</Animated.View>
+      <Animated.View {...pan.panHandlers} style={[{ flex: 1, transform: [{ translateY: y },
+        // Boss: the sheet shrinks a little (to 94%) and rounds while you drag it.
+        ...(card ? [{ scale: y.interpolate({ inputRange: [-H, 0, H], outputRange: [.94, 1, .94], extrapolate: 'clamp' }) }] : [])] },
+        card ? { borderRadius: 36, overflow: 'hidden' } : null, style]}>{children}</Animated.View>
     </CloseCtx.Provider>
   );
 }

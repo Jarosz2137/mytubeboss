@@ -3,8 +3,6 @@
 // queue), cover strip (70% / 82% while playing, sway, reflection, 3D side covers, bass pulse),
 // previous/next in the cover tint, title + artist, menu/tools/like, the wave, scrubber with the drop
 // mark, transport, Dripcovery. Drag up or down anywhere on the card to close.
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, FlatList, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +19,8 @@ import { tap } from './haptics';
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
 import { pulse, useKick } from './kick';
 import { Lyrics } from './Lyrics';
+import { Grain, NpBackdrop } from './NpBackdrop';
+import { Reflection } from './Reflection';
 import { nav } from './nav';
 import { RouteButton } from './RouteButton';
 import { Scene } from './Scene';
@@ -123,7 +123,7 @@ function Scrubber({ position, duration, drop }: { position: number; duration: nu
 }
 
 // Boss .np-strip: centre cover with reflection, neighbours tilted in 3D, sway while playing, swipe to skip.
-function ArtStrip({ width, height, c1, c3 }: { width: number; height: number; c1: string; c3: string }) {
+function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: string }) {
   const s = usePlayer();
   const t = s.queue[s.index], prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
   const x = useRef(new Animated.Value(0)).current;
@@ -190,13 +190,7 @@ function ArtStrip({ width, height, c1, c3 }: { width: number; height: number; c1
             <Cover uri={t.artworkUrl} size={base} radius={12} />
           </View>
         </View>
-        {/* -webkit-box-reflect: below 10px, last 28% visible at up to .28 */}
-        <View style={{ width: base, height: base * .28, marginTop: 10, overflow: 'hidden', opacity: .28, borderRadius: 12 }}>
-          <View style={{ transform: [{ scaleY: -1 }], position: 'absolute', top: -(base - base * .28), left: 0 }}>
-            <Cover uri={t.artworkUrl} size={base} radius={12} />
-          </View>
-          <LinearGradient colors={['rgba(0,0,0,0)', mixHex(c3, '#000000', .25)]} style={{ position: 'absolute', inset: 0 }} />
-        </View>
+        <Reflection uri={t.artworkUrl} size={base} />
       </Animated.View>
     </View>
   );
@@ -222,12 +216,13 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
   const W = Math.min(width, 560) - 48;
   return (
     <Modal visible={visible && !!t} animationType="none" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
-     <SwipeDown onClose={onClose} both slide capture={panel === 'art' && s.mode !== 'video'}>
+     <SwipeDown onClose={onClose} both slide card capture={panel === 'art' && s.mode !== 'video'}>
       <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
-        {t && <Image source={{ uri: t.artworkUrl }} blurRadius={70} style={{ position: 'absolute', top: -height * .2, left: -width * .2, width: width * 1.4, height: height * 1.4, opacity: .55 }} contentFit="cover" transition={600} />}
+        <NpBackdrop uri={t?.artworkUrl} width={width} height={height} />
         <Blob color={c1} size={width * 1.3} style={{ top: height * .02, left: -width * .3 }} dur={18000} delay={0} />
         <Blob color={c2} size={width * 1.3} style={{ top: height * .3, right: -width * .45 }} dur={23000} delay={600} />
         <Blob color={c3} size={width * 1.3} style={{ bottom: -height * .08, left: -width * .05 }} dur={27000} delay={1200} />
+        <Grain width={width} height={height} />
         {t && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         <View style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -245,7 +240,7 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
                 {panel === 'art' && (s.mode === 'video'
                   ? <VideoPanel id={t.id} startAt={s.position} />
-                  : <View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h * .78} c1={c1} c3={c3} /></View>)}
+                  : <View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h * .78} c1={c1} /></View>)}
                 {panel === 'lyrics' && <View style={{ flex: 1, paddingHorizontal: 24 }}><Lyrics t={t} position={s.position} accent={accent} /></View>}
                 {panel === 'queue' && (
                   <FlatList data={s.queue} keyExtractor={(q, i) => q.id + i} initialScrollIndex={Math.max(0, s.index - 1)} getItemLayout={(_, i) => ({ length: 64, offset: 64 * i, index: i })}
