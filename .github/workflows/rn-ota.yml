@@ -24,11 +24,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: rn/package-lock.json
-      - name: Install engine deps (yt.js lives in the repo root)
-        run: npm ci
-        working-directory: .
       - run: npm ci
-      - run: npm run engine
       - name: Build bundle
         run: |
           BUILD=$(date -u +%Y%m%d%H%M%S)

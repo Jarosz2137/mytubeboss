@@ -22,8 +22,8 @@ export function Emblem({ size = 112, c1, c2, c3, beat = false }: { size?: number
       <Svg width={size} height={size} style={{ position: 'absolute', opacity: .5 }}>
         <Defs>
           <LinearGradient id="embRing" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#ff2e88" /><Stop offset=".25" stopColor="#ffd23f" />
-            <Stop offset=".5" stopColor="#2ee6d6" /><Stop offset=".75" stopColor="#7b5cff" /><Stop offset="1" stopColor="#ff2e88" />
+            <Stop offset={0} stopColor="#ff2e88" /><Stop offset={0.25} stopColor="#ffd23f" />
+            <Stop offset={0.5} stopColor="#2ee6d6" /><Stop offset={0.75} stopColor="#7b5cff" /><Stop offset={1} stopColor="#ff2e88" />
           </LinearGradient>
         </Defs>
         <Circle cx={size / 2} cy={size / 2} r={size / 2 * .97} stroke="url(#embRing)" strokeWidth={size * .015} fill="none" />
@@ -35,8 +35,8 @@ export function Emblem({ size = 112, c1, c2, c3, beat = false }: { size?: number
         <Svg width={waveW} height={waveH} viewBox="0 0 400 100" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="embFade" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#fff" stopOpacity="0" /><Stop offset=".14" stopColor="#fff" />
-              <Stop offset=".86" stopColor="#fff" /><Stop offset="1" stopColor="#fff" stopOpacity="0" />
+              <Stop offset={0} stopColor="#fff" stopOpacity={0} /><Stop offset={0.14} stopColor="#fff" />
+              <Stop offset={0.86} stopColor="#fff" /><Stop offset={1} stopColor="#fff" stopOpacity={0} />
             </LinearGradient>
             <Mask id="embMask"><Rect x="0" y="0" width="400" height="100" fill="url(#embFade)" /></Mask>
           </Defs>

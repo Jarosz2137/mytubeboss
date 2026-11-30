@@ -1,0 +1,630 @@
+// Everything that talks to YouTube. Ported from MyTube Boss (src/yt.js) to run directly in Hermes:
+// no WebView, requests leave through React Native's native networking, audio downloads natively to a file.
+import './polyfills';
+import { Innertube, Platform, Constants } from 'youtubei.js';
+import { sha1hex } from './sha1';
+import { Preferences, CapacitorCookies } from './prefs';
+
+// youtubei.js needs a JS evaluator to run YouTube's player code (n/sig decipher). Hermes compiles source at runtime.
+Platform.shim.eval = (data, env) => {
+  const a = (v) => JSON.stringify(v ?? '');
+  return new Function(`${data.output}\nreturn process(${a(env.n)}, ${a(env.sp)}, ${a(env.sig)});`)();
+};
+Platform.shim.sha1Hash = async (str) => sha1hex(str);
+
+const isNative = true;
+const CREDS_KEY = 'yt_oauth_creds';
+
+/* ---------------- fetch adapters ---------------- */
+
+function headersToObject(h) {
+  const out = {};
+  new Headers(h || {}).forEach((v, k) => { out[k] = v; });
+  return out;
+}
+
+async function readRequest(input, init = {}) {
+  const req = input instanceof Request ? input : null;
+  const url = req ? req.url : input instanceof URL ? input.href : String(input);
+  const method = (init.method || req?.method || 'GET').toUpperCase();
+  const headers = headersToObject(init.headers || req?.headers);
+  let body = init.body;
+  if (body == null && req && method !== 'GET' && method !== 'HEAD') body = await req.clone().text();
+  if (body instanceof URLSearchParams) body = body.toString();
+  let binary = null;
+  if (body instanceof Blob) body = new Uint8Array(await body.arrayBuffer());
+  if (body instanceof ArrayBuffer) body = new Uint8Array(body);
+  if (ArrayBuffer.isView(body)) binary = new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+  return { url, method, headers, body, binary };
+}
+
+function makeResponse(status, data, headers) {
+  const noBody = status === 204 || status === 304 || status < 200;
+  const text = data == null ? '' : typeof data === 'string' ? data : JSON.stringify(data);
+  return new Response(noBody ? null : text, { status, headers: headers || {} });
+}
+
+// Native iOS: requests leave the phone directly, no CORS, residential IP.
+// YouTube's current auth header: one hash per SAPISID variant, computed for the
+// ORIGIN THE REQUEST GOES TO (music.youtube.com vs www.youtube.com).
+// youtubei.js always hashes for www.youtube.com, so YT Music saw us as logged out.
+let currentCookie = null;
+const ck = (c, name) => (c.match(new RegExp('(?:^|;\\s*)' + name.replace(/[$]/g, '\\$&') + '=([^;]+)')) || [])[1];
+async function authHeaders(url) {
+  if (!currentCookie) return null;
+  const u = new URL(url);
+  if (!/(^|\.)youtube\.com$/.test(u.hostname) || !u.pathname.startsWith('/youtubei/')) return null;
+  const origin = 'https://' + u.hostname;
+  const ts = Math.floor(Date.now() / 1000);
+  const parts = [];
+  for (const [scheme, name] of [['SAPISIDHASH', 'SAPISID'], ['SAPISID1PHASH', '__Secure-1PAPISID'], ['SAPISID3PHASH', '__Secure-3PAPISID']]) {
+    const v = ck(currentCookie, name) || (name === 'SAPISID' ? ck(currentCookie, '__Secure-3PAPISID') : null);
+    if (v) parts.push(`${scheme} ${ts}_${await sha1hex(`${ts} ${v} ${origin}`)}`);
+  }
+  if (!parts.length) return null;
+  return { authorization: parts.join(' '), 'x-origin': origin, origin, 'x-goog-authuser': '0', cookie: currentCookie };
+}
+function applyAuth(headers, extra) {
+  if (!extra) return;
+  for (const k of Object.keys(headers)) {
+    if (['authorization', 'x-origin', 'origin', 'x-goog-authuser', 'cookie'].includes(k.toLowerCase())) delete headers[k];
+  }
+  Object.assign(headers, extra);
+}
+
+
+let httpActive=0,httpPeak=0,httpDiscarded=0,httpQueueDropped=0;
+const httpQueue=[];
+const HTTP_MAX=4;
+export const httpDiagnostics=()=>({httpActive,httpPeak,httpDiscarded,httpQueued:httpQueue.length,httpQueueDropped});
+const abortError=()=>{const e=new Error('Cancelled');e.name='AbortError';return e;};
+function checkAbort(signal){if(signal?.aborted)throw abortError();}
+function pumpHttp(){
+  while(httpActive<HTTP_MAX){
+    let best=-1,priority=Infinity;
+    for(let i=0;i<httpQueue.length;i++){
+      const n=httpQueue[i].priority();
+      // Leave capacity for audio/player traffic during artwork and feed requests.
+      if(n>=2&&httpActive>=2)continue;
+      if(n<priority){priority=n;best=i;}
+    }
+    if(best<0)return;
+    const job=httpQueue.splice(best,1)[0];
+    job.signal?.removeEventListener('abort',job.cancel);
+    if(job.signal?.aborted){httpQueueDropped++;job.reject(abortError());continue;}
+    httpActive++;httpPeak=Math.max(httpPeak,httpActive);
+    let released=false;
+    job.resolve(()=>{if(released)return;released=true;httpActive--;pumpHttp();});
+  }
+}
+function acquireHttp(signal,priority){
+  return new Promise((resolve,reject)=>{
+    if(signal?.aborted){httpQueueDropped++;reject(abortError());return;}
+    const job={signal,priority,resolve,reject,cancel:null};
+    job.cancel=()=>{
+      const i=httpQueue.indexOf(job);
+      if(i<0)return;
+      httpQueue.splice(i,1);httpQueueDropped++;reject(abortError());pumpHttp();
+    };
+    httpQueue.push(job);
+    signal?.addEventListener('abort',job.cancel,{once:true});
+    pumpHttp();
+  });
+}
+async function nativeFetch(input, init) {
+  const signal=init?.signal||(input instanceof Request?input.signal:undefined);
+  checkAbort(signal);
+  const { url, method, headers, body, binary } = await readRequest(input, init);
+  checkAbort(signal);
+  applyAuth(headers, await authHeaders(url));
+  if (binary && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['content-type'] = 'application/x-protobuf';
+  const priority=typeof init?.mtbPriority==='function'?init.mtbPriority:()=>/googlevideo\.com|\/youtubei\/v1\/player(?:[?/#]|$)/.test(url)?1:2;
+  const release=await acquireHttp(signal,priority);
+  try{
+    checkAbort(signal);
+    // Cookies only from our own header (signed-in account); never the system jar.
+    const r=await fetch(url,{method,headers,body:method==='GET'||method==='HEAD'?undefined:(binary||body),signal,credentials:'omit'});
+    if(signal?.aborted){httpDiscarded++;checkAbort(signal);}
+    return r;
+  }finally{release();}
+}
+
+const devFetch = nativeFetch;
+
+/* ---------------- player id ---------------- */
+
+// youtubei.js scrapes the player id from /iframe_api and fails on some responses
+// (e.g. logged-in). Do it ourselves with looser patterns and a second source.
+let playerIdPromise = null;
+// Last id that worked, and a known-good fallback: a player script stays valid for weeks, so a slightly old
+// id beats failing outright when YouTube answers the scrape with a consent/odd page on some devices.
+const PLAYER_ID_KEY = 'yt_player_id';
+const PLAYER_ID_FALLBACK = '4a1e575f';
+const ID_RES = [/player\\?\/([A-Za-z0-9_-]{6,})\\?\//, /\/s\/player\/([A-Za-z0-9_-]{6,})\//, /"jsUrl":"\\?\/s\\?\/player\\?\/([A-Za-z0-9_-]{6,})/];
+function getPlayerId() {
+  if (!playerIdPromise) {
+    playerIdPromise = (async () => {
+      const f = isNative ? nativeFetch : devFetch;
+      const urls = [
+        'https://www.youtube.com/iframe_api',
+        'https://www.youtube.com/embed/',
+        'https://music.youtube.com/',
+        'https://www.youtube.com/watch?v=jNQXAC9IVRw',
+      ];
+      for (const url of urls) {
+        try {
+          const t = await (await f(url)).text();
+          for (const re of ID_RES) {
+            const m = t.match(re);
+            if (m) {
+              console.info('[player] id', m[1], 'from', url);
+              try { Preferences.setSync(PLAYER_ID_KEY, m[1]); } catch { /* */ }
+              return m[1];
+            }
+          }
+          console.warn('[player] no id in', url, t.slice(0, 120));
+        } catch (e) { console.warn('[player] fetch failed', url, e?.message); }
+      }
+      let saved = null;
+      try { saved = Preferences.getSync(PLAYER_ID_KEY); } catch { /* */ }
+      console.warn('[player] scrape failed, using', saved ? 'saved id' : 'built-in id');
+      return saved || PLAYER_ID_FALLBACK;
+    })();
+  }
+  return playerIdPromise;
+}
+
+/* ---------------- session ---------------- */
+
+// Login = YouTube Music cookies pasted once (OAuth "TV" tokens get HTTP 400 from YT Music).
+const COOKIE_KEY = 'yt_cookie';
+
+let ytPromise = null;
+const listeners = new Set();
+export const onAuthEvent = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+const emit = (e) => listeners.forEach((fn) => fn(e));
+
+export function getYT() {
+  if (!ytPromise) {
+    ytPromise = (async () => {
+      // Old OAuth tokens break every request -> drop them.
+      await Preferences.remove({ key: CREDS_KEY });
+      const cookie = (await Preferences.get({ key: COOKIE_KEY })).value || undefined;
+      currentCookie = cookie || null;
+      if (cookie) await syncNativeCookies(cookie);
+      const player_id = await getPlayerId();
+      return Innertube.create({
+        player_id,
+        fetch: isNative ? nativeFetch : devFetch,
+        generate_session_locally: !cookie,
+        retrieve_player: true,
+        lang: 'pl',
+        location: 'PL',
+        cookie,
+      });
+    })();
+    const job=ytPromise;
+    job.catch(() => { if(ytPromise===job)ytPromise = null; });
+  }
+  return ytPromise;
+}
+
+async function syncNativeCookies(cookie) {
+  if (!isNative) return;
+  const pairs = cookie.split(';').map((c) => c.trim()).filter((c) => c.includes('='));
+  for (const url of ['https://music.youtube.com', 'https://www.youtube.com']) {
+    for (const pair of pairs) {
+      const i = pair.indexOf('=');
+      try { await CapacitorCookies.setCookie({ url, key: pair.slice(0, i), value: pair.slice(i + 1) }); } catch { /* ignore */ }
+    }
+  }
+}
+
+export async function isSignedIn() {
+  return !!(await Preferences.get({ key: COOKIE_KEY })).value;
+}
+
+export async function signInWithCookie(raw) {
+  let cookie = String(raw || '').trim().replace(/^cookie:\s*/i, '');
+  if (!/SAPISID=|__Secure-3PAPISID=/.test(cookie)) {
+    throw new Error('To nie wygląda na cookies z zalogowanego YouTube Music (brakuje SAPISID).');
+  }
+  await Preferences.set({ key: COOKIE_KEY, value: cookie });
+  ytPromise = null;
+  resetPlaySession();
+  await getYT();
+  emit({ type: 'signed-in' });
+}
+
+export async function signOut() {
+  currentCookie = null;
+  await Preferences.remove({ key: COOKIE_KEY });
+  resetPlaySession();
+  if (isNative) { try { await CapacitorCookies.clearAllCookies(); } catch { /* ignore */ } }
+  ytPromise = null;
+  emit({ type: 'signed-out' });
+}
+
+/* ---------------- normalizers ---------------- */
+
+export function txt(t) {
+  if (t == null) return '';
+  if (typeof t === 'string') return t;
+  if (typeof t.text === 'string') return t.text;
+  if (Array.isArray(t.runs)) return t.runs.map((r) => r.text).join('');
+  if (typeof t.toString === 'function' && t.toString !== Object.prototype.toString) return t.toString();
+  return '';
+}
+
+function findThumbs(n, depth = 0) {
+  if (!n || depth > 4) return [];
+  if (Array.isArray(n)) {
+    if (n.length && typeof n[0]?.url === 'string') return n;
+    for (const x of n) {
+      const r = findThumbs(x, depth + 1);
+      if (r.length) return r;
+    }
+    return [];
+  }
+  if (typeof n === 'object') {
+    const keys = ['thumbnails', 'thumbnail', 'foreground_thumbnail', 'background', 'strapline_thumbnail'];
+    if (String(n.type || '').includes('Thumbnail')) keys.push('contents');
+    for (const k of keys) {
+      let v;
+      try { v = n[k]; } catch { v = undefined; }
+      if (v) {
+        const r = findThumbs(v, depth + 1);
+        if (r.length) return r;
+      }
+    }
+  }
+  return [];
+}
+
+// Ask Google's image CDN for a big version of the cover.
+export function hq(url, size = 1200) {
+  if (!url) return '';
+  if (url.startsWith('//')) url = 'https:' + url;
+  if (/googleusercontent\.com|ggpht\.com/.test(url)) {
+    return url.replace(/=w\d+-h\d+[^&?#]*$/, `=w${size}-h${size}-l90-rj`).replace(/=s\d+[^&?#]*$/, `=s${size}`);
+  }
+  return url;
+}
+
+export function bestThumb(n, size) {
+  const list = findThumbs(n);
+  if (!list.length) return '';
+  const best = [...list].sort((a, b) => (b.width || 0) - (a.width || 0))[0];
+  return hq(best.url, size);
+}
+
+export function norm(it, fallback = {}) {
+  if (!it) return null;
+  const type = it.item_type || fallback.type || 'song';
+  let title = '';
+  try { title = it.title != null ? txt(it.title) : it.name || txt(it.flex_columns?.[0]?.title); } catch { /* */ }
+  if (!title && it.name) title = it.name;
+  const author = typeof it.author === 'string' ? { name: it.author } : it.author;
+  const artists = (it.artists?.length ? it.artists : it.authors?.length ? it.authors : author ? [author] : fallback.artists) || [];
+  let subtitle = artists.map((a) => a?.name).filter(Boolean).join(', ');
+  if (!subtitle) subtitle = txt(it.subtitle);
+  if (!subtitle) subtitle = fallback.subtitle || '';
+  let thumb = '';
+  try { thumb = bestThumb(it); } catch { /* */ }
+  return {
+    type,
+    id: it.id,
+    title: title || 'Bez tytułu',
+    subtitle,
+    artists,
+    artistId: artists.find((a) => a?.channel_id)?.channel_id,
+    album: it.album?.name ? it.album : fallback.album,
+    duration: it.duration?.seconds || 0,
+    thumb: thumb || fallback.thumb || '',
+  };
+}
+
+const PLAYABLE = new Set(['song', 'video', 'non_music_track']);
+export const isPlayable = (x) => !!(x && PLAYABLE.has(x.type) && /^[\w-]{11}$/.test(x.id || ''));
+
+function sectionItems(s) {
+  let raw = [];
+  try { raw = s.contents ?? s.items ?? []; } catch { raw = []; }
+  return Array.from(raw || []).map((i) => norm(i)).filter((x) => x && x.id);
+}
+
+export function toSections(list) {
+  return Array.from(list || [])
+    .map((s) => {
+      let title = '';
+      try { title = txt(s.header?.title ?? s.title ?? s.header?.text); } catch { /* */ }
+      return { title, items: sectionItems(s) };
+    })
+    .filter((s) => s.items.length);
+}
+
+/* ---------------- API ---------------- */
+
+function tagSection(raw, sec) {
+  const t = (sec.title || '').toLowerCase();
+  const perCol = raw?.num_items_per_column || 0;
+  if (/szybki wyb|quick pick/.test(t) || (perCol > 1 && sec.items.every(isPlayable))) return 'quick';
+  if (/jeszcze raz|listen again|ponownie/.test(t)) return 'again';
+  return 'normal';
+}
+
+const homeJobs = new Map();
+let homeTail = Promise.resolve();
+let listeningRevision = 0;
+export function invalidateHomeAfterListen() { listeningRevision++; }
+let previousHomeSignature = new Map();
+export function home(filter) {
+  const key = filter || '';
+  if (homeJobs.has(key)) { console.info('[home] reuse pending refresh'); return homeJobs.get(key); }
+  const job = homeTail.then(() => fetchHome(filter, key));
+  homeJobs.set(key, job);
+  homeTail = job.then(() => {}, () => {});
+  const clear = () => { if (homeJobs.get(key) === job) homeJobs.delete(key); };
+  job.then(clear, clear);
+  return job;
+}
+async function fetchHome(filter, key) {
+  const revision = listeningRevision;
+  const started = performance.now();
+  console.info('[home] refresh start', 'full', 'listen revision', revision);
+  const yt = await getYT();
+  let feed = await yt.music.getHomeFeed();
+  const chips = (() => { try { return feed.filters || []; } catch { return []; } })();
+  if (filter) feed = await feed.applyFilter(filter);
+  const sections = [];
+  for (let page = 0; page < 3; page++) {
+    for (const raw of feed.sections || []) {
+      const [sec] = toSections([raw]);
+      if (!sec) continue;
+      sec.kind = tagSection(raw, sec);
+      sec.strapline = txt(raw.header?.strapline);
+      sections.push(sec);
+    }
+    console.info('[home] page', page + 1, 'sections', sections.length);
+    if (page === 2 || !feed.has_continuation) break;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    try { feed = await feed.getContinuation(); } catch (e) { console.warn('[home] continuation', e?.message); break; }
+  }
+  const order = { quick: 0, again: 1, normal: 2 };
+  sections.sort((a, b) => order[a.kind] - order[b.kind]);
+  const signature = sections.map(s => s.kind+':'+s.title+':'+s.items.map(i=>i.id).join(',')).join('|');
+  console.info('[home] server recommendations', previousHomeSignature.has(key) ? (previousHomeSignature.get(key)===signature?'unchanged':'changed') : 'first fetch');
+  previousHomeSignature.delete(key); previousHomeSignature.set(key,signature);
+  while(previousHomeSignature.size>6) previousHomeSignature.delete(previousHomeSignature.keys().next().value);
+  console.info('[home] refresh ready', sections.length, 'sections', Math.round(performance.now()-started), 'ms');
+  return { chips, sections };
+}
+
+export async function search(q) {
+  const yt = await getYT();
+  const res = await yt.music.search(q);
+  const sections = [];
+  for (const s of res.contents || []) {
+    if (s.type === 'MusicCardShelf') {
+      const top = norm(s);
+      if (top) {
+        // The card itself is the "top result"; its id is hidden in the endpoint.
+        const ep = s.on_tap?.payload || {};
+        top.id = top.id || ep.videoId || ep.browseId;
+        top.type = ep.videoId ? 'song' : ep.browseId?.startsWith('UC') ? 'artist' : ep.browseId?.startsWith('MPRE') ? 'album' : top.type;
+      }
+      const items = [top, ...sectionItems(s)].filter((x) => x && x.id);
+      if (items.length) sections.push({ title: 'Najlepszy wynik', items });
+    } else {
+      sections.push(...toSections([s]));
+    }
+  }
+  return sections;
+}
+
+// Best single song match for "title artist" (used by playlist import).
+export async function searchSong(q) {
+  const yt = await getYT();
+  try {
+    const res = await yt.music.search(q, { type: 'song' });
+    const items = toSections(res.contents || []).flatMap((s) => s.items).filter(isPlayable);
+    if (items[0]) return { ...items[0], type: 'song' };
+  } catch { /* fall back to the general search */ }
+  const secs = await search(q);
+  return secs.flatMap((s) => s.items).find(isPlayable) || null;
+}
+
+export async function suggestions(q) {
+  const yt = await getYT();
+  const res = await yt.music.getSearchSuggestions(q);
+  const out = [];
+  for (const sec of res || []) {
+    for (const c of sec.contents || []) {
+      const s = txt(c.suggestion);
+      if (s) out.push(s);
+    }
+  }
+  return [...new Set(out)].slice(0, 8);
+}
+
+export async function artist(id) {
+  const yt = await getYT();
+  const a = await yt.music.getArtist(id);
+  const h = a.header || {};
+  return {
+    title: txt(h.title),
+    description: txt(h.description),
+    thumb: bestThumb(h, 1600),
+    sections: toSections(a.sections),
+  };
+}
+
+export async function album(id) {
+  const yt = await getYT();
+  const a = await yt.music.getAlbum(id);
+  const h = a.header || {};
+  const thumb = bestThumb(h) || bestThumb(a.background);
+  const artistName = txt(h.strapline_text_one) || txt(h.author?.name);
+  const fallback = { thumb, subtitle: artistName, artists: artistName ? [{ name: artistName }] : [], type: 'song' };
+  return {
+    title: txt(h.title),
+    subtitle: [artistName, txt(h.subtitle)].filter(Boolean).join(' · '),
+    meta: txt(h.second_subtitle),
+    thumb,
+    tracks: (a.contents || []).map((t) => norm(t, fallback)).filter(isPlayable),
+    more: toSections(a.sections),
+  };
+}
+
+export async function playlist(id, maxPages = 4) {
+  const yt = await getYT();
+  let p = await yt.music.getPlaylist(id);
+  const h = p.header?.header || p.header || {};
+  const thumb = bestThumb(h) || bestThumb(p.background);
+  const tracks = [];
+  const take = (pl) => (pl.items || []).forEach((t) => { const n = norm(t, { type: 'song' }); if (isPlayable(n)) tracks.push(n); });
+  take(p);
+  for (let i = 1; i < maxPages && p.has_continuation; i++) {
+    try { p = await p.getContinuation(); take(p); } catch { break; }
+  }
+  return {
+    title: txt(h.title),
+    subtitle: [txt(h.strapline_text_one), txt(h.subtitle)].filter(Boolean).join(' · '),
+    meta: txt(h.second_subtitle),
+    thumb: thumb || tracks[0]?.thumb || '',
+    tracks,
+    more: [],
+  };
+}
+
+export async function library() {
+  const yt = await getYT();
+  const sections = [];
+  try {
+    const lib = await yt.music.getLibrary();
+    sections.push(...toSections(lib.contents).map((s) => ({ ...s, title: s.title || 'Twoje playlisty' })));
+  } catch (e) {
+    console.warn('library failed', e);
+  }
+  return sections;
+}
+
+export async function upNext(videoId) {
+  const yt = await getYT();
+  const panel = await yt.music.getUpNext(videoId, true);
+  return (panel.contents || [])
+    .map((i) => {
+      const n = norm(i, { type: 'song' });
+      if (n && !n.id) n.id = i.video_id;
+      if (n && !n.duration && i.duration?.seconds) n.duration = i.duration.seconds;
+      return n;
+    })
+    .filter((n) => n && n.id && n.id !== videoId);
+}
+
+// "Related" tab of YouTube Music: shelves of songs similar to THIS track (not the shared radio queue).
+export async function related(videoId) {
+  const yt = await getYT();
+  const r = await yt.music.getRelated(videoId);
+  const list = r && 'contents' in r ? r.contents : [];
+  return toSections(list).flatMap((s) => s.items).filter((x) => isPlayable(x) && x.id !== videoId);
+}
+
+/* ---------------- streams ---------------- */
+
+// No BotGuard here (it needs a browser engine). Audio comes from the clients YouTube serves without a
+// PO token, in yt-dlp's order; the one that worked last goes first next time.
+export const AUDIO_CLIENTS = ['ANDROID_VR', 'TV', 'IOS', 'MWEB', 'WEB'];
+export let poStatus = 'nie używany (bez WebKita)';
+let playPromise = null, lastClient = null;
+function resetPlaySession(){ playPromise = null; }
+// Separate anonymous session for playback (stream URLs are not tied to the account).
+function getPlayYT() {
+  if (!playPromise) {
+    playPromise = (async () => {
+      const player_id = await getPlayerId();
+      return Innertube.create({ player_id, fetch: nativeFetch, retrieve_player: true, lang: 'pl', location: 'PL', generate_session_locally: false });
+    })();
+    const job = playPromise;
+    job.catch(() => { if (playPromise === job) playPromise = null; });
+  }
+  return playPromise;
+}
+export const audioClient = () => lastClient;
+export function initPlaybackWarmup() { void getPlayYT().catch(() => {}); }
+
+const uaFor = (client) => Constants?.CLIENTS?.[client]?.USER_AGENT;
+
+// Best AAC (m4a) audio-only stream: a direct googlevideo URL the native downloader fetches into a file.
+export async function audioSource(id, signal) {
+  const yt = await getPlayYT();
+  const order = lastClient ? [lastClient, ...AUDIO_CLIENTS.filter((c) => c !== lastClient)] : AUDIO_CLIENTS;
+  const errs = [];
+  for (const client of order) {
+    checkAbort(signal);
+    try {
+      const f = await yt.getStreamingData(id, { type: 'audio', quality: 'best', format: 'mp4', client });
+      if (!f?.url) throw new Error('brak URL');
+      const bytes = Number(f.content_length) || 0;
+      const url = bytes ? f.url + (f.url.includes('?') ? '&' : '?') + 'range=0-' + (bytes - 1) : f.url;
+      /** @type {Record<string, string>} */
+      const headers = {};
+      const ua = uaFor(client);
+      if (ua) headers['User-Agent'] = ua;
+      lastClient = client;
+      console.info('[audio]', id, client, f.itag, bytes, 'B');
+      return { url, headers, mime: f.mime_type || 'audio/mp4', bytes, client };
+    } catch (e) {
+      if (e?.name === 'AbortError') throw e;
+      errs.push(client + ': ' + String(e?.message || e).slice(0, 80));
+    }
+  }
+  throw new Error('audio: ' + errs.join(' | '));
+}
+
+export async function streamUrl(id, mode, client) {
+  const yt = await getPlayYT();
+  if (mode === 'video' && client === 'IOS') {
+    const info = await yt.getBasicInfo(id, { client: 'IOS' });
+    if (info.streaming_data?.hls_manifest_url) return info.streaming_data.hls_manifest_url;
+  }
+  const base = mode === 'video'
+    ? { type: 'video+audio', quality: 'best', format: 'mp4', client }
+    : { type: 'audio', quality: 'best', format: 'mp4', client };
+  const f = await yt.getStreamingData(id, base);
+  return f?.url || null;
+}
+
+export async function hlsUrl(id) {
+  const yt = await getPlayYT();
+  const info = await yt.getBasicInfo(id, { client: 'IOS' });
+  const u = info.streaming_data?.hls_manifest_url;
+  if (!u) throw new Error('brak HLS (' + (info.playability_status?.status || '?') + ')');
+  return u;
+}
+
+// Image bytes (cover colors read the pixels with Skia).
+export async function imageBytes(url) {
+  const r = await nativeFetch(url);
+  if (!r.ok) throw new Error('img ' + r.status);
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+// Album tracks often have a linked music video ("counterpart"); its HLS stream works.
+export async function counterpartId(id) {
+  const yt = await getYT();
+  const panel = await yt.music.getUpNext(id, false);
+  for (const it of panel.contents || []) {
+    const primary = it.primary || it;
+    const vid = primary.video_id || primary.id;
+    if (vid !== id) continue;
+    const cp = it.counterpart?.[0];
+    if (cp?.video_id) return cp.video_id;
+  }
+  return null;
+}
+
+export async function rate(id, like) {
+  const yt = await getYT();
+  return like ? yt.interact.like(id) : yt.interact.removeRating(id);
+}

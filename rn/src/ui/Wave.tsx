@@ -25,8 +25,11 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     const i = setInterval(() => { lv.value = levels.slice(); }, 33);
     return () => { clearInterval(i); k.stop(); };
   }, [playing]);
+  const lastT = useSharedValue(0);
   useFrameCallback((f) => {
     'worklet';
+    if (f.timestamp - lastT.value < 32) return; // 30 fps cap (see Scene)
+    lastT.value = f.timestamp;
     const now = f.timestamp, L = lv.value, p = play.value, cur = lvl.value, mid = (N - 1) / 2;
     let moving = false;
     const next = cur.slice();
