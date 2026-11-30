@@ -151,6 +151,17 @@ a te z kodem natywnym przez nowy build.
 - **Model Studio:** dodanie utworu i publikacja przez Studio za darmo, płatne są efekty (motywy
   RingClipów, wersje bez znaku wodnego itd.). Podpowiedź przełamania (kolor dobrany do okładki)
   widoczna dla każdego jako podgląd, płatna jako wybór.
+- **Ocena potencjału w Studio (nie dobór):** twórca sam wybiera motyw i kolor, system ocenia, jak ta
+  kombinacja siedzi z okładką i numerem, i na tej podstawie ją wycenia. Wybór zawsze należy do twórcy.
+  - *Kolor:* kontrast z okładką (żadnego „pogrzebu” na wypranych okładkach), powiązanie z okładką
+    (jej drugi kolor, jasne elementy albo celowy kontrast do najbardziej nasyconego fragmentu),
+    czytelność tytułu i nicku, nasycenie efektów. Baza: hybrydowy `accentFor` z `src/colors.js`.
+  - *Motyw:* charakter okładki (miękka/rozmyta czy ostra, ciemna/stonowana czy krzykliwa, ciepła czy
+    zimna) i charakter numeru z BEAT (tempo, bas, dropy) kontra opis motywu (np. iskry: delikatne,
+    ciepłe; kreski i heksy: agresywne, geometryczne; tunel: pod dropy). Przykład: rozmyta chłodna
+    okładka + slowed → iskry „Idealne”, ostre kreski „Standard”.
+  - *Cena:* 3 jawne progi o stałych cenach (np. Standard / Mocne / Idealne przełamanie); zmienia się
+    tylko próg danej kombinacji. Podgląd na żywo przy każdej opcji, cena zablokowana na czas edycji.
 - **Ukryte funkcje premium** (`src/features.js`, w RN odpowiednik): w publicznym wydaniu wyłączone,
   domyślnie działa baza. Pierwsza: `smartAccent` (kolor wizualu z okładki zamiast dopełnienia).
   Właściciel włącza je u siebie (w Bossie: 5 szybkich tapnięć w linię wersji w Bibliotece);
