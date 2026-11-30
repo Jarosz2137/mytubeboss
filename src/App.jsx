@@ -1781,12 +1781,15 @@ function GeometryScene({ kind, id }) {
           ctx.restore();
         }
       } else {
-        for(let i=0;i<8;i++) {
-          const p=((elapsed+i)%8)/8, s=.02+1.08*p;
-          ctx.save(); ctx.rotate((p*90+mid*7)*Math.PI/180); ctx.scale(s,s);
-          ctx.globalAlpha=.75*Math.min(p/.15,(1-p)/.85);
-          ctx.lineWidth=(2+1.5*p)/(unit*pulse*s); // ~2-3.5 px on screen, was a faint 1.5 px
-          ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-60,-60,120,120,9); else ctx.rect(-60,-60,120,120); ctx.stroke(); ctx.restore();
+        // Tunnel: aligned squares flying at you with perspective (exponential scale = even spacing in depth).
+        // The whole tunnel turns slowly as one piece; per-square rotation made it look crooked.
+        const N=9, turn=(elapsed*4+mid*7)*Math.PI/180;
+        for(let i=0;i<N;i++) {
+          const p=((elapsed/9+i/N)%1), s=.03*Math.pow(40,p);
+          ctx.save(); ctx.rotate(turn); ctx.scale(s,s);
+          ctx.globalAlpha=.8*Math.min(p/.12,(1-p)/.25,1);
+          ctx.lineWidth=(1.2+3*p)/(unit*pulse*s);
+          ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-60,-60,120,120,10); else ctx.rect(-60,-60,120,120); ctx.stroke(); ctx.restore();
         }
       }
       drawn = true;
