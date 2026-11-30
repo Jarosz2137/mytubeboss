@@ -41,3 +41,16 @@ if (!g.EventTarget) {
 }
 if (!g.Event) g.Event = class { type: string; constructor(t: string) { this.type = t; } };
 if (!g.CustomEvent) g.CustomEvent = class extends g.Event { detail: any; constructor(t: string, o?: { detail?: any }) { super(t); this.detail = o?.detail; } };
+// Protobuf (SABR requests) writes long strings with TextEncoder.encodeInto and needs `written` back.
+// Hermes' encodeInto didn't give it ("invalid uint32: undefined" on every SABR request after the first),
+// so use one built on encode() that always reports read/written.
+{
+  const TE = g.TextEncoder;
+  const encode = TE.prototype.encode;
+  TE.prototype.encodeInto = function (src: string, dest: Uint8Array) {
+    const b: Uint8Array = encode.call(this, src);
+    const n = Math.min(b.length, dest.length);
+    dest.set(n === b.length ? b : b.subarray(0, n));
+    return { read: src.length, written: n };
+  };
+}
