@@ -1,6 +1,6 @@
 import { downloadTrack } from '../engine/download';
 import { engine } from '../engine/engine';
-import type { MusicSource, ResolvedAudio, Section, Track } from './MusicSource';
+import type { ItemKind, MusicSource, ResolvedAudio, Section, Track } from './MusicSource';
 
 // Private build only: YouTube through the headless engine (rn/engine, yt.js + po.js).
 // The public Dripring build ships without this file.
@@ -11,7 +11,9 @@ type YtSection = { title: string; items: YtItem[] };
 const PLAYABLE = new Set(['song', 'video', 'non_music_track']);
 export const isPlayable = (x: YtItem) => PLAYABLE.has(x.type) && /^[\w-]{11}$/.test(x.id || '');
 
+const KINDS: Record<string, ItemKind> = { song: 'song', video: 'video', non_music_track: 'song', playlist: 'playlist', album: 'album', artist: 'artist' };
 export const toTrack = (x: YtItem): Track => ({
+  kind: KINDS[x.type] || 'song',
   id: x.id,
   title: x.title,
   artist: x.subtitle || '',
@@ -30,7 +32,11 @@ export const YouTubeSource: MusicSource = {
   id: 'youtube',
   search: async (q) => toSections(await engine.call<YtSection[]>('search', q)),
   home: async () => toSections((await engine.call<{ sections: YtSection[] }>('home')).sections),
-  playlist: async (id) => (await engine.call<{ tracks: YtItem[] }>('playlist', id)).tracks.filter(isPlayable).map(toTrack),
+  playlist: async (id) => {
+    const p = await engine.call<{ title: string; subtitle?: string; thumb?: string; tracks: YtItem[] }>(/^MPRE|^OLAK/.test(id) ? 'album' : 'playlist', id);
+    return { title: p.title, subtitle: p.subtitle, artworkUrl: p.thumb, tracks: (p.tracks || []).filter(isPlayable).map(toTrack) };
+  },
+  library: async () => toSections(await engine.call<YtSection[]>('library')),
   related: async (id) => (await engine.call<YtItem[]>('related', id)).filter(isPlayable).map(toTrack),
   resolveAudio: async (id): Promise<ResolvedAudio> => ({ file: (await downloadTrack(id)).file }),
 };

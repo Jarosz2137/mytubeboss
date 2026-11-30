@@ -11,7 +11,12 @@ export type Track = {
   artworkUrl?: string;
   /** Which source this track belongs to, so the player asks the right one to resolve audio. */
   source: SourceId;
+  /** What the item is: playable track or a collection to open. Defaults to 'song'. */
+  kind?: ItemKind;
 };
+
+export type ItemKind = 'song' | 'video' | 'playlist' | 'album' | 'artist';
+export const isPlayableKind = (k?: ItemKind) => !k || k === 'song' || k === 'video';
 
 export type Section = {
   title: string;
@@ -26,7 +31,8 @@ export interface MusicSource {
   readonly id: SourceId;
   search(query: string): Promise<Section[]>;
   home(page?: number): Promise<Section[]>;
-  playlist(id: string): Promise<Track[]>;
+  playlist(id: string): Promise<{ title: string; subtitle?: string; artworkUrl?: string; tracks: Track[] }>;
+  library?(): Promise<Section[]>;
   related(trackId: string): Promise<Track[]>;
   resolveAudio(trackId: string): Promise<ResolvedAudio>;
   resolveVideo?(trackId: string): Promise<{ hls: string }>;
