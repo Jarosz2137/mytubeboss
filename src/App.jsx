@@ -1684,6 +1684,9 @@ function GeometryScene({ kind, id }) {
     let w = 0, h = 0, ratio = 1, elapsed = 0, last = 0, drawn = false;
     let color = '#65d9ff', bass = 0, mid = 0, kick = 0;
     let bolt = null, lastBolt = -9; // storm scene: current lightning and when the last one struck
+    // rain/storm: on pause the drops already falling finish and no new ones start; on play they come back gradually
+    let resumeAt = 0, pauseAt = -Infinity, wasPlaying = false; // -Infinity: opened while paused = nothing to land
+    const weather = kind === 'rain' || kind === 'storm';
     let colorDirty = true;
     const paletteChanged = () => { colorDirty = true; drawn = false; window.dispatchEvent(new Event('mtb-render-wake')); };
     const paletteObserver = new MutationObserver(paletteChanged);
@@ -1733,13 +1736,18 @@ function GeometryScene({ kind, id }) {
       if (profIsolated('scene')) return;
       if (!w || !h || !sheet?.classList.contains('open')) { last = 0; return; }
       const playing = sheet.classList.contains('is-playing');
-      if ((!playing || energyLevel() >= 3) && drawn) { last = 0; return; }
+      if (weather && playing !== wasPlaying) {
+        if (playing) { resumeAt = elapsed; pauseAt = Infinity; } else pauseAt = elapsed;
+        wasPlaying = playing;
+      }
+      const winding = weather && !playing && elapsed < pauseAt + 2.7; // let the last drops land
+      if (((!playing && !winding) || energyLevel() >= 3) && drawn) { last = 0; return; }
       const dt = last ? Math.min(50, now-last) : 0;
       // Cap drawing at ~60 Hz, not the whole UI. No catch-up work after hiding.
       if (last && now-last < 15) return;
       const prof = profStart();
       last = now;
-      if (playing) elapsed += dt / 1000 * (sheet.classList.contains('beat-on')?motion:1);
+      if (playing || winding) elapsed += dt / 1000 * (sheet.classList.contains('beat-on')?motion:1);
       if (colorDirty) {
         color = getComputedStyle(canvas).color; colorDirty = false;
       }
@@ -1803,8 +1811,13 @@ function GeometryScene({ kind, id }) {
       } else if (kind === 'rain' || kind === 'storm') {
         ctx.scale(1/unit/pulse,1/unit/pulse);
         const top=-h*.48, boost=reactive ? 1+bass*.3+kick*.4 : 1;
-        for(const d of RAIN) {
+        for(let i=0;i<RAIN.length;i++) {
+          const d=RAIN[i];
           const p=((elapsed+d.offset)%d.period)/d.period;
+          // a drop's cycle shows only if it started after its staggered return (2 s ramp after play)
+          // and before the pause; cycles in flight at the pause finish, new ones don't start
+          const start=Math.floor((elapsed+d.offset)/d.period)*d.period-d.offset;
+          if (start < resumeAt + (i/RAIN.length)*2 || start > pauseAt) continue;
           const depth=.35+.65*d.z;                 // 0.35 far .. 1 near
           const floor=h*(.25+.32*d.z);            // relative to the scene centre (38% of height)
           const x=d.x*w;
@@ -1824,7 +1837,7 @@ function GeometryScene({ kind, id }) {
           // Lightning on a strong kick (or every ~7 s without beat sync). At most one per 1.5 s and a
           // faint screen flash, so it never turns into a strobe.
           const strike = reactive ? kick > .72 : Math.floor(elapsed / 7) !== Math.floor((elapsed - dt / 1000) / 7);
-          if (strike && elapsed - lastBolt > 1.5) {
+          if (strike && playing && elapsed - lastBolt > 1.5) {
             lastBolt = elapsed;
             const pts = []; let bx = (Math.random() - .5) * w * .8, by = -h * .48;
             const end = h * (.12 + Math.random() * .2);
