@@ -1686,7 +1686,13 @@ function GeometryScene({ kind, id }) {
     let bolt = null, lastBolt = -9; // storm scene: current lightning and when the last one struck
     // rain/storm: on pause the drops already falling finish and no new ones start; on play they come back gradually
     let resumeAt = 0, pauseAt = -Infinity, wasPlaying = false; // -Infinity: opened while paused = nothing to land
-    const weather = kind === 'rain' || kind === 'storm';
+    // particle scenes wind down on pause and ramp up on play; geometric ones simply freeze
+    const weather = ['rain', 'storm', 'drip', 'dots'].includes(kind);
+    const windDown = { rain: 2.7, storm: 2.7, drip: 5.2, dots: 5 }[kind] || 0;
+    const visible = (elapsed, offset, period, rank) => {
+      const start = Math.floor((elapsed + offset) / period) * period - offset;
+      return start >= resumeAt + rank * 2 && start <= pauseAt;
+    };
     let colorDirty = true;
     const paletteChanged = () => { colorDirty = true; drawn = false; window.dispatchEvent(new Event('mtb-render-wake')); };
     const paletteObserver = new MutationObserver(paletteChanged);
@@ -1740,7 +1746,7 @@ function GeometryScene({ kind, id }) {
         if (playing) { resumeAt = elapsed; pauseAt = Infinity; } else pauseAt = elapsed;
         wasPlaying = playing;
       }
-      const winding = weather && !playing && elapsed < pauseAt + 2.7; // let the last drops land
+      const winding = weather && !playing && elapsed < pauseAt + windDown; // let the last particles finish
       if (((!playing && !winding) || energyLevel() >= 3) && drawn) { last = 0; return; }
       const dt = last ? Math.min(50, now-last) : 0;
       // Cap drawing at ~60 Hz, not the whole UI. No catch-up work after hiding.
@@ -1790,7 +1796,9 @@ function GeometryScene({ kind, id }) {
         ctx.scale(1/unit/pulse,1/unit/pulse);
         updateSprite();
         const vmax=Math.max(w,h), R=vmax*.2*(reactive ? 1+bass*.25+kick*.3 : 1);
-        for(const d of DRIPS) {
+        for(let i=0;i<DRIPS.length;i++) {
+          const d=DRIPS[i];
+          if (!visible(elapsed, d.offset, d.period, i/DRIPS.length)) continue;
           const p=((elapsed+d.offset)%d.period)/d.period;
           const cx=d.x*w, cy=d.y*h;
           if (p<.16) {
@@ -1816,8 +1824,7 @@ function GeometryScene({ kind, id }) {
           const p=((elapsed+d.offset)%d.period)/d.period;
           // a drop's cycle shows only if it started after its staggered return (2 s ramp after play)
           // and before the pause; cycles in flight at the pause finish, new ones don't start
-          const start=Math.floor((elapsed+d.offset)/d.period)*d.period-d.offset;
-          if (start < resumeAt + (i/RAIN.length)*2 || start > pauseAt) continue;
+          if (!visible(elapsed, d.offset, d.period, i/RAIN.length)) continue;
           const depth=.35+.65*d.z;                 // 0.35 far .. 1 near
           const floor=h*(.25+.32*d.z);            // relative to the scene centre (38% of height)
           const x=d.x*w;
@@ -1873,7 +1880,9 @@ function GeometryScene({ kind, id }) {
         const scale=reactive ? 1+bass*.25+kick*.2 : 1;
         const high=reactive && levels ? (levels[5]+levels[6]+levels[7])/3 : 0;
         const vmax=Math.max(w,h);
-        for(const star of stars) {
+        for(let i=0;i<stars.length;i++) {
+          const star=stars[i];
+          if (!visible(elapsed, star.offset, star.duration, i/stars.length)) continue;
           const p=((elapsed+star.offset)%star.duration)/star.duration;
           const q=p*p;
           const distance=vmax*(.04+.71*q)*scale;
