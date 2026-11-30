@@ -676,10 +676,24 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
   let meta = null, bytes = 0, sps = '';
   const durationMsTotal = Number(sd.adaptive_formats?.find((f) => f.mime_type?.startsWith('audio/mp4'))?.approx_duration_ms) || 0;
 
+  // Each SABR response is read to the end, then handed over as a finished body. Expo's streamed body
+  // did not report its end, so every request hung until the 25 s watchdog (~20 s of audio per cut).
+  const sabrFetch = async (input, init) => {
+    check();
+    const r = await nativeFetch(input, { ...init, signal: signal || init?.signal, mtbPriority: () => 1 });
+    const buf = new Uint8Array(await r.arrayBuffer());
+    check();
+    return {
+      ok: r.ok, status: r.status, statusText: r.statusText, headers: r.headers, url: r.url, redirected: r.redirected,
+      body: new ReadableStream({ start(c) { if (buf.byteLength) c.enqueue(buf); c.close(); } }),
+      arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+      text: async () => new TextDecoder().decode(buf),
+    };
+  };
   const runSession = (startTimeMs, snapshot) => new Promise((resolve, reject) => {
     const sabr = new SabrStream({
       videoId: id,
-      fetchFunction: (input, init) => { check(); return nativeFetch(input, { ...init, signal: signal || init?.signal, mtbPriority: () => 1 }); },
+      fetchFunction: sabrFetch,
       serverAbrStreamingUrl: cfg.serverAbrStreamingUrl,
       videoPlaybackUstreamerConfig: cfg.videoPlaybackUstreamerConfig,
       poToken: po_token,
