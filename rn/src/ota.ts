@@ -40,9 +40,8 @@ async function doCheck() {
   if (!started) {
     started = true;
     runningBuild = info.current;
-    // Reaching this point means the running bundle starts fine. Marked good after a moment: closing the
-    // app twice within a few seconds used to count as two crashes and roll a working update back.
-    setTimeout(() => { try { DripAudio.otaGood(); } catch { /* */ } }, 1500);
+    // No crash rollback (older IPAs still count boots: reset that counter straight away).
+    try { DripAudio.otaGood(); } catch { /* */ }
   }
   const ready = status.ready;
   setStatus({ running: runningBuild || `ipa ${info.build}`, ready, checking: true });
@@ -53,10 +52,6 @@ async function doCheck() {
     const newest = [info.current, info.build].filter(Boolean).sort().pop() || '0';
     if (m.runtime !== info.runtime) {
       setStatus({ ...status, checking: false, error: `ta aktualizacja wymaga nowej IPA (apka ${info.runtime || '?'}, OTA ${m.runtime})` });
-      return cleanup(runningBuild, info.current);
-    }
-    if (m.build === info.bad) {
-      setStatus({ ...status, checking: false, error: `wersja ${m.build} wywaliła apkę przy starcie, wróciłem do poprzedniej` });
       return cleanup(runningBuild, info.current);
     }
     if (m.build <= newest) {
