@@ -40,7 +40,7 @@ export function DiscoveryLink({ onPress, accent }: { onPress: () => void; accent
     <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel="Odkryj podobną muzykę"
       style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, paddingHorizontal: 14 }}>
       <Spark color={accent} />
-      <Text style={{ color: 'rgba(255,255,255,.62)', fontSize: 10.5, fontWeight: '800', letterSpacing: 1.2 }}>DRIPCOVERY</Text>
+      <Text style={{ color: 'rgba(255,255,255,.62)', fontSize: 10, fontWeight: '800', letterSpacing: 1.8 }}>DRIPCOVERY</Text>
       <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.62)" strokeWidth={1.8} strokeLinecap="round"><Path d="m6 15 6-6 6 6" /></Svg>
     </Pressable>
   );
