@@ -657,6 +657,13 @@ export async function audioSource(id, signal) {
 // SABR: YouTube's own streaming protocol (what the web player uses; MWEB/WEB give no direct URLs any
 // more). Ported from Boss: the account session + PO token, audio-only AAC, chunks handed to onChunk as
 // they arrive (the caller appends them to the file). Expo's fetch streams the response bodies.
+const b64urlToBytes = (t) => {
+  const b = t.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b.padEnd(b.length + ((4 - (b.length % 4)) % 4), '='));
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+};
 const SABR_CLIENTS = { MWEB: { id: 2, version: '2.20260205.04.01' }, WEB: { id: 1, version: null } };
 export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal) {
   const check = () => checkAbort(signal);
@@ -721,7 +728,9 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
       clientInfo: { clientName: SABR_CLIENTS[client].id, clientVersion: SABR_CLIENTS[client].version || c.clientVersion, osName: c.osName, osVersion: c.osVersion },
       callbacks: {
         // Logged in, the GVS token is bound to the account: the cached one is the right one.
-        onMintPoToken: po_token ? async () => po_token : undefined,
+        // SABR wants the token as bytes (Boss's minter.mint() gave bytes); a string broke the next request
+        // ("invalid uint32: undefined").
+        onMintPoToken: po_token ? async () => b64urlToBytes(po_token) : undefined,
         onReloadPlayerResponse: async () => {
           const r = await loadInfo();
           return { serverAbrStreamingUrl: r.serverAbrStreamingUrl, videoPlaybackUstreamerConfig: r.videoPlaybackUstreamerConfig };
