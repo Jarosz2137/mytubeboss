@@ -18,25 +18,33 @@ function rgbToHsv(r, g, b) {
   return [h, max ? d / max : 0, max / 255];
 }
 
-// The visual's accent ("przełamanie"): a color that is on the cover but far from its dominant hue,
-// so lines and particles look like part of the artwork instead of a stranger next to it.
-// 1) a second strong cover color at least 70 degrees away, brightened;
-// 2) otherwise the cover's light parts (white text, flowers) as a warm cream;
-// 3) otherwise a neighbouring hue (never the opposite side of the wheel, which looks pasted on).
+// The visual's accent ("przełamanie"), hybrid: look at the cover first, then pick the method.
+// - colorful cover with a second strong color >= 70 degrees away: use that color, brightened
+//   (keeps the artwork's own look, e.g. green type on a magenta cover);
+// - washed-out cover (low average saturation): a vivid pop opposite its most saturated hue,
+//   because a color taken from a grey cover would be grey too;
+// - dark cover with light parts (white type, flowers): a warm cream in their own tint;
+// - otherwise the classic complement, which often adds the contrast that does the job.
 function accentFor(sorted, total) {
   const avg = (bk) => [bk.r / bk.w, bk.g / bk.w, bk.b / bk.w];
+  const hsv = (bk) => rgbToHsv(...avg(bk));
   const colored = sorted.filter((bk) => bk.key !== 'gray');
-  if (!colored.length) return 'hsl(40 60% 88%)';
-  const [h0] = rgbToHsv(...avg(colored[0]));
+  const pop = (h) => `hsl(${Math.round((h + 180) % 360)} 95% 62%)`;
+  if (!colored.length) return 'hsl(330 95% 62%)';
+  const [h0, , v0] = hsv(sorted[0]);
   const dist = (h) => { const x = Math.abs(h - h0) % 360; return Math.min(x, 360 - x); };
-  const second = colored.slice(1).find((bk) => {
-    const [h, s] = rgbToHsv(...avg(bk));
-    return bk.w / total >= 0.04 && s >= 0.3 && dist(h) >= 70;
-  });
-  if (second) { const [h] = rgbToHsv(...avg(second)); return `hsl(${Math.round(h)} 90% 60%)`; }
-  const light = sorted.find((bk) => bk.key === 'gray' && rgbToHsv(...avg(bk))[2] >= 0.5 && bk.w / total >= 0.01);
-  if (light) { const [hl] = rgbToHsv(...avg(light)); return `hsl(${Math.round(hl)} 45% 90%)`; } // cream in the light parts' own tint
-  return `hsl(${Math.round((h0 + 30) % 360)} 95% 65%)`;
+  // average saturation over the whole cover (grey buckets count as zero)
+  let satSum = 0, wSum = 0;
+  for (const bk of sorted) { const [, s] = hsv(bk); satSum += (bk.key === 'gray' ? 0 : s) * bk.w; wSum += bk.w; }
+  const coverSat = wSum ? satSum / wSum : 0;
+  const vivid = colored.reduce((best, bk) => (hsv(bk)[1] * hsv(bk)[2] > hsv(best)[1] * hsv(best)[2] ? bk : best), colored[0]);
+  if (coverSat < 0.3) return pop(hsv(vivid)[0]);
+  const [hc] = hsv(colored[0]);
+  const second = colored.slice(1).find((bk) => { const [h, s] = hsv(bk); return bk.w / total >= 0.04 && s >= 0.3 && dist(h) >= 70; });
+  if (second) return `hsl(${Math.round(hsv(second)[0])} 90% 60%)`;
+  const light = sorted.find((bk) => bk.key === 'gray' && hsv(bk)[2] >= 0.5 && bk.w / total >= 0.01);
+  if (light && v0 < 0.8) return `hsl(${Math.round(hsv(light)[0])} 45% 90%)`;
+  return pop(hc);
 }
 
 async function extract(url) {
