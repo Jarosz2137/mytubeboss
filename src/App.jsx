@@ -2336,7 +2336,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [nextThumb, curThumb]);
   const cols = useCoverColors(curThumb);
-  const vars = cols ? { '--c1': cols[0], '--c2': cols[1], '--c3': cols[2] } : {};
+  const vars = cols ? { '--c1': cols[0], '--c2': cols[1], '--c3': cols[2], ...(cols[3] ? { '--ca': cols[3] } : {}) } : {};
 
   return (
     <div className="app" style={vars}>

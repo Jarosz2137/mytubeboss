@@ -1070,7 +1070,8 @@ html.car-open .scroller,html.car-open .ambient,html.car-open .mini,html.car-open
 .np.beat-on .sc-tunnel2 { transform: translate(-50%, -50%) rotate(calc(var(--mid) * 7deg)) scale(calc(1 + var(--kick) * .06)); }
 
 /* contrasting accent: the cover colour's opposite hue, bright */
-.np { --cx: hsl(from var(--c1, #ff5e8a) calc(h + 180) 95% 62%); --cx2: hsl(from var(--c1, #ff5e8a) calc(h + 150) 95% 60%); }
+/* accent picked from the cover itself (colors.js accentFor); complement only as a fallback for old cache */
+.np { --cx: var(--ca, hsl(from var(--c1, #ff5e8a) calc(h + 180) 95% 62%)); --cx2: hsl(from var(--cx) calc(h - 20) s calc(l - 6)); }
 .sc-rings i { border-color: var(--cx); }
 .sc-tunnel2 rect { stroke: var(--cx); }
 .sc-hex polygon { stroke: var(--cx); opacity: .5; }
