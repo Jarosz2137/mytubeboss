@@ -14,6 +14,7 @@ import { Search } from './src/ui/Search';
 import { checkOta } from './src/ota';
 import './src/store/history';
 import { SwipeBack } from './src/ui/gestures';
+import { Artist } from './src/ui/screens/Artist';
 import { Downloads } from './src/ui/screens/Downloads';
 import { Dripped } from './src/ui/screens/Dripped';
 import { MusicDNA } from './src/ui/screens/MusicDNA';
@@ -44,6 +45,7 @@ function Shell() {
           <SwipeBack key={top.type + top.id + stack.length} onBack={nav.back}>
             <View style={{ flex: 1, backgroundColor: C.bg }}>
               {top.type === 'collection' && <Collection id={top.id} title={top.title} />}
+              {top.type === 'artist' && <Artist id={top.id} />}
               {top.type === 'downloads' && <Downloads />}
               {top.type === 'dripped' && <Dripped />}
               {top.type === 'dna' && <MusicDNA />}

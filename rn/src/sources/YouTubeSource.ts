@@ -12,8 +12,16 @@ const PLAYABLE = new Set(['song', 'video', 'non_music_track']);
 export const isPlayable = (x: YtItem) => PLAYABLE.has(x.type) && /^[\w-]{11}$/.test(x.id || '');
 
 const KINDS: Record<string, ItemKind> = { song: 'song', video: 'video', non_music_track: 'song', playlist: 'playlist', album: 'album', artist: 'artist' };
+// Same classification as Boss kindOf(): playable first, then artists/channels (UC…), albums (MPR…), else playlist.
+const kindOf = (x: YtItem): ItemKind => {
+  if (isPlayable(x)) return KINDS[x.type] === 'video' ? 'video' : 'song';
+  const id = x.id || '';
+  if (x.type === 'artist' || x.type === 'library_artist' || id.startsWith('UC')) return 'artist';
+  if (x.type === 'album' || id.startsWith('MPR')) return 'album';
+  return 'playlist';
+};
 export const toTrack = (x: YtItem): Track => ({
-  kind: KINDS[x.type] || 'song',
+  kind: kindOf(x),
   id: x.id,
   title: x.title,
   artist: x.subtitle || '',

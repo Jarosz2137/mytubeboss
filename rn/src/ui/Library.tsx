@@ -14,7 +14,7 @@ import { useLocalLists } from '../store/local';
 import { BigTitle } from './BigTitle';
 import { ErrorNote, Loading, SectionTitle, TrackRow } from './bits';
 import { smartAccentOn, toggleSmartAccent, usePalette } from './colors';
-import { Card } from './Home';
+import { Card } from './Card';
 import { LibraryTiles } from './LibraryTiles';
 import { nav } from './nav';
 import { openItem } from './open';
