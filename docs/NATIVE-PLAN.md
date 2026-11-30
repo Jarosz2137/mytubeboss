@@ -160,6 +160,7 @@ a te z kodem natywnym przez nowy build.
     zimna) i charakter numeru z BEAT (tempo, bas, dropy) kontra opis motywu (np. iskry: delikatne,
     ciepłe; kreski i heksy: agresywne, geometryczne; tunel: pod dropy). Przykład: rozmyta chłodna
     okładka + slowed → iskry „Idealne”, ostre kreski „Standard”.
+  - *Sklep:* dwie zakładki po kolei: **Motyw**, potem **Kolor** (zwykłe nazwy, bez kolejnych nazw własnych).
   - *Cena:* 3 jawne progi o stałych cenach (np. Standard / Mocne / Idealne przełamanie); zmienia się
     tylko próg danej kombinacji. Podgląd na żywo przy każdej opcji, cena zablokowana na czas edycji.
 - **Ukryte funkcje premium** (`src/features.js`, w RN odpowiednik): w publicznym wydaniu wyłączone,
