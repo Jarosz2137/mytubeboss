@@ -178,6 +178,9 @@ public class DripAudioModule: Module {
         "cpu": cpu,
         "wall": ProcessInfo.processInfo.systemUptime,
         "mem": kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1048576 : 0,
+        // Parts of that footprint: GPU/graphics (Skia, layers, images on the GPU) and media (audio/video).
+        "gfx": kr == KERN_SUCCESS ? Double(info.ledger_tag_graphics_footprint) / 1048576 : 0,
+        "media": kr == KERN_SUCCESS ? Double(info.ledger_tag_media_footprint) / 1048576 : 0,
         "battery": Double(UIDevice.current.batteryLevel),
         "charging": st == .charging || st == .full,
         "thermal": ProcessInfo.processInfo.thermalState.rawValue,
