@@ -13,16 +13,13 @@ enum DripOTA {
           let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return embedded }
     let file = docs.appendingPathComponent("ota/\\(build)/main.jsbundle")
     let runtime = Bundle.main.object(forInfoDictionaryKey: "DripRuntime") as? String ?? ""
-    let boots = d.integer(forKey: "dripOta.boots")
     let ipaBuild = Bundle.main.object(forInfoDictionaryKey: "DripBuild") as? String ?? "0"
     let older = build.compare(ipaBuild, options: .numeric) != .orderedDescending
-    if older || d.string(forKey: "dripOta.runtime") != runtime || boots >= 2 || !FileManager.default.fileExists(atPath: file.path) {
-      if boots >= 2 { d.set(build, forKey: "dripOta.bad") }
+    // No crash rollback: an update stays until a newer one or a new IPA replaces it.
+    if older || d.string(forKey: "dripOta.runtime") != runtime || !FileManager.default.fileExists(atPath: file.path) {
       d.removeObject(forKey: "dripOta.current")
-      d.set(0, forKey: "dripOta.boots")
       return embedded
     }
-    d.set(boots + 1, forKey: "dripOta.boots")
     return file
   }
 }
