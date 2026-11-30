@@ -13,6 +13,8 @@ export type Track = {
   source: SourceId;
   /** What the item is: playable track or a collection to open. Defaults to 'song'. */
   kind?: ItemKind;
+  /** Artist page id, when the source knows it. */
+  artistId?: string;
 };
 
 export type ItemKind = 'song' | 'video' | 'playlist' | 'album' | 'artist';

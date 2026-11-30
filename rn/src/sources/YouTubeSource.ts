@@ -5,7 +5,7 @@ import type { ItemKind, MusicSource, ResolvedAudio, Section, Track } from './Mus
 // Private build only: YouTube through the headless engine (rn/engine, yt.js + po.js).
 // The public Dripring build ships without this file.
 
-type YtItem = { type: string; id: string; title: string; subtitle?: string; duration?: number; thumb?: string; album?: { name?: string } };
+type YtItem = { type: string; id: string; title: string; subtitle?: string; duration?: number; thumb?: string; album?: { name?: string }; artistId?: string };
 type YtSection = { title: string; items: YtItem[]; kind?: 'quick' | 'again' | 'normal'; strapline?: string };
 
 const PLAYABLE = new Set(['song', 'video', 'non_music_track']);
@@ -28,6 +28,7 @@ export const toTrack = (x: YtItem): Track => ({
   album: x.album?.name,
   durationSec: x.duration || undefined,
   artworkUrl: x.thumb || undefined,
+  artistId: x.artistId || undefined,
   source: 'youtube',
 });
 

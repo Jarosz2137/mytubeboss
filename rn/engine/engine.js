@@ -4,6 +4,7 @@ import * as yt from '../../src/yt.js';
 import { serve, emit } from './bridge.js';
 import { coverColors } from '../../src/colors.js';
 import { readPlaylist, matchTracks } from '../../src/importer.js';
+import { getLyrics } from '../../src/lyrics.js';
 
 const CHUNK = 256 * 1024; // bytes per message (base64 ~340 KB)
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -47,6 +48,10 @@ serve({
   cancel: (jobId) => { jobs.get(jobId)?.abort(); return true; },
   // Same palette code as Boss (3 cover colors + hybrid accent), computed on a canvas in the engine.
   coverColors: (url) => coverColors(url),
+  // Lyrics from LRCLIB (Boss lyrics.js): synced lines when available. Track in Boss shape.
+  lyrics: (t) => getLyrics(t),
+  // Like / unlike on YouTube Music.
+  rate: (id, like) => yt.rate(id, like),
   // Import from Spotify / Apple Music (Boss's importer): read the public page, then find each track on YouTube.
   importRead: (link) => readPlaylist(link),
   importMatch: (tracks) => matchTracks(tracks, (done, total, matched) => emit('importProgress', { done, total, matched })),

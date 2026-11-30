@@ -2,6 +2,8 @@
 // Sources only resolve audio to a local file; this file decides what plays when.
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { downloadTrack } from '../engine/download';
+import { engine } from '../engine/engine';
+import { isPlayable, toTrack } from '../sources/YouTubeSource';
 import { noteDownload } from '../store/downloads';
 import type { Track } from '../sources/MusicSource';
 
@@ -14,10 +16,14 @@ export type PlayerState = {
   duration: number;
   progress: number; // download progress in bytes while loading
   error: string;
-  repeat: 'off' | 'one';
+  repeat: 'off' | 'all' | 'one';
+  shuffle: boolean;
+  /** Sleep timer: epoch ms to stop at, 'track' = at the end of this track, 0 = off. */
+  sleep: number | 'track';
+  radio: boolean; // fetching more tracks for the end of the queue
 };
 
-let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off' };
+let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off', shuffle: false, sleep: 0, radio: false };
 const subs = new Set<(s: PlayerState) => void>();
 const set = (patch: Partial<PlayerState>) => { state = { ...state, ...patch }; subs.forEach((f) => f(state)); };
 export const getState = () => state;
@@ -56,13 +62,19 @@ export function playQueue(queue: Track[], start = 0) {
   return loadIndex(start);
 }
 export const toggle = () => (state.playing ? DripAudio.pause() : DripAudio.play());
-export const next = () => (state.index + 1 < state.queue.length ? loadIndex(state.index + 1) : undefined);
+export const next = async () => {
+  if (state.index + 1 < state.queue.length) return loadIndex(state.index + 1);
+  if (state.repeat === 'all' && state.queue.length) return loadIndex(0);
+  await extendRadio();
+  if (state.index + 1 < state.queue.length) return loadIndex(state.index + 1);
+};
+export const jump = (i: number) => loadIndex(i);
 export const previous = () => {
   if (state.position > 3 || state.index <= 0) return DripAudio.seek(0);
   return loadIndex(state.index - 1);
 };
 export const seek = (s: number) => DripAudio.seek(s);
-export const toggleRepeat = () => set({ repeat: state.repeat === 'off' ? 'one' : 'off' });
+export const toggleRepeat = () => set({ repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' });
 /** Play this right after the current track. */
 export function addNext(t: Track) {
   const q = state.queue.filter((x, i) => i <= state.index || x.id !== t.id);
@@ -75,6 +87,41 @@ export function addLast(t: Track) {
   if (state.index < 0) { void playQueue([t], 0); return; }
   set({ queue: [...state.queue.filter((x, i) => i <= state.index || x.id !== t.id), t] });
 }
+// Shuffle toggle like Boss: on = shuffle what's after the current track, off = original order back.
+let unshuffled: Track[] | null = null;
+export function toggleShuffle() {
+  if (state.shuffle) {
+    const cur = state.queue[state.index];
+    const q = unshuffled || state.queue;
+    unshuffled = null;
+    set({ queue: q, index: Math.max(0, q.findIndex((x) => x.id === cur?.id)), shuffle: false });
+  } else { unshuffled = state.queue; shuffleRest(); set({ shuffle: true }); }
+}
+
+// Sleep timer cycle like Boss: off -> 15 -> 30 -> 45 -> 60 min -> end of track -> off.
+export function cycleSleep() {
+  const cur = state.sleep;
+  if (cur === 'track') return set({ sleep: 0 });
+  if (!cur) return set({ sleep: Date.now() + 15 * 60000 });
+  const mins = Math.round((cur - Date.now()) / 60000);
+  set({ sleep: mins < 15 ? Date.now() + 30 * 60000 : mins < 30 ? Date.now() + 45 * 60000 : mins < 45 ? Date.now() + 60 * 60000 : 'track' });
+}
+
+// Radio: when the queue is about to run out, append YouTube's Up Next for the last track.
+let radioFor = '';
+async function extendRadio() {
+  const last = state.queue[state.queue.length - 1];
+  if (!last || radioFor === last.id || state.repeat !== 'off') return;
+  radioFor = last.id;
+  set({ radio: true });
+  try {
+    const items = ((await engine.call<any[]>('upNext', last.id)) || []).filter(isPlayable).map(toTrack);
+    const have = new Set(state.queue.map((t) => t.id));
+    const add = items.filter((t) => !have.has(t.id)).slice(0, 20);
+    if (add.length) set({ queue: [...state.queue, ...add] });
+  } catch { radioFor = ''; } finally { set({ radio: false }); }
+}
+
 /** Shuffle what's left after the current track. */
 export function shuffleRest() {
   const head = state.queue.slice(0, state.index + 1), rest = state.queue.slice(state.index + 1);
@@ -87,6 +134,7 @@ DripAudio.addListener('onState', (e) => {
   if (e.state === 'playing') set({ playing: true, position: e.position, duration: e.duration || state.duration });
   else if (e.state === 'paused' || e.state === 'stopped') set({ playing: false, position: e.position });
   else if (e.state === 'ended') {
+    if (state.sleep === 'track') { set({ sleep: 0, playing: false }); return; }
     if (state.repeat === 'one') { void DripAudio.seek(0).then(() => DripAudio.play()); return; }
     set({ playing: false, position: e.duration }); void next();
   }
@@ -100,4 +148,6 @@ DripAudio.addListener('onRemote', (e) => {
 setInterval(() => {
   if (!state.playing) return;
   try { const p = DripAudio.getPosition(); set({ position: p.position }); } catch { /* module missing */ }
+  if (typeof state.sleep === 'number' && state.sleep && Date.now() >= state.sleep) { set({ sleep: 0 }); void DripAudio.pause(); }
+  if (state.index >= state.queue.length - 2 && state.repeat === 'off') void extendRadio();
 }, 500);

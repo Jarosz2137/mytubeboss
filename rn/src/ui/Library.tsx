@@ -8,7 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { GoogleLogin } from '../engine/GoogleLogin';
 import { applyOta, checkOta, useOta } from '../ota';
-import type { Section, Track } from '../sources/MusicSource';
+import type { Section } from '../sources/MusicSource';
 import { YouTubeSource, youtubeAccount } from '../sources/YouTubeSource';
 import { useLocalLists } from '../store/local';
 import { BigTitle } from './BigTitle';
