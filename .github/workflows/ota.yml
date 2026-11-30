@@ -10,6 +10,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Only Boss changes rebuild Boss: the Dripring app (rn/) and its workflows have their own OTA.
+    paths-ignore: ['rn/**', '.github/workflows/rn-*.yml', 'docs/**']
 jobs:
   publish:
     runs-on: ubuntu-latest
