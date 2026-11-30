@@ -23,7 +23,7 @@ const mixHex = (a: string, b: string, k: number) => {
 
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Nocna zmiana' : h < 12 ? 'Dzień dobry' : h < 18 ? 'Siema' : 'Dobry wieczór'; };
 
-export function Home({ ready }: { ready: boolean }) {
+export function Home({ ready, onLoaded }: { ready: boolean; onLoaded?: () => void }) {
   const [sections, setSections] = useState<Section[] | null>(null);
   const [chips, setChips] = useState<string[]>([]);
   const [chip, setChip] = useState<string | null>(null);
@@ -34,9 +34,9 @@ export function Home({ ready }: { ready: boolean }) {
     setErr('');
     try {
       const r = await youtubeHome(chip);
-      setSections(r.sections);
+      setSections(r.sections); onLoaded?.();
       if (r.chips.length) setChips((c) => (c.length ? c : r.chips));
-    } catch (e: any) { setErr(e?.message || String(e)); }
+    } catch (e: any) { setErr(e?.message || String(e)); onLoaded?.(); }
   }, [chip]);
   useEffect(() => { if (ready) void load(); }, [ready, load]);
   const p = usePlayer();

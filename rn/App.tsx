@@ -15,6 +15,7 @@ import { checkOta } from './src/ota';
 import './src/store/history';
 import { SwipeBack } from './src/ui/gestures';
 import { SheetHost } from './src/ui/sheets';
+import { Splash } from './src/ui/Splash';
 import { Artist } from './src/ui/screens/Artist';
 import { Downloads } from './src/ui/screens/Downloads';
 import { Dripped } from './src/ui/screens/Dripped';
@@ -32,6 +33,7 @@ function Shell() {
   const { tab, stack } = useNav();
   const [ready, setReady] = useState(false);
   const [np, setNp] = useState(false);
+  const [homeReady, setHomeReady] = useState(false);
   useEffect(() => { void checkOta(); }, []);
   useEffect(() => engine.on('ready', () => { setReady(true); void loadFlags(); }), []);
   const top = stack[stack.length - 1];
@@ -39,7 +41,7 @@ function Shell() {
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: ins.top }}>
       <EngineHost />
       <View style={{ flex: 1 }}>
-        <View style={{ flex: 1, display: tab === 'home' && !top ? 'flex' : 'none' }}><Home ready={ready} /></View>
+        <View style={{ flex: 1, display: tab === 'home' && !top ? 'flex' : 'none' }}><Home ready={ready} onLoaded={() => setHomeReady(true)} /></View>
         <View style={{ flex: 1, display: tab === 'search' && !top ? 'flex' : 'none' }}><Search /></View>
         <View style={{ flex: 1, display: tab === 'library' && !top ? 'flex' : 'none' }}><Library ready={ready} /></View>
         {top && (
@@ -68,6 +70,7 @@ function Shell() {
       </View>
       <NowPlaying visible={np} onClose={() => setNp(false)} />
       <SheetHost />
+      <Splash ready={homeReady} />
       <StatusBar style="light" />
     </View>
   );
