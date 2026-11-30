@@ -7,7 +7,12 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['rn/**', 'src/yt.js', 'src/po.js', 'src/colors.js', '.github/workflows/rn-ota.yml']
+    paths: ['rn/**', '.github/workflows/rn-ota.yml']
+# Both channels (main and the installed IPA's branch) publish into the same release: one at a time,
+# or one run's cleanup deletes files the other is uploading (HTTP 404 failures).
+concurrency:
+  group: rn-ota-release
+  cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -52,6 +57,6 @@ jobs:
           cp manifest.json "manifest-$RT.json"
           gh release upload rn-ios "manifest-$RT.json" manifest.json --repo "$OTA_REPO" --clobber
           for a in $(gh release view rn-ios --repo "$OTA_REPO" --json assets --jq '.assets[].name' | grep '^main-' | grep -v "^main-$BUILD.js$" | grep -v -F -f <(gh api "repos/$OTA_REPO/releases/tags/rn-ios" --jq '.assets[].name' | grep '^manifest-' | while read f; do gh release download rn-ios -R "$OTA_REPO" -p "$f" -O - | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{JSON.parse(s).files.forEach(f=>console.log(f.name))}catch{}})"; done)); do
-            gh release delete-asset rn-ios "$a" --repo "$OTA_REPO" --yes
+            gh release delete-asset rn-ios "$a" --repo "$OTA_REPO" --yes || true
           done
           cat manifest.json | head -c 400
