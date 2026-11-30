@@ -116,15 +116,19 @@ Wspólne API dla JS (play, pause, seek, queue, crossfade, eq, events), dwie impl
 
 ## 8. Kolejność prac
 
-1. **Szkielet** (zrobione w `rn/`, czeka na pierwszy build): Expo + moduł natywny `drip-audio` +
+1. **Szkielet** (zrobione, build IPA działa na telefonie): Expo + moduł natywny `drip-audio` +
    build IPA i APK w Actions. Test: apka startuje na telefonie i pokazuje silnik audio. OTA dochodzi osobno.
 2. **YouTubeSource**: ukryty silnik z `yt.js`/`po.js`, logowanie Google, wyszukiwanie, pobranie
    utworu do pliku. Test: utwór pobrany z konta.
-   *Kod gotowy (czeka na test na telefonie):* `rn/engine` buduje niezmienione `yt.js` + `po.js` do
-   jednego HTML dla ukrytego WebView; zapytania HTTP idą przez apkę (`hostHttp`, bez CORS), audio
-   SABR przychodzi kawałkami i ląduje w pliku (`download.ts`). Logowanie na razie cookie jak w Bossie,
-   natywne okienko Google w kolejnym kroku.
+   *Działa na telefonie:* wyszukiwanie i start pobierania (BotGuard + SABR) przez ukryty WebView
+   (`rn/engine`, niezmienione `yt.js` + `po.js`, HTTP przez apkę). Bez konta YouTube ucina po ~minucie
+   (GUEST_LIMIT, jak w Bossie). Logowanie Google w okienku przeniesione z Bossa (`GoogleLogin.tsx`),
+   czeka na test pełnego pobrania z konta.
 3. **VolAudio na iOS**: odtwarzanie, kolejka, ekran blokady, przerwania. → **pierwsza używalna wersja**.
+   *Kod gotowy (czeka na build):* moduł `drip-audio` gra pliki przez AVAudioEngine; fMP4 z SABR, którego
+   AVAudioFile nie czyta, jest raz dekodowany do CAF. Ekran blokady, słuchawki, przerwania i zmiana
+   wyjścia działają natywnie (play/pauza bez czekania na JS). Kolejka i pobieranie następnego utworu
+   w `src/player/player.ts`. Android: na razie zaślepki, Media3 osobnym krokiem.
 4. **UI podstawowe**: Główna, Szukaj, Biblioteka, player (bez efektów).
 5. **Dane**: baza, import z Bossa, historia, polubione, playlisty, offline.
 6. **BEAT 2.0 w C++** + sceny Skia + pulsowanie, błysk, trzęsienie, odbicie.

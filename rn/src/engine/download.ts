@@ -11,6 +11,11 @@ let jobSeq = 0;
 const extFor = (mime: string) => (mime.includes('webm') ? 'webm' : 'm4a');
 
 export async function downloadTrack(id: string, onProgress?: (bytes: number) => void): Promise<Downloaded> {
+  // Already downloaded this session or earlier (cache dir): reuse it.
+  for (const ext of ['m4a', 'webm']) {
+    const f = new File(Paths.cache, `audio-${id}.${ext}`);
+    if (f.exists && (f.size ?? 0) > 10000) return { file: f.uri, mime: ext === 'webm' ? 'audio/webm' : 'audio/mp4', bytes: f.size ?? 0 };
+  }
   const jobId = 'dl' + (++jobSeq);
   const parts: Uint8Array[] = [];
   let got = 0;

@@ -4,13 +4,13 @@ import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, TextIn
 
 import DripAudio from './modules/drip-audio/src/DripAudioModule';
 import { engine, EngineHost } from './src/engine/engine';
-import { downloadTrack } from './src/engine/download';
 import { GoogleLogin } from './src/engine/GoogleLogin';
 import type { Track } from './src/sources/MusicSource';
+import * as player from './src/player/player';
 import { YouTubeSource, youtubeAccount } from './src/sources/YouTubeSource';
 
-// Step 2 test screen (docs/NATIVE-PLAN.md): engine up, sign-in, search, download a track to a file.
-// Playback comes in step 3; this screen only proves the data path works on the phone.
+// Test screen for steps 2-3 (docs/NATIVE-PLAN.md): engine, sign-in, search, then native playback
+// with a queue, lock screen and headphone controls. The real Boss-style UI comes in step 4.
 export default function App() {
   const [ready, setReady] = useState(false);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -44,11 +44,11 @@ export default function App() {
     setItems(sections.flatMap((s) => s.items).filter((t) => /^[\w-]{11}$/.test(t.id)));
   });
 
-  const download = (t: Track) => run(async () => {
-    const started = Date.now();
-    const r = await downloadTrack(t.id, (b) => setNote(`Pobieram ${t.title}: ${(b / 1048576).toFixed(1)} MB`));
-    setNote(`Pobrano ${t.title}: ${(r.bytes / 1048576).toFixed(2)} MB w ${((Date.now() - started) / 1000).toFixed(1)} s (${r.mime.split(';')[0]})`);
-  });
+  const [ps, setPs] = useState(player.getState());
+  useEffect(() => player.subscribe(setPs), []);
+  const play = (i: number) => { void player.playQueue(items, i); };
+  const now = player.current();
+  const fmt = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
 
   return (
     <View style={s.root}>
@@ -86,17 +86,28 @@ export default function App() {
         style={{ alignSelf: 'stretch' }}
         data={items}
         keyExtractor={(t, i) => t.id + i}
-        renderItem={({ item }) => (
-          <Pressable style={s.item} onPress={() => download(item)} disabled={busy}>
+        renderItem={({ item, index }) => (
+          <Pressable style={s.item} onPress={() => play(index)}>
             {item.artworkUrl ? <Image source={{ uri: item.artworkUrl }} style={s.art} /> : <View style={s.art} />}
             <View style={{ flex: 1 }}>
               <Text style={s.title} numberOfLines={1}>{item.title}</Text>
               <Text style={s.sub} numberOfLines={1}>{item.artist}</Text>
             </View>
-            <Text style={s.dl}>Pobierz</Text>
+            <Text style={s.dl}>{now?.id === item.id ? (ps.loading ? '…' : ps.playing ? '▶' : '❚❚') : 'Graj'}</Text>
           </Pressable>
         )}
       />
+      {now && (
+        <View style={s.bar}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.title} numberOfLines={1}>{now.title}</Text>
+            <Text style={s.sub}>{ps.loading ? `Pobieram ${(ps.progress / 1048576).toFixed(1)} MB` : ps.error ? ps.error : `${fmt(ps.position)} / ${fmt(ps.duration)}`}</Text>
+          </View>
+          <Pressable style={s.ctl} onPress={() => void player.previous()}><Text style={s.ctlT}>⏮</Text></Pressable>
+          <Pressable style={s.ctl} onPress={() => void player.toggle()}><Text style={s.ctlT}>{ps.playing ? '⏸' : '▶'}</Text></Pressable>
+          <Pressable style={s.ctl} onPress={() => void player.next()}><Text style={s.ctlT}>⏭</Text></Pressable>
+        </View>
+      )}
       <StatusBar style="light" />
     </View>
   );
@@ -117,4 +128,7 @@ const s = StyleSheet.create({
   title: { color: '#fff6e8', fontSize: 15, fontWeight: '700' },
   sub: { color: '#b9abd6', fontSize: 13 },
   dl: { color: '#ff2e88', fontWeight: '700' },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'stretch', padding: 10, marginBottom: 28, borderRadius: 16, backgroundColor: '#1c1436' },
+  ctl: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  ctlT: { color: '#fff6e8', fontSize: 22 },
 });

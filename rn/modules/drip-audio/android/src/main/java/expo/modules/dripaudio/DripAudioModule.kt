@@ -12,7 +12,7 @@ class DripAudioModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DripAudio")
 
-    Events("onState")
+    Events("onState", "onRemote")
 
     Function("info") {
       val am = appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -29,5 +29,15 @@ class DripAudioModule : Module() {
       sendEvent("onState", mapOf("state" to "sessionReady"))
       true
     }
+
+    // Playback API mirrors iOS; Media3 + MediaSessionService come with the Android audio step.
+    val notYet = "Android playback: coming with the Media3 step"
+    AsyncFunction("load") { _: String, _: Map<String, Any?>? -> throw Exception(notYet) }
+    AsyncFunction("play") { throw Exception(notYet) }
+    AsyncFunction("pause") { throw Exception(notYet) }
+    AsyncFunction("seek") { _: Double -> throw Exception(notYet) }
+    AsyncFunction("stop") { }
+    Function("getPosition") { mapOf("position" to 0.0, "duration" to 0.0, "playing" to 0.0) }
+    AsyncFunction("setNowPlaying") { _: Map<String, Any?> -> }
   }
 }

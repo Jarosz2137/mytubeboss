@@ -1,10 +1,18 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
-import { DripAudioInfo, DripAudioModuleEvents } from './DripAudio.types';
+import { DripAudioInfo, DripAudioModuleEvents, NowPlayingMeta } from './DripAudio.types';
 
 declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   info(): DripAudioInfo;
   prepareSession(): Promise<boolean>;
+  /** Loads a local file:// track, ready from the start. Resolves with its duration in seconds. */
+  load(uri: string, meta?: NowPlayingMeta): Promise<number>;
+  play(): Promise<void>;
+  pause(): Promise<void>;
+  seek(seconds: number): Promise<void>;
+  stop(): Promise<void>;
+  getPosition(): { position: number; duration: number; playing: number };
+  setNowPlaying(meta: NowPlayingMeta): Promise<void>;
 }
 
 export default requireNativeModule<DripAudioModule>('DripAudio');
