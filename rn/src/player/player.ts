@@ -13,9 +13,10 @@ export type PlayerState = {
   duration: number;
   progress: number; // download progress in bytes while loading
   error: string;
+  repeat: 'off' | 'one';
 };
 
-let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '' };
+let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off' };
 const subs = new Set<(s: PlayerState) => void>();
 const set = (patch: Partial<PlayerState>) => { state = { ...state, ...patch }; subs.forEach((f) => f(state)); };
 export const getState = () => state;
@@ -59,11 +60,22 @@ export const previous = () => {
   return loadIndex(state.index - 1);
 };
 export const seek = (s: number) => DripAudio.seek(s);
+export const toggleRepeat = () => set({ repeat: state.repeat === 'off' ? 'one' : 'off' });
+/** Shuffle what's left after the current track. */
+export function shuffleRest() {
+  const head = state.queue.slice(0, state.index + 1), rest = state.queue.slice(state.index + 1);
+  for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+  set({ queue: [...head, ...rest] });
+  prefetch(state.index + 1);
+}
 
 DripAudio.addListener('onState', (e) => {
   if (e.state === 'playing') set({ playing: true, position: e.position, duration: e.duration || state.duration });
   else if (e.state === 'paused' || e.state === 'stopped') set({ playing: false, position: e.position });
-  else if (e.state === 'ended') { set({ playing: false, position: e.duration }); void next(); }
+  else if (e.state === 'ended') {
+    if (state.repeat === 'one') { void DripAudio.seek(0).then(() => DripAudio.play()); return; }
+    set({ playing: false, position: e.duration }); void next();
+  }
 });
 DripAudio.addListener('onRemote', (e) => {
   if (e.command === 'next') void next();

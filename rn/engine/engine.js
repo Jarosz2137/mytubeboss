@@ -2,6 +2,7 @@
 // It renders nothing; the React Native app talks to it through bridge.js.
 import * as yt from '../../src/yt.js';
 import { serve, emit } from './bridge.js';
+import { coverColors } from '../../src/colors.js';
 
 const CHUNK = 256 * 1024; // bytes per message (base64 ~340 KB)
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -43,4 +44,9 @@ serve({
     } finally { jobs.delete(jobId); }
   },
   cancel: (jobId) => { jobs.get(jobId)?.abort(); return true; },
+  // Same palette code as Boss (3 cover colors + hybrid accent), computed on a canvas in the engine.
+  coverColors: (url) => coverColors(url),
+  // Hidden feature switches (kept in the engine's localStorage, like Boss keeps them in its own).
+  getFlag: (name) => { try { return JSON.parse(localStorage.getItem('drip.features') || '{}')[name] === true; } catch { return false; } },
+  toggleFlag: (name) => { let f = {}; try { f = JSON.parse(localStorage.getItem('drip.features') || '{}'); } catch { /* */ } f[name] = !f[name]; localStorage.setItem('drip.features', JSON.stringify(f)); return f[name]; },
 });

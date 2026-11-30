@@ -4,7 +4,9 @@ import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'rea
 import type { Section, Track } from '../sources/MusicSource';
 import { YouTubeSource } from '../sources/YouTubeSource';
 import { Cover, ErrorNote, Loading, SectionTitle, TrackRow, st } from './bits';
+import { Emblem } from './Emblem';
 import { openItem } from './open';
+import { Wordmark } from './Wordmark';
 import { C } from './theme';
 
 function Card({ t, list }: { t: Track; list: Track[] }) {
@@ -31,9 +33,12 @@ export function Home({ ready }: { ready: boolean }) {
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 160 }} refreshControl={<RefreshControl tintColor={C.accent} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
-        <Text style={{ color: C.sub, fontSize: 15, fontWeight: '700' }}>{greeting()}</Text>
-        <Text style={{ color: C.text, fontSize: 40, fontWeight: '900', letterSpacing: -1.5 }}>drip<Text style={{ color: C.accent }}>ring</Text></Text>
+      <View style={{ paddingHorizontal: 16, paddingTop: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View>
+          <Text style={{ color: C.sub, fontSize: 15, fontWeight: '700' }}>{greeting()}</Text>
+          <Wordmark size={38} />
+        </View>
+        <Emblem size={104} />
       </View>
       {!sections && !err && <Loading />}
       {!!err && <ErrorNote msg={err} onRetry={load} />}

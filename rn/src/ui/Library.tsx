@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
@@ -6,6 +6,7 @@ import { GoogleLogin } from '../engine/GoogleLogin';
 import type { Section } from '../sources/MusicSource';
 import { YouTubeSource, youtubeAccount } from '../sources/YouTubeSource';
 import { ErrorNote, Loading, SectionTitle, TrackRow, st } from './bits';
+import { smartAccentOn, toggleSmartAccent } from './colors';
 import { openItem } from './open';
 import { C } from './theme';
 
@@ -15,6 +16,13 @@ export function Library({ ready }: { ready: boolean }) {
   const [login, setLogin] = useState(false);
   const [cookie, setCookie] = useState('');
   const [err, setErr] = useState('');
+  const [smart, setSmart] = useState(smartAccentOn);
+  const taps = useRef<number[]>([]);
+  const tap = () => {
+    const now = Date.now();
+    taps.current = [...taps.current.filter((x) => now - x < 2000), now];
+    if (taps.current.length >= 5) { taps.current = []; void toggleSmartAccent().then(setSmart); }
+  };
   const audio = (() => { try { const i = DripAudio.info(); return `${i.engine} · ${Math.round(i.sampleRate)} Hz`; } catch { return 'brak modułu'; } })();
 
   const refresh = async () => {
@@ -58,7 +66,7 @@ export function Library({ ready }: { ready: boolean }) {
           <Text style={{ color: C.sub }}>Wyloguj</Text>
         </Pressable>
       )}
-      <Text style={{ color: C.line, fontSize: 12, textAlign: 'center', marginTop: 24 }}>Dripring · {audio} · silnik {ready ? 'gotowy' : 'startuje'}</Text>
+      <Text onPress={tap} style={{ color: C.line, fontSize: 12, textAlign: 'center', marginTop: 24, paddingVertical: 8 }}>Dripring · {audio} · silnik {ready ? 'gotowy' : 'startuje'}{smart ? ' · akcent+' : ''}</Text>
       <GoogleLogin visible={login}
         onDone={(c) => { setLogin(false); void signIn(c); }}
         onCancel={(e) => { setLogin(false); if (e && e.message !== 'cancelled') setErr(e.message); }} />

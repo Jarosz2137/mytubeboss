@@ -2,17 +2,20 @@ import { Pressable, Text, View } from 'react-native';
 
 import * as player from '../player/player';
 import { Cover } from './bits';
+import { usePalette } from './colors';
+import { NextIcon, PauseIcon, PlayIcon } from './icons';
 import { C } from './theme';
 import { usePlayer } from './usePlayer';
 
 export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
   const s = usePlayer();
   const t = s.queue[s.index];
+    const pct = s.duration ? Math.min(1, s.position / s.duration) : 0;
+  const pal = usePalette(t?.artworkUrl);
   if (!t) return null;
-  const pct = s.duration ? Math.min(1, s.position / s.duration) : 0;
   return (
     <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Teraz gra ${t.title}`}
-      style={{ marginHorizontal: 8, marginBottom: 6, borderRadius: 14, backgroundColor: C.card, overflow: 'hidden' }}>
+      style={{ marginHorizontal: 8, marginBottom: 6, borderRadius: 14, backgroundColor: C.card, overflow: 'hidden', shadowColor: pal?.accent || C.accent, shadowOpacity: .35, shadowRadius: 18 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 }}>
         <Cover uri={t.artworkUrl} size={44} radius={8} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -22,13 +25,13 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
           </Text>
         </View>
         <Pressable onPress={() => void player.toggle()} hitSlop={8} accessibilityLabel={s.playing ? 'Pauza' : 'Graj'} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: C.text, fontSize: 24 }}>{s.playing ? '❚❚' : '▶'}</Text>
+          {s.playing ? <PauseIcon color={C.text} size={26} /> : <PlayIcon color={C.text} size={26} />}
         </Pressable>
         <Pressable onPress={() => void player.next()} hitSlop={8} accessibilityLabel="Następny" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: C.text, fontSize: 20 }}>⏭</Text>
+          <NextIcon color={C.text} size={28} />
         </Pressable>
       </View>
-      <View style={{ height: 2, backgroundColor: C.line }}><View style={{ height: 2, width: `${pct * 100}%`, backgroundColor: C.accent }} /></View>
+      <View style={{ height: 2, backgroundColor: C.line }}><View style={{ height: 2, width: `${pct * 100}%`, backgroundColor: pal?.accent || C.accent }} /></View>
     </Pressable>
   );
 }
