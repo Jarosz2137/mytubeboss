@@ -537,19 +537,54 @@ export async function related(videoId) {
 
 /* ---------------- streams ---------------- */
 
-// No BotGuard here (it needs a browser engine). YouTube wants the signed-in account, so playback runs
-// on the account with the TV clients (cookies work there and they need no PO token, as in yt-dlp);
-// anonymous ANDROID_VR / IOS only as the last resort. The client that worked last goes first next time.
-const SIGNED_CLIENTS = ['TV', 'TV_SIMPLY', 'WEB_EMBEDDED'];
+// Playback like Boss: the account session attested with a PO token from BotGuard (MWEB + token gives
+// direct stream URLs, as yt-dlp recommends). BotGuard needs a browser engine, so a tiny WebView mints
+// one token (bound to the account's DataSync ID, or the visitor) and is gone; the token is reused
+// until it expires. Clients without a token stay as fallbacks.
+const SIGNED_CLIENTS = ['MWEB', 'WEB', 'TV', 'TV_SIMPLY', 'WEB_EMBEDDED'];
 const ANON_CLIENTS = ['ANDROID_VR', 'IOS'];
-export let poStatus = 'nie używany (bez WebKita)';
+export let poStatus = 'brak';
 let playPromise = null, anonPromise = null, lastClient = null;
-function resetPlaySession(){ playPromise = null; anonPromise = null; lastClient = null; }
+function resetPlaySession(){ playPromise = null; anonPromise = null; lastClient = null; poStatus = 'brak'; }
+
+async function fetchDataSyncId(cookie) {
+  try {
+    const html = await (await nativeFetch('https://www.youtube.com/', { headers: { cookie } })).text();
+    const m = html.match(/"DATASYNC_ID":"([^"]+)"/);
+    return m ? m[1].split('||')[0] : null;
+  } catch { return null; }
+}
+async function poToken(binding) {
+  const saved = (() => { try { return JSON.parse(Preferences.getSync('po') || 'null'); } catch { return null; } })();
+  if (saved && saved.binding === binding && saved.exp > Date.now() + 300000) return saved.token;
+  const { mintPoToken } = require('./minter');
+  const started = Date.now();
+  const r = await mintPoToken(binding);
+  const ttl = Math.min(Math.max(600, r.ttl), 6 * 3600) * 1000;
+  Preferences.setSync('po', JSON.stringify({ binding, token: r.token, exp: Date.now() + ttl }));
+  console.info('[PO] minted in', Date.now() - started, 'ms, valid', Math.round(ttl / 60000), 'min');
+  return r.token;
+}
+
 function session(withAccount) {
   return (async () => {
     const player_id = await getPlayerId();
     const cookie = withAccount ? (await Preferences.get({ key: COOKIE_KEY })).value || undefined : undefined;
-    return Innertube.create({ player_id, fetch: nativeFetch, cache: ytCache, retrieve_player: true, lang: 'pl', location: 'PL', cookie, generate_session_locally: false });
+    const base = { player_id, fetch: nativeFetch, cache: ytCache, retrieve_player: true, lang: 'pl', location: 'PL', cookie };
+    if (!withAccount) return Innertube.create({ ...base, generate_session_locally: false });
+    const first = await Innertube.create({ ...base, generate_session_locally: false });
+    const visitorData = first.session.context.client.visitorData;
+    let binding = visitorData;
+    if (cookie) { const ds = await fetchDataSyncId(cookie); if (ds) binding = ds; }
+    try {
+      const po_token = await poToken(binding);
+      poStatus = 'ok' + (cookie ? ' (konto)' : '');
+      return Innertube.create({ ...base, visitor_data: visitorData, po_token });
+    } catch (e) {
+      poStatus = 'błąd: ' + String(e?.message || e).slice(0, 200);
+      console.warn('[PO]', poStatus);
+      return first;
+    }
   })();
 }
 function getPlayYT() {
@@ -569,7 +604,7 @@ const uaFor = (client) => Constants?.CLIENTS?.[client]?.USER_AGENT;
 export async function audioSource(id, signal) {
   await getYT().catch(() => {}); // sets the account cookie the request headers are signed with
   const signed = !!currentCookie;
-  const all = (signed ? SIGNED_CLIENTS.map((c) => [c, true]) : []).concat(ANON_CLIENTS.map((c) => [c, false]));
+  const all = SIGNED_CLIENTS.map((c) => [c, true]).concat(ANON_CLIENTS.map((c) => [c, false]));
   const order = lastClient ? [...all.filter(([c]) => c === lastClient), ...all.filter(([c]) => c !== lastClient)] : all;
   const errs = [];
   for (const [client, account] of order) {
