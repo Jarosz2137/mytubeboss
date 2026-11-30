@@ -52,7 +52,7 @@ export function Diagnostics() {
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Stat label="Temperatura" value={THERMAL[live.thermal] || '—'} />
-          <Stat label="Pamięć" value={`${Math.round(live.mem)} MB`} />
+          <Stat label="Pamięć" value={`${Math.round(live.mem)} MB`} hint={live.js ? `w tym JS ${Math.round(live.js)} MB` : undefined} />
         </View>
         <Text style={{ color: '#fff', fontSize: 19, fontWeight: '700', marginTop: 14 }}>Ta sesja</Text>
         {cur ? (

@@ -15,7 +15,7 @@ const store = jsonFile<Session[]>('diag.json', []);
 const session: Session = { id: Date.now().toString(36), start: Date.now(), samples: [] };
 const subs = new Set<() => void>();
 let last: { cpu: number; wall: number } | null = null;
-export let live = { cpuPct: 0, mem: 0, battery: -1, charging: false, thermal: 0, lowPower: false };
+export let live = { cpuPct: 0, mem: 0, js: 0, battery: -1, charging: false, thermal: 0, lowPower: false };
 
 async function sample(save: boolean) {
   let d;
@@ -25,10 +25,13 @@ async function sample(save: boolean) {
     if (dw > 0) live = { ...live, cpuPct: Math.max(0, ((d.cpu - last.cpu) / dw) * 100) };
   }
   last = { cpu: d.cpu, wall: d.wall };
-  live = { ...live, mem: d.mem, battery: d.battery, charging: d.charging, thermal: d.thermal, lowPower: d.lowPower };
+  // Hermes heap (JS objects), to tell JS memory apart from native (images, Skia, audio, engine).
+  const hs = (globalThis as any).HermesInternal?.getInstrumentedStats?.();
+  const js = hs ? (hs.js_heapSize || hs.js_allocatedBytes || 0) / 1048576 : 0;
+  live = { ...live, js, mem: d.mem, battery: d.battery, charging: d.charging, thermal: d.thermal, lowPower: d.lowPower };
   applyEnergy(d.thermal, d.lowPower);
   if (save) {
-    record(`[energy] ${JSON.stringify({ cpu: Math.round(live.cpuPct * 10) / 10, battery: d.battery, charging: d.charging, thermal: d.thermal, lowPower: d.lowPower, mem: Math.round(d.mem) })}`);
+    record(`[energy] ${JSON.stringify({ cpu: Math.round(live.cpuPct * 10) / 10, battery: d.battery, charging: d.charging, thermal: d.thermal, lowPower: d.lowPower, mem: Math.round(d.mem), js: Math.round(js) })}`);
     session.samples.push({ at: Date.now(), cpu: d.cpu, battery: d.battery, charging: d.charging, thermal: d.thermal, mem: d.mem, playing: player.getState().playing, fg: d.foreground });
     const all = store.get().filter((s) => s.id !== session.id);
     store.set([...all, { ...session, samples: [...session.samples] }].slice(-20));
