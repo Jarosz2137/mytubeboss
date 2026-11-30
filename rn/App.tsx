@@ -48,9 +48,9 @@ function Shell() {
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: ins.top }}>
       <EngineHost />
       <View style={{ flex: 1 }}>
-        <View style={{ flex: 1, display: tab === 'home' && !top ? 'flex' : 'none' }}><Home ready={ready} onLoaded={() => setHomeReady(true)} /></View>
+        <View style={{ flex: 1, display: tab === 'home' && !top ? 'flex' : 'none' }}><Home ready={ready} active={tab === 'home' && !top && !np} onLoaded={() => setHomeReady(true)} /></View>
         <View style={{ flex: 1, display: tab === 'search' && !top ? 'flex' : 'none' }}><Search /></View>
-        <View style={{ flex: 1, display: tab === 'library' && !top ? 'flex' : 'none' }}><Library ready={ready} /></View>
+        <View style={{ flex: 1, display: tab === 'library' && !top ? 'flex' : 'none' }}><Library ready={ready} active={tab === 'library' && !top && !np} /></View>
         {top && (
           <SwipeBack key={top.type + top.id + stack.length} onBack={nav.back}>
             <View style={{ flex: 1, backgroundColor: C.bg }}>

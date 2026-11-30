@@ -215,7 +215,13 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   );
 }
 
-export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onClose: () => void; onCar?: () => void }) {
+export function NowPlaying(props: { visible: boolean; onClose: () => void; onCar?: () => void }) {
+  // Closed player = nothing mounted, nothing re-rendering.
+  const has = usePlayer((s) => !!s.queue[s.index]);
+  return props.visible && has ? <OpenPlayer {...props} /> : null;
+}
+
+function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: () => void; onCar?: () => void }) {
   const s = usePlayer();
   const t = s.queue[s.index];
   const prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];

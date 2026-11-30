@@ -37,7 +37,7 @@ const GoogleG = () => (
   <Svg width={18} height={18} viewBox="0 0 24 24"><Path fill="#fff" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3ZM12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22Zm-5.6-8a6 6 0 0 1 0-3.9V7.5H3.1a10 10 0 0 0 0 9.1L6.4 14Zm5.6-8c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.5L6.4 10C7.2 7.7 9.4 6 12 6Z" /></Svg>
 );
 
-export function Library({ ready }: { ready: boolean }) {
+export function Library({ ready, active = true }: { ready: boolean; active?: boolean }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [sections, setSections] = useState<Section[] | null>(null);
   const [login, setLogin] = useState(false);
@@ -48,8 +48,8 @@ export function Library({ ready }: { ready: boolean }) {
   const [smart, setSmart] = useState(smartAccentOn);
   const lists = useLocalLists();
   const ota = useOta();
-  const p = usePlayer();
-  const pal = usePalette(p.queue[p.index]?.artworkUrl);
+  const art = usePlayer((s) => s.queue[s.index]?.artworkUrl);
+  const pal = usePalette(art);
   const c1 = pal?.c1 || C.c1, c2 = pal?.c2 || C.c2;
   const taps = useRef<number[]>([]);
   const tap = () => {
@@ -100,7 +100,7 @@ export function Library({ ready }: { ready: boolean }) {
         </View>
       )}
       {!!err && <ErrorNote msg={err} onRetry={refresh} />}
-      <LibraryTiles signedIn={!!signedIn} c1={c1}
+      <LibraryTiles signedIn={!!signedIn} c1={c1} active={active}
         onLiked={() => nav.open({ type: 'collection', id: 'LM', title: 'Polubione' })}
         onDownloads={() => nav.open({ type: 'downloads', id: 'downloads', title: 'Pobrane' })}
         onImport={() => setImporting(true)}

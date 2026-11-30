@@ -26,7 +26,11 @@ const HEART = 'M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.8 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1
 
 function KeepAwake() { useKeepAwake('car'); return null; }
 
-export function Car({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function Car(props: { visible: boolean; onClose: () => void }) {
+  return props.visible ? <OpenCar {...props} /> : null;
+}
+
+function OpenCar({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const p = usePlayer();
   const t = p.queue[p.index];
   const prev = p.queue[p.index - 1], upcoming = p.queue[p.index + 1] || (p.repeat === 'all' ? p.queue[0] : undefined);

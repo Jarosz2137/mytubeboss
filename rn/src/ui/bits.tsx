@@ -21,8 +21,8 @@ export function Cover({ uri, size, radius = 8 }: { uri?: string; size: number; r
 
 export function TrackRow({ t, onPress, active, glass, onLongPress, right }: { t: Track; onPress: () => void; active?: boolean; glass?: boolean; onLongPress?: () => void; right?: React.ReactNode }) {
   const playable = !t.kind || t.kind === 'song' || t.kind === 'video';
-  const ps = usePlayer();
-  const isNow = playable && ps.queue[ps.index]?.id === t.id;
+  const ps = usePlayer((s) => ({ isNow: playable && s.queue[s.index]?.id === t.id, playing: s.playing }));
+  const isNow = ps.isNow;
   const on = active || isNow;
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress || (playable ? () => openTrackMenu(t) : undefined)} delayLongPress={350}

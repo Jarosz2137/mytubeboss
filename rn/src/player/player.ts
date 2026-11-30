@@ -1,5 +1,7 @@
 // Dripring player: a queue of Tracks played through the native engine (DripAudio).
 // Sources only resolve audio to a local file; this file decides what plays when.
+import { AppState } from 'react-native';
+
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { downloadTrack } from '../engine/download';
 import { engine } from '../engine/engine';
@@ -159,7 +161,8 @@ DripAudio.addListener('onRemote', (e) => {
 // Position ticks for the UI (cheap sync call, only while playing).
 setInterval(() => {
   if (!state.playing) return;
-  try { const p = DripAudio.getPosition(); set({ position: p.position }); } catch { /* module missing */ }
+  // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update.
+  if (AppState.currentState === 'active') { try { const p = DripAudio.getPosition(); set({ position: p.position }); } catch { /* module missing */ } }
   if (typeof state.sleep === 'number' && state.sleep && Date.now() >= state.sleep) { set({ sleep: 0 }); void DripAudio.pause(); }
   if (state.index >= state.queue.length - 2 && state.repeat === 'off') void extendRadio();
 }, 500);

@@ -15,8 +15,7 @@ import { usePlayer } from './usePlayer';
 export function Collection({ id, title }: { id: string; title: string }) {
   const [data, setData] = useState<{ title: string; subtitle?: string; artworkUrl?: string; tracks: Track[] } | null>(null);
   const [err, setErr] = useState('');
-  const ps = usePlayer();
-  const now = ps.queue[ps.index];
+  const nowId = usePlayer((s) => s.queue[s.index]?.id);
   const local = isLocalId(id);
   const lists = useLocalLists();
   const load = async () => {
@@ -50,7 +49,7 @@ export function Collection({ id, title }: { id: string; title: string }) {
               </View>
             </View>}
           ListEmptyComponent={local ? <Text style={{ color: C.sub, textAlign: 'center', padding: 24 }}>Pusta playlista. Przytrzymaj dowolny utwór i wybierz „Dodaj do”.</Text> : undefined}
-          renderItem={({ item, index }) => <TrackRow t={item} active={now?.id === item.id} onPress={() => void player.playQueue(data.tracks, index)} onLongPress={local ? () => openTrackMenu(item, { inList: { id, index } }) : undefined} />} />
+          renderItem={({ item, index }) => <TrackRow t={item} active={nowId === item.id} onPress={() => void player.playQueue(data.tracks, index)} onLongPress={local ? () => openTrackMenu(item, { inList: { id, index } }) : undefined} />} />
       )}
     </View>
   );

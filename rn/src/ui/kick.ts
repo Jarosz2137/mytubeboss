@@ -2,7 +2,7 @@
 // band curves) is read at the exact playback position, so covers hit on the beat. Light: 30 reads
 // a second, only while music plays and a cover/emblem/scene is on screen; motion is transform-only
 // on the native driver. Without an analysis it falls back to the live engine levels.
-import { Animated } from 'react-native';
+import { Animated, AppState } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
@@ -35,7 +35,7 @@ function tick() {
   kick.setValue(k);
 }
 function sync() {
-  const on = users > 0 && player.getState().playing;
+  const on = users > 0 && player.getState().playing && AppState.currentState === 'active';
   if (on && !timer) { last = 0; timer = setInterval(tick, 33); }
   if (!on && timer) {
     clearInterval(timer); timer = null; cur = 1; k = 0; levels.fill(0);
@@ -43,6 +43,7 @@ function sync() {
   }
 }
 player.subscribe(sync);
+AppState.addEventListener('change', sync);
 export function useKick() {
   return { start() { users++; sync(); }, stop() { users = Math.max(0, users - 1); sync(); } };
 }

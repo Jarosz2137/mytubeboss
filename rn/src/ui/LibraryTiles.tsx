@@ -30,15 +30,16 @@ function Tile({ title, sub, icon, colors, dashed, wide, onPress, big, children }
   );
 }
 
-function LikedFx({ width }: { width: number }) {
+function LikedFx({ width, active }: { width: number; active: boolean }) {
   const shine = useRef(new Animated.Value(0)).current;
   const flow = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const a = Animated.loop(Animated.sequence([Animated.timing(shine, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.ease), useNativeDriver: true }), Animated.delay(2900), Animated.timing(shine, { toValue: 0, duration: 0, useNativeDriver: true })]));
     const b = Animated.loop(Animated.sequence([Animated.timing(flow, { toValue: 1, duration: 4000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }), Animated.timing(flow, { toValue: 0, duration: 4000, easing: Easing.inOut(Easing.ease), useNativeDriver: true })]));
+    if (!active) return;                 // hidden tab: no animation running
     a.start(); b.start();
     return () => { a.stop(); b.stop(); };
-  }, [shine, flow]);
+  }, [shine, flow, active]);
   return (
     <>
       <Animated.View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: width * 2, transform: [{ translateX: flow.interpolate({ inputRange: [0, 1], outputRange: [0, -width] }) }] }}>
@@ -51,14 +52,15 @@ function LikedFx({ width }: { width: number }) {
   );
 }
 
-function Heart() {
+function Heart({ active }: { active: boolean }) {
   const s = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     const a = Animated.loop(Animated.sequence([
       Animated.timing(s, { toValue: 1.18, duration: 180, useNativeDriver: true }), Animated.timing(s, { toValue: 1, duration: 180, useNativeDriver: true }),
       Animated.timing(s, { toValue: 1.12, duration: 160, useNativeDriver: true }), Animated.timing(s, { toValue: 1, duration: 260, useNativeDriver: true }), Animated.delay(820)]));
+    if (!active) return;
     a.start(); return () => a.stop();
-  }, [s]);
+  }, [s, active]);
   return <Animated.Text style={{ color: '#fff', fontSize: 34, lineHeight: 38, transform: [{ scale: s }] }}>♥</Animated.Text>;
 }
 
@@ -69,15 +71,15 @@ const DnaIcon = () => (
 );
 const Glyph = ({ c }: { c: string }) => <Text style={{ color: '#fff', fontSize: 26, lineHeight: 28 }}>{c}</Text>;
 
-export function LibraryTiles({ signedIn, onLiked, onDownloads, onImport, onNew, onDripped, onDna, c1 = C.c1 }: {
-  signedIn: boolean; onLiked: () => void; onDownloads: () => void; onImport: () => void; onNew: () => void; onDripped: () => void; onDna: () => void; c1?: string;
+export function LibraryTiles({ signedIn, onLiked, onDownloads, onImport, onNew, onDripped, onDna, c1 = C.c1, active = true }: {
+  signedIn: boolean; active?: boolean; onLiked: () => void; onDownloads: () => void; onImport: () => void; onNew: () => void; onDripped: () => void; onDna: () => void; c1?: string;
 }) {
   const { width } = useWindowDimensions();
   const lists = useLocalLists();
   const dl = useDownloads();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, marginTop: 4, marginBottom: 8 }}>
-      {signedIn && <Tile wide big title="Polubione" sub="z Twojego konta YouTube" icon={<Heart />} onPress={onLiked}><LikedFx width={width - 32} /></Tile>}
+      {signedIn && <Tile wide big title="Polubione" sub="z Twojego konta YouTube" icon={<Heart active={active} />} onPress={onLiked}><LikedFx width={width - 32} active={active} /></Tile>}
       <Tile title="Pobrane" sub={dl.length ? `${dl.length} utw. w telefonie` : 'gra bez internetu'} icon={<DownloadIcon color="#fff" size={26} />} colors={['#1b7a63', '#163e6e']} onPress={onDownloads} />
       <Tile title="Import" sub="Spotify · Apple Music" icon={<Glyph c="⇄" />} colors={['#1db954', '#1a1a22', '#1a1a22', '#fa2d48']} onPress={onImport} />
       <Tile dashed title="Nowa playlista" sub="w telefonie" icon={<PlusIcon color="#fff" size={26} />} onPress={onNew} />

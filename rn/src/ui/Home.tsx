@@ -23,7 +23,7 @@ const mixHex = (a: string, b: string, k: number) => {
 
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Nocna zmiana' : h < 12 ? 'Dzień dobry' : h < 18 ? 'Siema' : 'Dobry wieczór'; };
 
-export function Home({ ready, onLoaded }: { ready: boolean; onLoaded?: () => void }) {
+export function Home({ ready, onLoaded, active = true }: { ready: boolean; onLoaded?: () => void; active?: boolean }) {
   const [sections, setSections] = useState<Section[] | null>(null);
   const [chips, setChips] = useState<string[]>([]);
   const [chip, setChip] = useState<string | null>(null);
@@ -39,8 +39,8 @@ export function Home({ ready, onLoaded }: { ready: boolean; onLoaded?: () => voi
     } catch (e: any) { setErr(e?.message || String(e)); onLoaded?.(); }
   }, [chip]);
   useEffect(() => { if (ready) void load(); }, [ready, load]);
-  const p = usePlayer();
-  const pal = usePalette(p.queue[p.index]?.artworkUrl);
+  const p = usePlayer((s) => ({ t: s.queue[s.index], playing: s.playing }));
+  const pal = usePalette(p.t?.artworkUrl);
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 160 }} refreshControl={<RefreshControl tintColor={C.accent} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
@@ -51,13 +51,13 @@ export function Home({ ready, onLoaded }: { ready: boolean; onLoaded?: () => voi
             <Text style={{ color: 'rgba(255,255,255,.75)', fontSize: 15, fontWeight: '700', letterSpacing: .3 }}>{greeting()}</Text>
             <Wordmark size={36} />
           </View>
-          <View style={{ marginRight: -6 }}><Emblem size={112} c1={pal?.c1} c2={pal?.c2} c3={pal?.c3} beat /></View>
+          <View style={{ marginRight: -6 }}><Emblem size={112} c1={pal?.c1} c2={pal?.c2} c3={pal?.c3} beat={active && p.playing} /></View>
         </View>
-        {!!p.queue[p.index] && (
+        {!!p.t && (
           <View style={{ marginTop: 14, alignSelf: 'flex-start', maxWidth: '86%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(255,255,255,.07)', borderWidth: .5, borderColor: 'rgba(255,255,255,.12)' }}>
             <Eq on={p.playing} color={pal?.accent || C.accent} size={12} />
             <Text style={{ color: 'rgba(255,255,255,.75)', fontSize: 13, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>
-              {p.queue[p.index].title} · {p.queue[p.index].artist}
+              {p.t.title} · {p.t.artist}
             </Text>
           </View>
         )}
