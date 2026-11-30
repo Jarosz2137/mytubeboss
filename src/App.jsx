@@ -1758,8 +1758,9 @@ function GeometryScene({ kind, id }) {
         const scale = reactive ? 1+bass*.2+kick*.15 : 1;
         for(let i=0;i<6;i++) {
           const p=((elapsed+i)%6)/6, s=.05+.95*p;
-          ctx.globalAlpha=.5*Math.min(p/.15,(1-p)/.85);
-          ctx.lineWidth=1.5*s*scale;
+          // visible from the first frame: line starts at 1.5 px instead of a fraction of a pixel
+          ctx.globalAlpha=.75*Math.min(p/.12,(1-p)/.88);
+          ctx.lineWidth=(1.5+2*s)*scale;
           ctx.beginPath(); ctx.arc(0,0,Math.max(w,h)*.525*s*scale,0,Math.PI*2); ctx.stroke();
         }
       } else if (kind === 'dots') {
