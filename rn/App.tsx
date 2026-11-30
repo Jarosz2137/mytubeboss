@@ -13,6 +13,7 @@ import { NowPlaying } from './src/ui/NowPlaying';
 import { Search } from './src/ui/Search';
 import { checkOta } from './src/ota';
 import './src/store/history';
+import './src/store/beat';
 import { SwipeBack } from './src/ui/gestures';
 import { SheetHost } from './src/ui/sheets';
 import { Splash } from './src/ui/Splash';

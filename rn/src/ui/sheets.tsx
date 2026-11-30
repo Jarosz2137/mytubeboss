@@ -9,7 +9,9 @@ import { downloadTrack } from '../engine/download';
 import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
 import { downloadInfo, isDownloaded, noteDownload, removeDownload } from '../store/downloads';
+import { SECTION_COLOR, SECTION_LABEL, beatInfo, sectionAt } from '../store/beat';
 import { readHistory } from '../store/history';
+import * as playerState from '../player/player';
 import { addToLocal, createLocal, removeFromLocal, useLocalLists } from '../store/local';
 import { isPinned, togglePin } from '../store/pins';
 import { Cover } from './bits';
@@ -94,9 +96,39 @@ function TrackMenu({ r, close, c1 }: { r: Req; close: () => void; c1: string }) 
             ['Format audio', media?.ext ? media.ext.toUpperCase() : 'Brak danych'], ['Rozmiar pliku', media?.size ? `${(media.size / 1048576).toFixed(2)} MB` : 'Brak danych']].map(([k, v]) => (
             <View key={k} style={{ width: '46%', gap: 5 }}><Text style={{ color: C.sub, fontSize: 11 }}>{k}</Text><Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>{v}</Text></View>
           ))}
+          <BeatDetails id={t.id} />
         </View>
       )}
     </ScrollView>
+  );
+}
+
+function BeatDetails({ id }: { id: string }) {
+  const b = beatInfo(id);
+  const st = playerState.getState();
+  const playing = st.queue[st.index]?.id === id;
+  const active = playing ? sectionAt(b, st.position) : null;
+  const p = b?.structure;
+  return (
+    <View style={{ width: '100%', gap: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,.08)', paddingTop: 10 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={{ color: C.sub, fontSize: 10, fontWeight: '800', letterSpacing: 1.6 }}>BEAT / STRUKTURA</Text>
+        <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>{b?.bpm ? `${Math.round(b.bpm)} BPM` : 'BPM —'}</Text>
+      </View>
+      {p ? (
+        <>
+          <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden' }}>
+            {p.sections.map((x, i) => <View key={i} style={{ flexGrow: x.end - x.start, backgroundColor: SECTION_COLOR[x.kind] || '#888' }} />)}
+            {playing && <View style={{ position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#fff', left: `${Math.max(0, Math.min(100, (st.position / p.duration) * 100))}%` }} />}
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={{ color: '#fff', fontSize: 12 }}>{active ? SECTION_LABEL[active.kind] : 'Mapa energii utworu'}</Text>
+            <Text style={{ color: C.sub, fontSize: 11 }}>{p.sections.length} fragmentów{b?.drop ? ` · drop ${fmt(b.drop)}` : ''}</Text>
+          </View>
+        </>
+      ) : <Text style={{ color: C.sub, fontSize: 12 }}>Brak analizy BEAT dla tego utworu. Pojawi się po odtworzeniu.</Text>}
+      <Text style={{ color: C.dim, fontSize: 10.5 }}>Szacowana struktura energii, nie rozpoznane zwrotki ani refreny.</Text>
+    </View>
   );
 }
 

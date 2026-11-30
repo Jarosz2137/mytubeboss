@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import * as player from '../player/player';
+import { motionAt, useBeat } from '../store/beat';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
 import { shiftHex, usePalette } from './colors';
@@ -46,7 +47,7 @@ function Key({ label, d, on, onPress, accent }: { label: string; d: string; on?:
   );
 }
 
-function Scrubber({ position, duration, accent }: { position: number; duration: number; accent: string }) {
+function Scrubber({ position, duration, accent, drop }: { position: number; duration: number; accent: string; drop?: number | null }) {
   const [w, setW] = useState(1);
   const [drag, setDrag] = useState<number | null>(null);
   const g = useRef({ start: 0, x0: 0 });
@@ -64,6 +65,7 @@ function Scrubber({ position, duration, accent }: { position: number; duration: 
       <View style={{ height: drag != null ? 8 : 5, borderRadius: 4, backgroundColor: 'rgba(255,255,255,.2)', overflow: 'hidden' }}>
         <View style={{ height: '100%', width: `${(val / max) * 100}%`, backgroundColor: drag != null ? accent : '#fff' }} />
       </View>
+      {!!drop && duration > 0 && <View style={{ position: 'absolute', top: 8, left: `${(drop / max) * 100}%`, width: 3, height: drag != null ? 16 : 13, marginLeft: -1.5, borderRadius: 2, backgroundColor: '#ffcb83' }} />}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
         <Text style={{ color: 'rgba(255,255,255,.65)', fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{fmt(val)}</Text>
         <Text style={{ color: 'rgba(255,255,255,.65)', fontSize: 12.5, fontVariant: ['tabular-nums'] }}>-{fmt(Math.max(0, duration - val))}</Text>
@@ -115,6 +117,8 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
   const [panel, setPanel] = useState<'art' | 'lyrics' | 'queue'>('art');
   const [tools, setTools] = useState(false);
   const liked = useLiked(t?.id);
+  const beatInfo = useBeat(t?.id);
+  const drop = beatInfo?.drop ?? null;
   const c1 = pal?.c1 || '#3a2a4a', c2 = pal?.c2 || '#1a1030', accent = pal?.accent || C.accent;
   const label = { color: 'rgba(255,255,255,.55)', fontSize: 11, fontWeight: '800' as const, letterSpacing: 2.2 };
   const sleepLabel = s.sleep === 'track' ? 'Do końca' : s.sleep ? `${Math.max(1, Math.round((s.sleep - Date.now()) / 60000))} min` : 'Timer';
@@ -125,7 +129,7 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
       <View style={{ flex: 1, backgroundColor: '#000' }}>
         {t && <Image source={{ uri: t.artworkUrl }} blurRadius={60} style={{ position: 'absolute', inset: 0, opacity: .85 }} contentFit="cover" transition={300} />}
         <LinearGradient colors={[`${mix(c1, '#000', .35)}cc`, `${mix(c2, '#000', .6)}e6`, '#000000f2']} locations={[0, .55, 1]} style={{ position: 'absolute', inset: 0 }} />
-        {t && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
+        {t && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         <View style={{ flex: 1, paddingTop: ins.top + 4, paddingBottom: ins.bottom + 10, paddingHorizontal: 22 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Zwiń odtwarzacz" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -8 }}>
@@ -184,14 +188,15 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
                 </Pressable>
               </View>
               {tools && (
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                  <Key label={drop ? `Drop · ${fmt(drop)}` : 'Drop · …'} d="m13 3-8 11h7l-1 7 8-11h-7z" on={!!drop} accent={accent} onPress={() => { if (drop) { tap(true); void player.seek(Math.max(0, drop - 1.5)); } }} />
                   <Key label={`${s.rate}×`} d="M4.2 18a9 9 0 1 1 15.6 0H4.2zM12 14l4-5M6 13h1M12 6v1M17 13h1" on={s.rate !== 1} accent={accent} onPress={() => { tap(); player.cycleRate(); }} />
                   <Key label={sleepLabel} d="M20 15.5A8.8 8.8 0 0 1 8.5 4 8.8 8.8 0 1 0 20 15.5z" on={!!s.sleep} accent={accent} onPress={player.cycleSleep} />
                   {onCar && <Key label="WRUUM" d="m5 10 2-5h10l2 5M4 10h16l1 3v5H3v-5l1-3zM6 18v2M18 18v2M6 14h2M16 14h2" accent={accent} onPress={onCar} />}
                 </View>
               )}
               {!!s.error && <Text style={{ color: '#ff8a9c', fontSize: 13, marginTop: 8 }} numberOfLines={2}>{s.error}</Text>}
-              <View style={{ marginTop: 6 }}><Scrubber position={s.position} duration={s.duration} accent={accent} /></View>
+              <View style={{ marginTop: 6 }}><Scrubber position={s.position} duration={s.duration} accent={accent} drop={drop} /></View>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
                 <Pressable onPress={player.toggleShuffle} accessibilityLabel="Losowo" accessibilityState={{ selected: s.shuffle }} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
                   <ShuffleIcon color={s.shuffle ? accent : 'rgba(255,255,255,.75)'} />

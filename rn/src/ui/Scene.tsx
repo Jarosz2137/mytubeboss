@@ -145,7 +145,7 @@ function drawScene(c: SkCanvas, kind: string, s: St, w: number, h: number, color
   c.restore();
 }
 
-export function Scene({ id, playing, beat, color, color2, width, height }: { id: string; playing: boolean; beat: boolean; color: string; color2: string; width: number; height: number }) {
+export function Scene({ id, playing, beat, motion = 1, color, color2, width, height }: { id: string; playing: boolean; beat: boolean; motion?: number; color: string; color2: string; width: number; height: number }) {
   const kind = sceneFor(id);
   const weather = kind === 'rain' || kind === 'storm' || kind === 'drip' || kind === 'dots';
   const wind = WIND[kind] || 0;
@@ -154,6 +154,8 @@ export function Scene({ id, playing, beat, color, color2, width, height }: { id:
   const st = useSharedValue<St>({ elapsed: 0, resumeAt: 0, pauseAt: -1e9, wasPlaying: false, drawn: false, kick: 0, bass: 0, mid: 0, lastBolt: -9, bolt: null });
   const playSV = useSharedValue(playing), beatSV = useSharedValue(beat), colSV = useSharedValue(color), col2SV = useSharedValue(color2);
   const lv = useSharedValue<number[]>([0, 0, 0, 0, 0, 0, 0, 0]);
+  const motionSV = useSharedValue(motion);
+  useEffect(() => { motionSV.value = motion; }, [motion]);
   useEffect(() => { playSV.value = playing; }, [playing]);
   useEffect(() => { beatSV.value = beat; }, [beat]);
   useEffect(() => { colSV.value = color; col2SV.value = color2; st.modify((s) => { 'worklet'; s.drawn = false; return s; }); }, [color, color2]);
@@ -176,7 +178,7 @@ export function Scene({ id, playing, beat, color, color2, width, height }: { id:
       }
       const winding = weather && !play && s.elapsed < s.pauseAt + wind;
       if (!play && !winding && s.drawn) return s;
-      if (play || winding) s.elapsed += dtMs / 1000;
+      if (play || winding) s.elapsed += dtMs / 1000 * (beatSV.value ? motionSV.value : 1);
       const reactive = beatSV.value && play;
       const L = lv.value;
       const b = reactive ? (L[0] + L[1]) / 2 : 0, m = reactive ? (L[2] + L[3] + L[4]) / 3 : 0, hi = reactive ? (L[5] + L[6] + L[7]) / 3 : 0;

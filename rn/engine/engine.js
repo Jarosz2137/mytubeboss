@@ -5,6 +5,11 @@ import { serve, emit } from './bridge.js';
 import { coverColors } from '../../src/colors.js';
 import { readPlaylist, matchTracks } from '../../src/importer.js';
 import { getLyrics } from '../../src/lyrics.js';
+import { computeBeat } from '../../src/beatCompute.js';
+
+// Last few downloads kept in memory so BEAT can analyse the current track without sending it back.
+const recent = new Map();
+const remember = (id, parts, mime) => { recent.delete(id); recent.set(id, { parts, mime }); while (recent.size > 3) recent.delete(recent.keys().next().value); };
 
 const CHUNK = 256 * 1024; // bytes per message (base64 ~340 KB)
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -42,12 +47,24 @@ serve({
       }, 'WEB', ctrl.signal);
       const bytes = r.parts.reduce((n, p) => n + p.byteLength, 0);
       if (bytes < 10000) throw new Error('SABR: za mały plik (' + bytes + ' B)');
+      remember(id, r.parts, r.mime);
       return { mime: r.mime, bytes, chunks: sent };
     } finally { jobs.delete(jobId); }
   },
   cancel: (jobId) => { jobs.get(jobId)?.abort(); return true; },
   // Same palette code as Boss (3 cover colors + hybrid accent), computed on a canvas in the engine.
   coverColors: (url) => coverColors(url),
+  // BEAT like Boss: decode at 8 kHz mono, then the same computeBeat (drop, beat grid, energy structure).
+  analyse: async (id) => {
+    const job = recent.get(id);
+    if (!job) return null;
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const bytes = await new Blob(job.parts, { type: (job.mime || '').split(';')[0] }).arrayBuffer();
+    const decoded = await new OAC(1, 8000, 8000).decodeAudioData(bytes);
+    const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
+    const r = await computeBeat(channels, decoded.sampleRate, { yieldWork: true });
+    return { drop: Number.isFinite(r.drop) ? r.drop : null, bpm: r.grid?.bpm || null, structure: r.structure ? { duration: r.structure.duration, sections: r.structure.sections } : null };
+  },
   // Lyrics from LRCLIB (Boss lyrics.js): synced lines when available. Track in Boss shape.
   lyrics: (t) => getLyrics(t),
   // Like / unlike on YouTube Music.
