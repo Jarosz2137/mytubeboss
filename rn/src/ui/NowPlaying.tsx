@@ -14,7 +14,7 @@ import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
 import { shiftHex, usePalette } from './colors';
 import { DiscoveryLink } from './Discovery';
-import { SwipeDown } from './gestures';
+import { CardSheet } from './CardSheet';
 import { tap } from './haptics';
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
 import { pulse, useKick } from './kick';
@@ -216,7 +216,7 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
   const W = Math.min(width, 560) - 48;
   return (
     <Modal visible={visible && !!t} animationType="none" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
-     <SwipeDown onClose={onClose} both slide card capture={panel === 'art' && s.mode !== 'video'}>
+     <CardSheet onClose={onClose} enabled={panel === 'art' && s.mode !== 'video'}>
       <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
         <NpBackdrop uri={t?.artworkUrl} width={width} height={height} />
         <Blob color={c1} size={width * 1.3} style={{ top: height * .02, left: -width * .3 }} dur={18000} delay={0} />
@@ -320,7 +320,7 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
           )}
         </View>
       </View>
-     </SwipeDown>
+     </CardSheet>
      <SheetHost inPlayer c1={c1} />
     </Modal>
   );
