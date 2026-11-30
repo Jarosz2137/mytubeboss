@@ -1655,7 +1655,13 @@ function Scrubber() {
 
 // Background scene picked per song (same song = same scene), all react to --bass / --mid / --high.
 // 'grid' (synthwave floor) is out of the rotation for now; its code stays for a later revival.
-const SCENES = ['drip', 'rings', 'tunnel', 'hex', 'dots', 'prism'];
+const SCENES = ['drip', 'rings', 'tunnel', 'hex', 'dots', 'prism', 'rain'];
+// rain: night rain on a wet street. Thin slanted streaks fall to a floor under the cover and
+// leave small flat ripples there (farther = smaller and higher). Fixed pseudo-random drops.
+const RAIN = Array.from({ length: 44 }, (_, i) => {
+  const r = (n) => { const x = Math.sin(i * 57.31 + n * 21.73) * 43758.5453; return x - Math.floor(x); };
+  return { x: (r(1) - .5) * 1.15, z: r(2), period: 1.4 + r(3) * 1.2, offset: r(4) * 3 };
+});
 // drip: rain on a water surface seen from above. Fixed pseudo-random drops (same look every render).
 const DRIPS = Array.from({ length: 9 }, (_, i) => {
   const r = (n) => { const x = Math.sin(i * 91.17 + n * 13.37) * 43758.5453; return x - Math.floor(x); };
@@ -1792,6 +1798,26 @@ function GeometryScene({ kind, id }) {
             ctx.lineWidth=.8+2.4*(1-t);
             ctx.beginPath(); ctx.ellipse(cx,cy,rx,rx*.42,0,0,Math.PI*2); ctx.stroke();
           }
+        }
+      } else if (kind === 'rain') {
+        ctx.scale(1/unit/pulse,1/unit/pulse);
+        const top=-h*.48, boost=reactive ? 1+bass*.3+kick*.4 : 1;
+        for(const d of RAIN) {
+          const p=((elapsed+d.offset)%d.period)/d.period;
+          const depth=.35+.65*d.z;                 // 0.35 far .. 1 near
+          const floor=h*(.25+.32*d.z);            // relative to the scene centre (38% of height)
+          const x=d.x*w;
+          if (p<.72) {
+            const f=p/.72, y=top+(floor-top)*f, len=(26+30*depth);
+            ctx.globalAlpha=.75*depth;
+            ctx.lineWidth=1+1.1*depth;
+            ctx.beginPath(); ctx.moveTo(x+len*.18,y-len); ctx.lineTo(x,y); ctx.stroke();
+            continue;
+          }
+          const q=(p-.72)/.28, rx=(8+36*q)*depth*boost;
+          ctx.globalAlpha=Math.max(0,.95*(1-q))*depth*(reactive ? Math.min(1,.75+kick*.5) : .85);
+          ctx.lineWidth=.9+1.8*(1-q)*depth;
+          ctx.beginPath(); ctx.ellipse(x,floor,rx,rx*.28,0,0,Math.PI*2); ctx.stroke();
         }
       } else if (kind === 'dots') {
         ctx.scale(1/unit/pulse,1/unit/pulse);
