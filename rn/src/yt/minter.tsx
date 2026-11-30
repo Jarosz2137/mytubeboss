@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import minterHtml from './minterHtml';
+import { WEB_UA } from './yt.js';
 
 type Job = { binding: string; resolve: (v: { token: string; ttl: number }) => void; reject: (e: Error) => void };
 let job: Job | null = null;
@@ -41,6 +42,7 @@ export function MinterHost() {
         originWhitelist={['*']}
         javaScriptEnabled
         incognito
+        userAgent={WEB_UA}
         onMessage={(e) => {
           let m: any; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
           if (m.ready) { web.current?.injectJavaScript(`window.__mint(${JSON.stringify(j.binding)});true;`); return; }

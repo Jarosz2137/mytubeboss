@@ -19,6 +19,9 @@ Platform.shim.eval = (data, env) => {
 Platform.shim.sha1Hash = async (str) => sha1hex(str);
 
 const isNative = true;
+// One browser identity for everything YouTube sees, like Boss (its requests carried the WebView's UA):
+// the PO token is minted in a WebView with this UA, so the session and the stream must use it too.
+export const WEB_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 const CREDS_KEY = 'yt_oauth_creds';
 
 /* ---------------- fetch adapters ---------------- */
@@ -124,6 +127,7 @@ async function nativeFetch(input, init) {
   checkAbort(signal);
   applyAuth(headers, await authHeaders(url));
   if (binary && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['content-type'] = 'application/x-protobuf';
+  if (!Object.keys(headers).some((k) => k.toLowerCase() === 'user-agent') && /(^|\.)(youtube\.com|googlevideo\.com)(\/|:|$)/.test(url.split('/')[2] + '/')) headers['user-agent'] = WEB_UA;
   const priority=typeof init?.mtbPriority==='function'?init.mtbPriority:()=>/googlevideo\.com|\/youtubei\/v1\/player(?:[?/#]|$)/.test(url)?1:2;
   const release=await acquireHttp(signal,priority);
   try{
@@ -557,13 +561,13 @@ async function fetchDataSyncId(cookie) {
   } catch { return null; }
 }
 async function poToken(binding) {
-  const saved = (() => { try { return JSON.parse(Preferences.getSync('po') || 'null'); } catch { return null; } })();
+  const saved = (() => { try { return JSON.parse(Preferences.getSync('po2') || 'null'); } catch { return null; } })();
   if (saved && saved.binding === binding && saved.exp > Date.now() + 300000) return saved.token;
   const { mintPoToken } = require('./minter');
   const started = Date.now();
   const r = await mintPoToken(binding);
   const ttl = Math.min(Math.max(600, r.ttl), 6 * 3600) * 1000;
-  Preferences.setSync('po', JSON.stringify({ binding, token: r.token, exp: Date.now() + ttl }));
+  Preferences.setSync('po2', JSON.stringify({ binding, token: r.token, exp: Date.now() + ttl }));
   console.info('[PO] minted in', Date.now() - started, 'ms, valid', Math.round(ttl / 60000), 'min');
   return r.token;
 }
@@ -572,12 +576,13 @@ function session(withAccount) {
   return (async () => {
     const player_id = await getPlayerId();
     const cookie = withAccount ? (await Preferences.get({ key: COOKIE_KEY })).value || undefined : undefined;
-    const base = { player_id, fetch: nativeFetch, cache: ytCache, retrieve_player: true, lang: 'pl', location: 'PL', cookie };
+    const base = { player_id, fetch: nativeFetch, cache: ytCache, retrieve_player: true, lang: 'pl', location: 'PL', cookie, user_agent: WEB_UA };
     if (!withAccount) return Innertube.create({ ...base, generate_session_locally: false });
     const first = await Innertube.create({ ...base, generate_session_locally: false });
     const visitorData = first.session.context.client.visitorData;
     let binding = visitorData;
     if (cookie) { const ds = await fetchDataSyncId(cookie); if (ds) binding = ds; }
+    console.info('[PO] binding', cookie ? (binding !== visitorData ? 'konto (DataSync ID)' : 'visitorData — brak DataSync ID mimo konta') : 'visitorData (bez konta)');
     try {
       const po_token = await poToken(binding);
       poStatus = 'ok' + (cookie ? ' (konto)' : '');
@@ -751,7 +756,7 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
     if (!r.cut || (total && r.endMs >= total - 1500)) break;
     if (anonymous) throw new Error('SABR: limit gościa po ' + Math.round(bytes / 1024) + ' KB');
     if (n > 0 && (r.gained < 20000 || r.endMs <= startMs)) throw new Error('SABR: stanął po ' + Math.round(bytes / 1024) + ' KB (sps ' + sps + ')');
-    console.info('[SABR] session', n + 1, 'cut at', r.endMs, 'ms, continuing');
+    console.info('[SABR] session', n + 1, 'cut at', r.endMs, 'ms, sps', sps, Math.round(bytes / 1024), 'KB, continuing');
     startMs = r.endMs; snapshot = r.snapshot;
     const next = await loadInfo();
     cfg = { serverAbrStreamingUrl: next.serverAbrStreamingUrl, videoPlaybackUstreamerConfig: next.videoPlaybackUstreamerConfig };
