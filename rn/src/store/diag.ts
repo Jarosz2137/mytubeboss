@@ -20,11 +20,14 @@ export let live = { cpuPct: 0, mem: 0, js: 0, battery: -1, charging: false, ther
 async function sample(save: boolean) {
   let d;
   try { d = await DripAudio.diag(); } catch { return; }   // older binary: no diagnostics
+  // Wall time from the JS clock: the native uptime clock stops while the phone sleeps, so a sample
+  // taken on wake divided a normal CPU delta by a too-short time and showed 140-260%.
+  const wall = Date.now() / 1000;
   if (last) {
-    const dw = d.wall - last.wall;
+    const dw = wall - last.wall;
     if (dw > 0) live = { ...live, cpuPct: Math.max(0, ((d.cpu - last.cpu) / dw) * 100) };
   }
-  last = { cpu: d.cpu, wall: d.wall };
+  last = { cpu: d.cpu, wall };
   // Hermes heap (JS objects), to tell JS memory apart from native (images, Skia, audio, engine).
   const hs = (globalThis as any).HermesInternal?.getInstrumentedStats?.();
   const js = hs ? (hs.js_heapSize || hs.js_allocatedBytes || 0) / 1048576 : 0;
