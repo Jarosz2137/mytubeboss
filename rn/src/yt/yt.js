@@ -532,23 +532,28 @@ export async function related(videoId) {
 
 /* ---------------- streams ---------------- */
 
-// No BotGuard here (it needs a browser engine). Audio comes from the clients YouTube serves without a
-// PO token, in yt-dlp's order; the one that worked last goes first next time.
-export const AUDIO_CLIENTS = ['ANDROID_VR', 'TV', 'IOS', 'MWEB', 'WEB'];
+// No BotGuard here (it needs a browser engine). YouTube wants the signed-in account, so playback runs
+// on the account with the TV clients (cookies work there and they need no PO token, as in yt-dlp);
+// anonymous ANDROID_VR / IOS only as the last resort. The client that worked last goes first next time.
+const SIGNED_CLIENTS = ['TV', 'TV_SIMPLY', 'WEB_EMBEDDED'];
+const ANON_CLIENTS = ['ANDROID_VR', 'IOS'];
 export let poStatus = 'nie używany (bez WebKita)';
-let playPromise = null, lastClient = null;
-function resetPlaySession(){ playPromise = null; }
-// Separate anonymous session for playback (stream URLs are not tied to the account).
+let playPromise = null, anonPromise = null, lastClient = null;
+function resetPlaySession(){ playPromise = null; anonPromise = null; lastClient = null; }
+function session(withAccount) {
+  return (async () => {
+    const player_id = await getPlayerId();
+    const cookie = withAccount ? (await Preferences.get({ key: COOKIE_KEY })).value || undefined : undefined;
+    return Innertube.create({ player_id, fetch: nativeFetch, retrieve_player: true, lang: 'pl', location: 'PL', cookie, generate_session_locally: false });
+  })();
+}
 function getPlayYT() {
-  if (!playPromise) {
-    playPromise = (async () => {
-      const player_id = await getPlayerId();
-      return Innertube.create({ player_id, fetch: nativeFetch, retrieve_player: true, lang: 'pl', location: 'PL', generate_session_locally: false });
-    })();
-    const job = playPromise;
-    job.catch(() => { if (playPromise === job) playPromise = null; });
-  }
+  if (!playPromise) { const job = playPromise = session(true); job.catch(() => { if (playPromise === job) playPromise = null; }); }
   return playPromise;
+}
+function getAnonYT() {
+  if (!anonPromise) { const job = anonPromise = session(false); job.catch(() => { if (anonPromise === job) anonPromise = null; }); }
+  return anonPromise;
 }
 export const audioClient = () => lastClient;
 export function initPlaybackWarmup() { void getPlayYT().catch(() => {}); }
@@ -557,12 +562,15 @@ const uaFor = (client) => Constants?.CLIENTS?.[client]?.USER_AGENT;
 
 // Best AAC (m4a) audio-only stream: a direct googlevideo URL the native downloader fetches into a file.
 export async function audioSource(id, signal) {
-  const yt = await getPlayYT();
-  const order = lastClient ? [lastClient, ...AUDIO_CLIENTS.filter((c) => c !== lastClient)] : AUDIO_CLIENTS;
+  await getYT().catch(() => {}); // sets the account cookie the request headers are signed with
+  const signed = !!currentCookie;
+  const all = (signed ? SIGNED_CLIENTS.map((c) => [c, true]) : []).concat(ANON_CLIENTS.map((c) => [c, false]));
+  const order = lastClient ? [...all.filter(([c]) => c === lastClient), ...all.filter(([c]) => c !== lastClient)] : all;
   const errs = [];
-  for (const client of order) {
+  for (const [client, account] of order) {
     checkAbort(signal);
     try {
+      const yt = account ? await getPlayYT() : await getAnonYT();
       const f = await yt.getStreamingData(id, { type: 'audio', quality: 'best', format: 'mp4', client });
       if (!f?.url) throw new Error('brak URL');
       const bytes = Number(f.content_length) || 0;
@@ -572,14 +580,14 @@ export async function audioSource(id, signal) {
       const ua = uaFor(client);
       if (ua) headers['User-Agent'] = ua;
       lastClient = client;
-      console.info('[audio]', id, client, f.itag, bytes, 'B');
+      console.info('[audio]', id, client, account ? 'konto' : 'anonim', f.itag, bytes, 'B');
       return { url, headers, mime: f.mime_type || 'audio/mp4', bytes, client };
     } catch (e) {
       if (e?.name === 'AbortError') throw e;
       errs.push(client + ': ' + String(e?.message || e).slice(0, 80));
     }
   }
-  throw new Error('audio: ' + errs.join(' | '));
+  throw new Error('audio' + (signed ? '' : ' (niezalogowany)') + ': ' + errs.join(' | '));
 }
 
 export async function streamUrl(id, mode, client) {
