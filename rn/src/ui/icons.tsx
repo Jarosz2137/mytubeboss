@@ -38,3 +38,15 @@ export const RepeatIcon = ({ size = 24, color, width = 1.8 }: P) => (
 export const SparkIcon = ({ size = 14, color, width = 1.6 }: P) => (
   <Svg {...base(size, color, width)}><Path d="M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3z" /></Svg>
 );
+export const DownloadIcon = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><Path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" /></Svg>
+);
+export const PlusIcon = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round"><Path d="M12 5v14M5 12h14" /></Svg>
+);
+export const ChevronDown = ({ size = 28, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><Path d="m5 9 7 7 7-7" /></Svg>
+);
+export const ChevronBack = ({ size = 26, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><Path d="M15 5 8 12l7 7" /></Svg>
+);

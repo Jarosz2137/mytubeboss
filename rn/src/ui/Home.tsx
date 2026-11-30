@@ -12,7 +12,7 @@ import { Wordmark } from './Wordmark';
 import { C } from './theme';
 import { usePlayer } from './usePlayer';
 
-function Card({ t, list }: { t: Track; list: Track[] }) {
+export function Card({ t, list }: { t: Track; list: Track[] }) {
   return (
     <Pressable onPress={() => openItem(t, list)} style={({ pressed }) => [{ width: 150 }, pressed && { transform: [{ scale: .94 }] }]} accessibilityRole="button" accessibilityLabel={t.title}>
       <View style={{ shadowColor: '#000', shadowOpacity: .55, shadowRadius: 12, shadowOffset: { width: 0, height: 10 } }}>

@@ -1,0 +1,46 @@
+// Gestures without native libraries (OTA-safe): swipe down to close a sheet, swipe from the left
+// edge to go back, like iOS. Movement is transform-only on the native driver.
+import { useEffect, useMemo, useRef } from 'react';
+import { Animated, BackHandler, Dimensions, PanResponder, type ViewStyle } from 'react-native';
+
+export function SwipeDown({ onClose, children, style }: { onClose: () => void; children: React.ReactNode; style?: ViewStyle }) {
+  const y = useRef(new Animated.Value(0)).current;
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+    onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > 130 || g.vy > 1.1) {
+        Animated.timing(y, { toValue: Dimensions.get('window').height, duration: 200, useNativeDriver: true }).start(() => { onClose(); y.setValue(0); });
+      } else Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(y, { toValue: 0, useNativeDriver: true }).start(),
+  }), [onClose, y]);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+    return () => sub.remove();
+  }, [onClose]);
+  return <Animated.View {...pan.panHandlers} style={[{ flex: 1, transform: [{ translateY: y }] }, style]}>{children}</Animated.View>;
+}
+
+export function SwipeBack({ onBack, children }: { onBack: () => void; children: React.ReactNode }) {
+  const x = useRef(new Animated.Value(0)).current;
+  const w = Dimensions.get('window').width;
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (e, g) => g.x0 < 28 && g.dx > 8 && Math.abs(g.dx) > Math.abs(g.dy),
+    onPanResponderMove: (_, g) => x.setValue(Math.max(0, g.dx)),
+    onPanResponderRelease: (_, g) => {
+      if (g.dx > w * .33 || g.vx > .8) Animated.timing(x, { toValue: w, duration: 180, useNativeDriver: true }).start(() => { onBack(); x.setValue(0); });
+      else Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 2 }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(),
+  }), [onBack, x, w]);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onBack(); return true; });
+    return () => sub.remove();
+  }, [onBack]);
+  return (
+    <Animated.View {...pan.panHandlers} style={{ position: 'absolute', inset: 0, transform: [{ translateX: x }], shadowColor: '#000', shadowOpacity: .5, shadowRadius: 16 }}>
+      {children}
+    </Animated.View>
+  );
+}

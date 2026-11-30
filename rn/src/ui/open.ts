@@ -7,7 +7,7 @@ export function openItem(t: Track, list: Track[]) {
   if (isPlayableKind(t.kind)) {
     const queue = list.filter((x) => isPlayableKind(x.kind));
     void player.playQueue(queue, Math.max(0, queue.findIndex((x) => x.id === t.id)));
-  } else if (t.kind === 'playlist' || t.kind === 'album') {
+  } else if (t.kind === 'playlist' || t.kind === 'album' || t.id.startsWith('local:')) {
     nav.open({ type: 'collection', id: t.id, title: t.title });
   }
 }

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 
 export type Tab = 'home' | 'search' | 'library';
-export type Screen = { type: 'collection'; id: string; title: string };
+export type Screen = { type: 'collection' | 'local' | 'downloads' | 'dripped' | 'dna'; id: string; title: string };
 
 let state = { tab: 'home' as Tab, stack: [] as Screen[] };
 const subs = new Set<() => void>();

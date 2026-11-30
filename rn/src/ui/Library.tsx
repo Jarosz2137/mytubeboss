@@ -1,23 +1,56 @@
+// Library laid out like Boss: big title, login card (when signed out), the tile grid, phone playlists,
+// account sections (rows for track lists, cover shelves for the rest), account buttons, version line.
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { GoogleLogin } from '../engine/GoogleLogin';
-import type { Section } from '../sources/MusicSource';
-import { YouTubeSource, youtubeAccount } from '../sources/YouTubeSource';
-import { ErrorNote, Loading, SectionTitle, TrackRow, st } from './bits';
 import { otaStatus } from '../ota';
-import { smartAccentOn, toggleSmartAccent } from './colors';
+import type { Section, Track } from '../sources/MusicSource';
+import { YouTubeSource, youtubeAccount } from '../sources/YouTubeSource';
+import { useLocalLists } from '../store/local';
+import { BigTitle } from './BigTitle';
+import { ErrorNote, Loading, SectionTitle, TrackRow } from './bits';
+import { smartAccentOn, toggleSmartAccent, usePalette } from './colors';
+import { Card } from './Home';
+import { LibraryTiles } from './LibraryTiles';
+import { nav } from './nav';
 import { openItem } from './open';
+import { ImportSheet } from './screens/ImportSheet';
 import { C } from './theme';
+import { newPlaylistPrompt } from './trackMenu';
+import { usePlayer } from './usePlayer';
+
+const playable = (t: Track) => !t.kind || t.kind === 'song' || t.kind === 'video';
+
+function Primary({ label, onPress, c1, c2, icon, disabled }: { label: string; onPress: () => void; c1: string; c2: string; icon?: React.ReactNode; disabled?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} style={({ pressed }) => [{ borderRadius: 12, overflow: 'hidden', alignSelf: 'stretch', shadowColor: c1, shadowOpacity: .5, shadowRadius: 12, shadowOffset: { width: 0, height: 8 } }, pressed && { transform: [{ scale: .96 }] }, disabled && { opacity: .45 }]}>
+      <LinearGradient colors={[c1, c2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingVertical: 13, paddingHorizontal: 22 }}>
+        {icon}<Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>{label}</Text>
+      </LinearGradient>
+    </Pressable>
+  );
+}
+const GoogleG = () => (
+  <Svg width={18} height={18} viewBox="0 0 24 24"><Path fill="#fff" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3ZM12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22Zm-5.6-8a6 6 0 0 1 0-3.9V7.5H3.1a10 10 0 0 0 0 9.1L6.4 14Zm5.6-8c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.5L6.4 10C7.2 7.7 9.4 6 12 6Z" /></Svg>
+);
 
 export function Library({ ready }: { ready: boolean }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [sections, setSections] = useState<Section[] | null>(null);
   const [login, setLogin] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [cookie, setCookie] = useState('');
   const [err, setErr] = useState('');
   const [smart, setSmart] = useState(smartAccentOn);
+  const lists = useLocalLists();
+  const p = usePlayer();
+  const pal = usePalette(p.queue[p.index]?.artworkUrl);
+  const c1 = pal?.c1 || C.c1, c2 = pal?.c2 || C.c2;
   const taps = useRef<number[]>([]);
   const tap = () => {
     const now = Date.now();
@@ -35,42 +68,79 @@ export function Library({ ready }: { ready: boolean }) {
     } catch (e: any) { setErr(e?.message || String(e)); }
   };
   useEffect(() => { if (ready) void refresh(); }, [ready]);
-
   const signIn = async (c: string) => {
     setErr('');
-    try { await youtubeAccount.signInWithCookie(c); await refresh(); } catch (e: any) { setErr(e?.message || String(e)); }
+    try { await youtubeAccount.signInWithCookie(c); setCookie(''); await refresh(); } catch (e: any) { setErr(e?.message || String(e)); }
   };
+  const signOut = async () => { await youtubeAccount.signOut(); setSections(null); setSignedIn(false); };
+  const openLocal = (id: string) => { const l = lists.find((x) => x.id === id); nav.open({ type: 'collection', id, title: l?.title || 'Playlista' }); };
+  const ghost = (label: string, onPress: () => void) => (
+    <Pressable onPress={onPress} style={{ paddingVertical: 10, paddingHorizontal: 14 }}><Text style={{ color: C.dim, fontSize: 14 }}>{label}</Text></Pressable>
+  );
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 160 }}>
-      <Text style={[st.section, { fontSize: 30, marginTop: 12 }]}>Biblioteka</Text>
+    <ScrollView contentContainerStyle={{ paddingBottom: 170 }}>
+      <BigTitle c1={c1}>Biblioteka</BigTitle>
       {signedIn === null && !err && <Loading />}
       {signedIn === false && (
-        <View style={{ paddingHorizontal: 16, gap: 12 }}>
-          <Text style={{ color: C.sub }}>Zaloguj się kontem YouTube, żeby mieć swoje playlisty, polubione i pełne utwory.</Text>
-          <Pressable style={st.btn} onPress={() => setLogin(true)}><Text style={st.btnT}>Zaloguj przez Google</Text></Pressable>
-          <TextInput value={cookie} onChangeText={setCookie} placeholder="albo wklej cookie" placeholderTextColor={C.sub}
-            autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => cookie && signIn(cookie.trim())}
-            style={{ minHeight: 44, borderRadius: 12, backgroundColor: C.card, color: C.text, paddingHorizontal: 14 }} />
+        <View style={{ marginHorizontal: 16, marginBottom: 16, backgroundColor: C.card, borderRadius: 16, padding: 22, alignItems: 'center', gap: 14 }}>
+          <Text style={{ color: C.sub, lineHeight: 21, textAlign: 'center', fontSize: 15 }}>Zaloguj się swoim kontem Google, a apka pokaże twoje playlisty, polubione i spersonalizowaną główną.</Text>
+          <Primary label="Zaloguj przez Google" icon={<GoogleG />} c1={c1} c2={c2} onPress={() => setLogin(true)} />
+          <Text style={{ color: C.dim, fontSize: 12.5, lineHeight: 18, textAlign: 'center' }}>Logujesz się bezpośrednio w Google. Sesja zostaje tylko w tym telefonie, nikt inny jej nie widzi.</Text>
+          <Pressable onPress={() => setManual(!manual)}><Text style={{ color: C.sub, fontSize: 14 }}>{manual ? '▾' : '▸'} Zaloguj ręcznie (wklejenie cookies)</Text></Pressable>
+          {manual && (
+            <View style={{ alignSelf: 'stretch', gap: 10 }}>
+              <TextInput value={cookie} onChangeText={setCookie} placeholder="SAPISID=...; __Secure-3PAPISID=...; ..." placeholderTextColor={C.dim}
+                autoCapitalize="none" autoCorrect={false} multiline
+                style={{ minHeight: 88, borderRadius: 12, backgroundColor: C.card2, color: C.text, padding: 12, fontSize: 13 }} />
+              <Primary label="Zaloguj" c1={c1} c2={c2} disabled={!cookie.trim()} onPress={() => void signIn(cookie.trim())} />
+              <Text style={{ color: C.dim, fontSize: 12, textAlign: 'center' }}>Cookies zostają tylko w telefonie. Kto je ma, ten ma dostęp do konta.</Text>
+            </View>
+          )}
         </View>
       )}
       {!!err && <ErrorNote msg={err} onRetry={refresh} />}
-      {signedIn && !sections && <Loading />}
-      {sections?.map((s, si) => (
-        <View key={s.title + si}>
-          <SectionTitle>{s.title}</SectionTitle>
-          {s.items.map((t, i) => <TrackRow key={t.id + i} t={t} onPress={() => openItem(t, s.items)} />)}
+      <LibraryTiles signedIn={!!signedIn} c1={c1}
+        onLiked={() => nav.open({ type: 'collection', id: 'LM', title: 'Polubione' })}
+        onDownloads={() => nav.open({ type: 'downloads', id: 'downloads', title: 'Pobrane' })}
+        onImport={() => setImporting(true)}
+        onNew={() => newPlaylistPrompt(openLocal)}
+        onDripped={() => nav.open({ type: 'dripped', id: 'dripped', title: 'Dripped' })}
+        onDna={() => nav.open({ type: 'dna', id: 'dna', title: 'Music DNA' })} />
+      {lists.length > 0 && (
+        <View>
+          <SectionTitle c1={c1} c2={c2}>Playlisty w telefonie</SectionTitle>
+          <FlatList horizontal data={lists} keyExtractor={(l) => l.id} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 16 }}
+            renderItem={({ item }) => <Card t={{ id: item.id, title: item.title, artist: `${item.tracks.length} utw. · w telefonie`, artworkUrl: item.tracks[0]?.artworkUrl, source: 'youtube', kind: 'playlist' }} list={[]} />} />
         </View>
-      ))}
-      {signedIn && (
-        <Pressable onPress={async () => { await youtubeAccount.signOut(); setSections(null); setSignedIn(false); }} style={{ padding: 16 }}>
-          <Text style={{ color: C.sub }}>Wyloguj</Text>
-        </Pressable>
       )}
-      <Text onPress={tap} style={{ color: C.line, fontSize: 12, textAlign: 'center', marginTop: 24, paddingVertical: 8 }}>Dripring · {audio} · silnik {ready ? 'gotowy' : 'startuje'}{smart ? ' · akcent+' : ''}{'\n'}wersja {otaStatus().running}{otaStatus().ready ? ` · nowa ${otaStatus().ready} po restarcie` : ''}</Text>
+      {signedIn && !sections && <Loading />}
+      {sections?.map((s, si) => {
+        const tracks = s.items.filter(playable);
+        const rows = tracks.length >= s.items.length * .7;
+        return (
+          <View key={s.title + si}>
+            <SectionTitle c1={c1} c2={c2}>{s.title}</SectionTitle>
+            {rows
+              ? tracks.slice(0, 12).map((t, i) => <TrackRow key={t.id + i} t={t} onPress={() => openItem(t, tracks)} />)
+              : <FlatList horizontal data={s.items} keyExtractor={(t, i) => t.id + i} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 16 }}
+                  renderItem={({ item }) => <Card t={item} list={s.items} />} />}
+          </View>
+        );
+      })}
+      {signedIn && (
+        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', margin: 16, marginTop: 24 }}>
+          {ghost('Zmień konto', async () => { await signOut(); setLogin(true); })}
+          {ghost('Wyloguj', () => void signOut())}
+        </View>
+      )}
+      <Text onPress={tap} style={{ color: C.dim, fontSize: 11, lineHeight: 16, fontFamily: 'Menlo', textAlign: 'center', marginTop: 16, paddingVertical: 8, paddingHorizontal: 16 }}>
+        Dripring · {audio} · silnik {ready ? 'gotowy' : 'startuje'}{smart ? ' · akcent+' : ''}{'\n'}wersja {otaStatus().running}{otaStatus().ready ? ` · nowa ${otaStatus().ready} po restarcie` : ''}
+      </Text>
       <GoogleLogin visible={login}
         onDone={(c) => { setLogin(false); void signIn(c); }}
         onCancel={(e) => { setLogin(false); if (e && e.message !== 'cancelled') setErr(e.message); }} />
+      <ImportSheet visible={importing} onClose={() => setImporting(false)} onDone={(id) => { setImporting(false); openLocal(id); }} />
     </ScrollView>
   );
 }

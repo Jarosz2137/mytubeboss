@@ -1,0 +1,106 @@
+// Music DNA (Boss MusicDNAView): patterns from the phone's own listening history, no guessing.
+import { LinearGradient } from 'expo-linear-gradient';
+import { useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import Svg, { Circle, G, Line } from 'react-native-svg';
+
+import { buildMusicDNA } from '../../lib/musicDNA';
+import * as player from '../../player/player';
+import { useHistory } from '../../store/history';
+import { BackBar } from '../BackBar';
+import { BigTitle } from '../BigTitle';
+import { C } from '../theme';
+import { HourBars, Kicker, RankRow, rowTrack } from './Stats';
+
+const DNA = '#c3a2ff';
+const box = { backgroundColor: 'rgba(255,255,255,.035)', borderWidth: 1, borderColor: 'rgba(255,255,255,.09)', borderRadius: 16, padding: 15 } as const;
+const H = ({ children }: { children: string }) => <Text style={{ color: '#fff', fontSize: 21, fontWeight: '700', letterSpacing: -.4, marginTop: 22, marginBottom: 12 }}>{children}</Text>;
+
+export function MusicDNA() {
+  const rows = useHistory();
+  const [range, setRange] = useState(30);
+  const d = buildMusicDNA(rows, range);
+  const metrics: [string, number, string, string][] = [['Różnorodność', d.variety, 'Unikalne utwory / odtworzenia', '#c3a2ff'], ['Powroty', d.repeat, 'Czas kolejnych odsłuchów tych samych utworów', '#ffba78'], ['Nocny rytm', d.night, 'Czas sesji rozpoczętych między 22:00 a 06:00', '#75d9e3']];
+  const desc = d.plays < 5 ? 'Potrzeba co najmniej 5 odsłuchów, aby opisać wzorzec.' : d.title === 'Powracający' ? 'Dużą część czasu poświęcasz kolejnym odsłuchom znanych utworów.' : d.title === 'Odkrywca' ? 'W tym okresie często wybierasz różne utwory.' : 'Łączysz powroty do muzyki z różnorodnymi wyborami.';
+  const core = d.ranked.slice(0, 12).map(rowTrack);
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 170 }}>
+      <BackBar />
+      <Kicker color={DNA}>DRIPPED / MUSIC DNA</Kicker>
+      <BigTitle c1={DNA}>Twój kod muzyczny.</BigTitle>
+      <View style={{ paddingHorizontal: 16 }}>
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
+          {([[7, '7 dni'], [30, '30 dni'], [0, 'Całość']] as [number, string][]).map(([n, l]) => (
+            <Pressable key={n} onPress={() => setRange(n)} accessibilityState={{ selected: range === n }}
+              style={{ flex: 1, minHeight: 36, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center', borderColor: range === n ? '#a68bd5' : 'rgba(255,255,255,.1)', backgroundColor: range === n ? '#30253e' : 'transparent' }}>
+              <Text style={{ color: range === n ? '#f5eaff' : C.sub, fontSize: 13, fontWeight: '700' }}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {!d.plays ? (
+          <View style={box}>
+            <Text style={{ color: '#fff', fontWeight: '700', marginBottom: 6 }}>Twój profil dopiero powstaje.</Text>
+            <Text style={{ color: C.sub, fontSize: 13, lineHeight: 19 }}>Posłuchaj kilku utworów przez co najmniej 30 sekund. DNA wykorzystuje zapisane odsłuchy, nie przypuszczenia.</Text>
+          </View>
+        ) : (
+          <>
+            <View style={{ borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: '#59476f' }}>
+              <LinearGradient colors={['#30233f', '#191925']} locations={[0, .72]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingTop: 20, paddingHorizontal: 17, paddingBottom: 14 }}>
+                <Svg width={160} height={144} viewBox="0 0 180 144" style={{ position: 'absolute', right: -16, top: -2, opacity: .55 }}>
+                  {Array.from({ length: 15 }, (_, i) => { const y = 9 + i * 9, x = 90 + 46 * Math.sin(i * .48), z = 180 - x; return <G key={i}><Line x1={x} y1={y} x2={z} y2={y} stroke="#b49aff" opacity={.22} /><Circle cx={x} cy={y} r={3.5} fill="#b49aff" /><Circle cx={z} cy={y} r={3} fill="#e1c4ff" opacity={.7} /></G>; })}
+                </Svg>
+                <View style={{ maxWidth: '76%', minHeight: 140 }}>
+                  <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 1.4, color: DNA }}>SYGNATURA ODSŁUCHÓW</Text>
+                  <Text style={{ color: '#fff', fontSize: 27, fontWeight: '800', letterSpacing: -1, marginTop: 9, marginBottom: 8 }}>{d.title}</Text>
+                  <Text style={{ color: '#c6bbd1', fontSize: 13, lineHeight: 19 }}>{desc}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,.1)', paddingTop: 12, marginTop: 12 }}>
+                  {([[d.unique, 'utworów'], [d.plays, 'odsłuchów'], [d.days, 'aktywnych dni']] as [number, string][]).map(([b, s]) => (
+                    <View key={s} style={{ flex: 1, gap: 4 }}><Text style={{ color: '#fff', fontSize: 25, fontWeight: '800' }}>{b}</Text><Text style={{ color: '#c6bbd1', fontSize: 11 }}>{s}</Text></View>
+                  ))}
+                </View>
+              </LinearGradient>
+            </View>
+            <H>Wzorce słuchania</H>
+            <View style={[box, { gap: 14 }]}>
+              {metrics.map(([label, val, note, color]) => (
+                <View key={label} style={{ gap: 6 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: '#fff', fontWeight: '700' }}>{label}</Text><Text style={{ color: '#fff', fontWeight: '800' }}>{val}%</Text></View>
+                  <View style={{ height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.08)' }}><View style={{ height: 6, borderRadius: 3, width: `${val}%`, backgroundColor: color }} /></View>
+                  <Text style={{ color: C.dim, fontSize: 11.5 }}>{note}</Text>
+                </View>
+              ))}
+            </View>
+            <H>Twój rytm dnia</H>
+            <View style={[box, { gap: 10 }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <Text style={{ color: C.sub }}>Najwięcej czasu</Text><Text style={{ color: '#fff', fontSize: 22, fontWeight: '800' }}>{String(d.peak).padStart(2, '0')}:00</Text>
+              </View>
+              <HourBars hours={d.hours} peak={d.peak} c1={DNA} labels={['00:00', '06:00', '12:00', '18:00', '23:00']} />
+              <Text style={{ color: C.dim, fontSize: 11.5 }}>Według godziny rozpoczęcia sesji.</Text>
+            </View>
+            {d.artists.length > 0 && (<>
+              <H>Twoja orbita</H>
+              <View style={[box, { gap: 10 }]}>
+                {d.artists.map((x, i) => (
+                  <View key={x.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <Text style={{ color: DNA, fontWeight: '800', width: 24 }}>{String(i + 1).padStart(2, '0')}</Text>
+                    <View style={{ flex: 1 }}><Text style={{ color: '#fff', fontWeight: '600' }} numberOfLines={1}>{x.name}</Text><Text style={{ color: C.dim, fontSize: 12 }}>{Math.round(x.sec / 60)} min</Text></View>
+                    <Text style={{ color: '#fff', fontWeight: '800' }}>{x.share}%</Text>
+                  </View>
+                ))}
+              </View>
+            </>)}
+            {d.ranked.length > 0 && (<>
+              <H>Twój rdzeń</H>
+              <View style={{ gap: 6 }}>
+                {d.ranked.slice(0, 5).map((t, i) => <RankRow key={t.id} rankColor={DNA} rank={String(i + 1).padStart(2, '0')} title={t.title} sub={t.subtitle} thumb={t.thumb} n={`${t.plays}×`} onPress={() => void player.playQueue(core, i)} />)}
+              </View>
+            </>)}
+          </>
+        )}
+        <Text style={{ color: C.dim, fontSize: 11.5, lineHeight: 17, marginTop: 18 }}>Dane lokalne z Dripped. Wzorce dotyczą wybranego okresu, nie określają gatunków ani osobowości. Odsłuch kwalifikowany po 30 sekundach.</Text>
+      </View>
+    </ScrollView>
+  );
+}

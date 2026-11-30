@@ -1,8 +1,10 @@
+import type React from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Track } from '../sources/MusicSource';
+import { trackMenu } from './trackMenu';
 import { C } from './theme';
 
 export function Cover({ uri, size, radius = 8 }: { uri?: string; size: number; radius?: number }) {
@@ -12,9 +14,10 @@ export function Cover({ uri, size, radius = 8 }: { uri?: string; size: number; r
   );
 }
 
-export function TrackRow({ t, onPress, active, glass }: { t: Track; onPress: () => void; active?: boolean; glass?: boolean }) {
+export function TrackRow({ t, onPress, active, glass, onLongPress, right }: { t: Track; onPress: () => void; active?: boolean; glass?: boolean; onLongPress?: () => void; right?: React.ReactNode }) {
+  const playable = !t.kind || t.kind === 'song' || t.kind === 'video';
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [glass ? st.qpRow : st.row, pressed && { backgroundColor: 'rgba(255,255,255,.06)' }]} accessibilityRole="button" accessibilityLabel={`${t.title}, ${t.artist}`}>
+    <Pressable onPress={onPress} onLongPress={onLongPress || (playable ? () => trackMenu(t) : undefined)} delayLongPress={350} style={({ pressed }) => [glass ? st.qpRow : st.row, pressed && { backgroundColor: 'rgba(255,255,255,.06)' }]} accessibilityRole="button" accessibilityLabel={`${t.title}, ${t.artist}`}>
       <View style={glass ? st.coverShadow : undefined}>
         <Cover uri={t.artworkUrl} size={glass ? 50 : 48} radius={t.kind === 'artist' ? 25 : glass ? 9 : 6} />
       </View>
@@ -22,6 +25,7 @@ export function TrackRow({ t, onPress, active, glass }: { t: Track; onPress: () 
         <Text style={[st.title, active && { color: C.accent }]} numberOfLines={1}>{t.title}</Text>
         <Text style={st.sub} numberOfLines={1}>{t.artist}</Text>
       </View>
+      {right}
     </Pressable>
   );
 }

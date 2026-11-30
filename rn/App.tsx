@@ -12,6 +12,11 @@ import { nav, useNav, type Tab } from './src/ui/nav';
 import { NowPlaying } from './src/ui/NowPlaying';
 import { Search } from './src/ui/Search';
 import { checkOta } from './src/ota';
+import './src/store/history';
+import { SwipeBack } from './src/ui/gestures';
+import { Downloads } from './src/ui/screens/Downloads';
+import { Dripped } from './src/ui/screens/Dripped';
+import { MusicDNA } from './src/ui/screens/MusicDNA';
 import { loadFlags } from './src/ui/colors';
 import { HomeIcon, LibraryIcon, SearchIcon } from './src/ui/icons';
 import { C } from './src/ui/theme';
@@ -35,7 +40,16 @@ function Shell() {
         <View style={{ flex: 1, display: tab === 'home' && !top ? 'flex' : 'none' }}><Home ready={ready} /></View>
         <View style={{ flex: 1, display: tab === 'search' && !top ? 'flex' : 'none' }}><Search /></View>
         <View style={{ flex: 1, display: tab === 'library' && !top ? 'flex' : 'none' }}><Library ready={ready} /></View>
-        {top && <Collection key={top.id} id={top.id} title={top.title} />}
+        {top && (
+          <SwipeBack key={top.type + top.id + stack.length} onBack={nav.back}>
+            <View style={{ flex: 1, backgroundColor: C.bg }}>
+              {top.type === 'collection' && <Collection id={top.id} title={top.title} />}
+              {top.type === 'downloads' && <Downloads />}
+              {top.type === 'dripped' && <Dripped />}
+              {top.type === 'dna' && <MusicDNA />}
+            </View>
+          </SwipeBack>
+        )}
       </View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: ins.bottom, backgroundColor: 'rgba(14,14,16,.94)' }}>
         <MiniPlayer onOpen={() => setNp(true)} />

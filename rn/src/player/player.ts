@@ -2,6 +2,7 @@
 // Sources only resolve audio to a local file; this file decides what plays when.
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { downloadTrack } from '../engine/download';
+import { noteDownload } from '../store/downloads';
 import type { Track } from '../sources/MusicSource';
 
 export type PlayerState = {
@@ -32,6 +33,7 @@ async function loadIndex(i: number, autoplay = true) {
   set({ index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
   try {
     const { file } = await downloadTrack(t.id, (b) => { if (seq === loadSeq) set({ progress: b }); });
+    noteDownload(t, file);
     if (seq !== loadSeq) return; // user skipped meanwhile
     const duration = await DripAudio.load(file, { title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl });
     if (seq !== loadSeq) return;
@@ -46,7 +48,7 @@ async function loadIndex(i: number, autoplay = true) {
 // Download the next track in the background so the switch is instant.
 function prefetch(i: number) {
   const t = state.queue[i];
-  if (t) downloadTrack(t.id).catch(() => {});
+  if (t) downloadTrack(t.id).then((d) => noteDownload(t, d.file)).catch(() => {});
 }
 
 export function playQueue(queue: Track[], start = 0) {

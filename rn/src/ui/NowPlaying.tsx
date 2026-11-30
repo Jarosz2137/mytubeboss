@@ -7,8 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as player from '../player/player';
 import { Cover } from './bits';
+import { SwipeDown } from './gestures';
 import { usePalette } from './colors';
-import { NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
+import { ChevronDown, NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
 import { C, fmt } from './theme';
 import { usePlayer } from './usePlayer';
 
@@ -29,12 +30,18 @@ export function NowPlaying({ visible, onClose }: { visible: boolean; onClose: ()
   const c1 = pal?.c1 || '#3a2a4a', accent = pal?.accent || C.accent;
   const label = { color: 'rgba(255,255,255,.55)', fontSize: 11, fontWeight: '800' as const, letterSpacing: 2.2 };
   return (
-    <Modal visible={visible && !!t} animationType="slide" onRequestClose={onClose} presentationStyle="fullScreen">
+    <Modal visible={visible && !!t} animationType="slide" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
+     <SwipeDown onClose={onClose}>
       <LinearGradient colors={[mix(c1, '#0b0a10', .35), mix(c1, '#0b0a10', .78), '#0b0a10']} locations={[0, .55, 1]}
         style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 12, paddingHorizontal: 24 }}>
-        <Pressable onPress={onClose} hitSlop={14} accessibilityLabel="Zwiń" style={{ alignSelf: 'center', padding: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Zwiń odtwarzacz"
+            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -8 }}>
+            <ChevronDown color="#fff" />
+          </Pressable>
           <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.3)' }} />
-        </Pressable>
+          <View style={{ width: 44 }} />
+        </View>
         {t && (
           <>
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -89,6 +96,7 @@ export function NowPlaying({ visible, onClose }: { visible: boolean; onClose: ()
           </>
         )}
       </LinearGradient>
+     </SwipeDown>
     </Modal>
   );
 }
