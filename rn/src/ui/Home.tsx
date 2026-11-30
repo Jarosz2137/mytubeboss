@@ -19,7 +19,7 @@ export function Card({ t, list }: { t: Track; list: Track[] }) {
         <Cover uri={t.artworkUrl} size={150} radius={t.kind === 'artist' ? 75 : 16} />
       </View>
       <Text style={[st.title, { fontSize: 14, fontWeight: '600', marginTop: 10 }]} numberOfLines={1}>{t.title}</Text>
-      <Text style={[st.sub, { fontSize: 13 }]} numberOfLines={1}>{t.artist}</Text>
+      <Text style={[st.sub, { fontSize: 13 }]} numberOfLines={1}>{t.kind === 'artist' ? 'Wykonawca' : t.artist}</Text>
     </Pressable>
   );
 }
