@@ -51,7 +51,7 @@ export function Home({ ready, onLoaded }: { ready: boolean; onLoaded?: () => voi
             <Text style={{ color: 'rgba(255,255,255,.75)', fontSize: 15, fontWeight: '700', letterSpacing: .3 }}>{greeting()}</Text>
             <Wordmark size={36} />
           </View>
-          <View style={{ marginRight: -6 }}><Emblem size={112} c1={pal?.c1} c2={pal?.c2} c3={pal?.c3} /></View>
+          <View style={{ marginRight: -6 }}><Emblem size={112} c1={pal?.c1} c2={pal?.c2} c3={pal?.c3} beat /></View>
         </View>
         {!!p.queue[p.index] && (
           <View style={{ marginTop: 14, alignSelf: 'flex-start', maxWidth: '86%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(255,255,255,.07)', borderWidth: .5, borderColor: 'rgba(255,255,255,.12)' }}>

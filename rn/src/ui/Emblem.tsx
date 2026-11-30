@@ -2,14 +2,18 @@
 // wave across them (edges faded). On home the wave takes the playing cover's colors, letters stay brand.
 // Static for now; beat-driven expansion comes with native BEAT.
 import { Image } from 'expo-image';
-import { View } from 'react-native';
+import { useEffect } from 'react';
+import { Animated, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 
 import { WAVE_BITS, WAVE_LAYERS } from './emblemWave';
+import { kick, useKick } from './kick';
 
 const ASPECT = 541 / 640;
 
-export function Emblem({ size = 112, c1, c2, c3 }: { size?: number; c1?: string; c2?: string; c3?: string }) {
+export function Emblem({ size = 112, c1, c2, c3, beat = false }: { size?: number; c1?: string; c2?: string; c3?: string; beat?: boolean }) {
+  const k = useKick();
+  useEffect(() => { if (!beat) return; k.start(); return k.stop; }, [beat]);
   const art = size * .88, artH = art * ASPECT;
   const waveW = art * 1.18, waveH = artH * .5;
   const fills = c1 && c2 && c3 ? [c3, c2, c1, c2] : null;
@@ -26,8 +30,9 @@ export function Emblem({ size = 112, c1, c2, c3 }: { size?: number; c1?: string;
       </Svg>
       <View style={{ width: art, height: artH }}>
         <Image source={require('../../assets/brand/dr-letters.webp')} style={{ width: art, height: artH }} contentFit="contain" />
-        <Svg width={waveW} height={waveH} viewBox="0 0 400 100" preserveAspectRatio="none"
-          style={{ position: 'absolute', left: -art * .09, top: artH * .44 - waveH / 2 }}>
+        <Animated.View style={{ position: 'absolute', left: -art * .09, top: artH * .44 - waveH / 2, width: waveW, height: waveH,
+          transform: [{ scaleY: beat ? kick.interpolate({ inputRange: [0, 1], outputRange: [1, 1.8] }) : 1 }] }}>
+        <Svg width={waveW} height={waveH} viewBox="0 0 400 100" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="embFade" x1="0" y1="0" x2="1" y2="0">
               <Stop offset="0" stopColor="#fff" stopOpacity="0" /><Stop offset=".14" stopColor="#fff" />
@@ -44,6 +49,7 @@ export function Emblem({ size = 112, c1, c2, c3 }: { size?: number; c1?: string;
             ))}
           </G>
         </Svg>
+        </Animated.View>
       </View>
     </View>
   );

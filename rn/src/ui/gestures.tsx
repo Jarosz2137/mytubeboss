@@ -8,7 +8,7 @@ export function SwipeDown({ onClose, children, style, both, capture }: { onClose
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => (both ? Math.abs(g.dy) : g.dy) > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
     // Sheets: take a clear downward drag even when it starts on a list inside (lists there are short).
-    onMoveShouldSetPanResponderCapture: (_, g) => !!capture && g.dy > 14 && g.dy > Math.abs(g.dx) * 2,
+    onMoveShouldSetPanResponderCapture: (_, g) => !!capture && (both ? Math.abs(g.dy) : g.dy) > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 2,
     onPanResponderTerminationRequest: () => false,
     onPanResponderMove: (_, g) => y.setValue(both ? g.dy : Math.max(0, g.dy)),
     onPanResponderRelease: (_, g) => {

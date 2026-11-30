@@ -91,7 +91,7 @@ export function DiscoverySheet({ seed, onClose, c1 = '#666' }: { seed: Track | n
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={C.sub} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><Path d="M20 7v5h-5M20 12a8 8 0 1 0-3 6" /></Svg>
                 </Pressable>
               </View>
-              <ScrollView style={{ flexGrow: 0 }} showsVerticalScrollIndicator={false}>
+              <ScrollView style={{ flexGrow: 0 }} showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScrollEndDrag={(e) => { if (e.nativeEvent.contentOffset.y < -45) onClose(); }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1, borderColor: `${c1}59`, borderRadius: 15, padding: 10, backgroundColor: `${c1}24` }}>
                   <Pressable onPress={() => play(0)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <Cover uri={items[0].artworkUrl} size={58} radius={9} />

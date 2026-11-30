@@ -66,7 +66,7 @@ function TrackMenu({ r, close, c1 }: { r: Req; close: () => void; c1: string }) 
     </Pressable>
   );
   return (
-    <ScrollView showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
+    <ScrollView showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }} onScrollEndDrag={(e) => { if (e.nativeEvent.contentOffset.y < -45) close(); }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={{ color: C.sub, fontSize: 10, fontWeight: '800', letterSpacing: 1.9 }}>DRIPRING / UTWÓR</Text>
         <Pressable onPress={close} hitSlop={10} accessibilityLabel="Zamknij"><Text style={{ color: C.sub, fontSize: 28, lineHeight: 30 }}>×</Text></Pressable>
@@ -154,7 +154,7 @@ function AddSheet({ t, close }: { t: Track; close: () => void }) {
           <Ico d="M5 12.5l4.5 4.5L19 7.5" color="#7ee2a8" /><Text style={{ color: '#7ee2a8', fontWeight: '600' }}>Dodano do „{done}”</Text>
         </View>
       ) : (
-        <ScrollView style={{ flexGrow: 0, maxHeight: 420 }}>
+        <ScrollView style={{ flexGrow: 0, maxHeight: 420 }} onScrollEndDrag={(e) => { if (e.nativeEvent.contentOffset.y < -45) close(); }}>
           {item('new', <Ico d="M12 5v14M5 12h14" color={C.accent} size={22} />, 'Nowa playlista', null, () => {
             Alert.prompt('Nowa playlista', 'Nazwa playlisty', (n) => { if (!n?.trim()) return; const l = createLocal(n); add(l.id, l.title); }, 'plain-text', 'Moja playlista');
           }, C.accent)}

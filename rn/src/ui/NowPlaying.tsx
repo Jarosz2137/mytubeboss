@@ -18,6 +18,7 @@ import { tap } from './haptics';
 import { RouteButton } from './RouteButton';
 import { Scene } from './Scene';
 import { VideoPanel, videoTime } from './VideoPanel';
+import { kick, useKick } from './kick';
 import { DiscoveryLink } from './Discovery';
 import { SwipeDown } from './gestures';
 import { ChevronDown, NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
@@ -94,13 +95,15 @@ function ArtStrip({ size }: { size: number }) {
     onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(),
   }), [nxt, size, x]);
   useEffect(() => { Animated.spring(scale, { toValue: s.playing ? 1 : .88, useNativeDriver: true, bounciness: 6 }).start(); }, [s.playing, scale]);
+  const k = useKick();
+  useEffect(() => { k.start(); return k.stop; }, []);
   if (!t) return null;
   const side = size * .62;
   return (
     <View {...pan.panHandlers} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
       {prev && <Pressable onPress={() => void player.previous()} style={{ position: 'absolute', left: -side * .72, opacity: .45 }}><Cover uri={prev.artworkUrl} size={side} radius={14} /></Pressable>}
       {nxt && <Pressable onPress={() => void player.next()} style={{ position: 'absolute', right: -side * .72, opacity: .45 }}><Cover uri={nxt.artworkUrl} size={side} radius={14} /></Pressable>}
-      <Animated.View style={{ transform: [{ translateX: x }, { scale }, { rotate: x.interpolate({ inputRange: [-size, size], outputRange: ['-6deg', '6deg'] }) }],
+      <Animated.View style={{ transform: [{ translateX: x }, { scale }, { scale: kick.interpolate({ inputRange: [0, 1], outputRange: [1, 1.07] }) }, { rotate: x.interpolate({ inputRange: [-size, size], outputRange: ['-6deg', '6deg'] }) }],
         shadowColor: '#000', shadowOpacity: .55, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }}>
         <Cover uri={t.artworkUrl} size={size} radius={18} />
       </Animated.View>
@@ -126,7 +129,7 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
   const toArtist = () => { if (t?.artistId) { onClose(); nav.open({ type: 'artist', id: t.artistId, title: t.artist }); } };
   return (
     <Modal visible={visible && !!t} animationType="slide" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
-     <SwipeDown onClose={onClose} both>
+     <SwipeDown onClose={onClose} both capture={panel === 'art' && s.mode !== 'video'}>
       <View style={{ flex: 1, backgroundColor: '#000' }}>
         {t && <Image source={{ uri: t.artworkUrl }} blurRadius={60} style={{ position: 'absolute', inset: 0, opacity: .85 }} contentFit="cover" transition={300} />}
         <LinearGradient colors={[`${mix(c1, '#000', .35)}cc`, `${mix(c2, '#000', .6)}e6`, '#000000f2']} locations={[0, .55, 1]} style={{ position: 'absolute', inset: 0 }} />
