@@ -6,6 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { engine, EngineHost } from './src/engine/engine';
+import { MinterHost } from './src/yt/minter';
 import { Collection } from './src/ui/Collection';
 import { Home } from './src/ui/Home';
 import { Library } from './src/ui/Library';
@@ -47,6 +48,7 @@ function Shell() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: ins.top }}>
       <EngineHost />
+      <MinterHost />
       <View style={{ flex: 1 }}>
         <View style={{ flex: 1, display: tab === 'home' && !top ? 'flex' : 'none' }}><Home ready={ready} active={tab === 'home' && !top && !np} onLoaded={() => setHomeReady(true)} /></View>
         <View style={{ flex: 1, display: tab === 'search' && !top ? 'flex' : 'none' }}><Search /></View>
