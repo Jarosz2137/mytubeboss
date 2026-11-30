@@ -1784,8 +1784,8 @@ function GeometryScene({ kind, id }) {
         for(let i=0;i<8;i++) {
           const p=((elapsed+i)%8)/8, s=.02+1.08*p;
           ctx.save(); ctx.rotate((p*90+mid*7)*Math.PI/180); ctx.scale(s,s);
-          ctx.globalAlpha=.45*Math.min(p/.2,(1-p)/.8);
-          ctx.lineWidth=1.5/(unit*pulse*s);
+          ctx.globalAlpha=.75*Math.min(p/.15,(1-p)/.85);
+          ctx.lineWidth=(2+1.5*p)/(unit*pulse*s); // ~2-3.5 px on screen, was a faint 1.5 px
           ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-60,-60,120,120,9); else ctx.rect(-60,-60,120,120); ctx.stroke(); ctx.restore();
         }
       }
