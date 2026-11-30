@@ -3,18 +3,19 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Animated, BackHandler, Dimensions, PanResponder, type ViewStyle } from 'react-native';
 
-export function SwipeDown({ onClose, children, style }: { onClose: () => void; children: React.ReactNode; style?: ViewStyle }) {
+export function SwipeDown({ onClose, children, style, both }: { onClose: () => void; children: React.ReactNode; style?: ViewStyle; both?: boolean }) {
   const y = useRef(new Animated.Value(0)).current;
   const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
-    onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
+    onMoveShouldSetPanResponder: (_, g) => (both ? Math.abs(g.dy) : g.dy) > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+    onPanResponderMove: (_, g) => y.setValue(both ? g.dy : Math.max(0, g.dy)),
     onPanResponderRelease: (_, g) => {
-      if (g.dy > 130 || g.vy > 1.1) {
-        Animated.timing(y, { toValue: Dimensions.get('window').height, duration: 200, useNativeDriver: true }).start(() => { onClose(); y.setValue(0); });
+      const up = both && (g.dy < -130 || g.vy < -1.1);
+      if (up || g.dy > 130 || g.vy > 1.1) {
+        Animated.timing(y, { toValue: (up ? -1 : 1) * Dimensions.get('window').height, duration: 200, useNativeDriver: true }).start(() => { onClose(); y.setValue(0); });
       } else Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
     },
     onPanResponderTerminate: () => Animated.spring(y, { toValue: 0, useNativeDriver: true }).start(),
-  }), [onClose, y]);
+  }), [onClose, y, both]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
     return () => sub.remove();

@@ -63,6 +63,13 @@ export const previous = () => {
 };
 export const seek = (s: number) => DripAudio.seek(s);
 export const toggleRepeat = () => set({ repeat: state.repeat === 'off' ? 'one' : 'off' });
+/** Play this right after the current track. */
+export function addNext(t: Track) {
+  const q = state.queue.filter((x, i) => i <= state.index || x.id !== t.id);
+  q.splice(state.index + 1, 0, t);
+  set({ queue: q });
+  prefetch(state.index + 1);
+}
 /** Shuffle what's left after the current track. */
 export function shuffleRest() {
   const head = state.queue.slice(0, state.index + 1), rest = state.queue.slice(state.index + 1);

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as player from '../player/player';
 import { Cover } from './bits';
+import { DiscoveryLink, DiscoverySheet } from './Discovery';
 import { SwipeDown } from './gestures';
 import { usePalette } from './colors';
 import { ChevronDown, NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
@@ -26,12 +27,13 @@ export function NowPlaying({ visible, onClose }: { visible: boolean; onClose: ()
   const pal = usePalette(t?.artworkUrl);
   const ins = useSafeAreaInsets();
   const [barW, setBarW] = useState(1);
+  const [disc, setDisc] = useState(false);
   const pct = s.duration ? Math.min(1, s.position / s.duration) : 0;
   const c1 = pal?.c1 || '#3a2a4a', accent = pal?.accent || C.accent;
   const label = { color: 'rgba(255,255,255,.55)', fontSize: 11, fontWeight: '800' as const, letterSpacing: 2.2 };
   return (
     <Modal visible={visible && !!t} animationType="slide" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
-     <SwipeDown onClose={onClose}>
+     <SwipeDown onClose={onClose} both>
       <LinearGradient colors={[mix(c1, '#0b0a10', .35), mix(c1, '#0b0a10', .78), '#0b0a10']} locations={[0, .55, 1]}
         style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 12, paddingHorizontal: 24 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -93,10 +95,12 @@ export function NowPlaying({ visible, onClose }: { visible: boolean; onClose: ()
                 {s.repeat === 'one' && <View style={{ position: 'absolute', bottom: 4, width: 16, height: 2, borderRadius: 1, backgroundColor: accent }} />}
               </Pressable>
             </View>
+            <View style={{ marginTop: 10 }}><DiscoveryLink accent={accent} onPress={() => setDisc(true)} /></View>
           </>
         )}
       </LinearGradient>
      </SwipeDown>
+     <DiscoverySheet seed={disc ? t || null : null} onClose={() => setDisc(false)} c1={c1} />
     </Modal>
   );
 }
