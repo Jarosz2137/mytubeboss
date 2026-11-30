@@ -1,6 +1,10 @@
 // Power diagnostics screen: live CPU of the app, battery, heat, memory, and every session's averages
 // (CPU %, battery % per hour while not charging, share of time in the background / playing).
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Share, Text, View } from 'react-native';
+
+import { engine } from '../../engine/engine';
+import { clearLogs, getLogs, incidentList } from '../../store/log';
+import { EFFECTS, isOff, profStats, profReport, profToggle, restoreEffects, toggleEffect, useProf } from '../../store/prof';
 
 import { summarize, useDiag } from '../../store/diag';
 import { BackBar } from '../BackBar';
@@ -22,6 +26,17 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 
 export function Diagnostics() {
   const { live, session, sessions } = useDiag();
+  const prof = useProf();
+  const btn = (label: string, onPress: () => void, on = false) => (
+    <Pressable key={label} onPress={onPress} style={({ pressed }) => ({ paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10, borderWidth: .5, borderColor: on ? '#fff' : 'rgba(255,255,255,.15)', backgroundColor: on ? 'rgba(255,255,255,.14)' : pressed ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.05)' })}>
+      <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  );
+  const shareLogs = async () => {
+    const eng = await engine.call<string>('logs').catch(() => '');
+    void Share.share({ message: getLogs(eng) });
+  };
+  const LEVEL = ['normalna', 'oszczędna (ciepło / tryb niskiego zużycia)', 'lżejsze efekty (wysoka temperatura)', 'bez sceny (krytyczna temperatura)'];
   const cur = summarize(session);
   const others = sessions.filter((s) => s.id !== session.id).reverse();
   const pct = (v: number) => `${v.toFixed(1)}%`;
@@ -58,6 +73,37 @@ export function Diagnostics() {
             </View>
           );
         })}
+        <Text style={{ color: '#fff', fontSize: 19, fontWeight: '700', marginTop: 14 }}>Polityka energii</Text>
+        <View style={[box, { gap: 4 }]}>
+          <Text style={{ color: '#fff', fontSize: 15 }}>Poziom {prof.level}: {LEVEL[prof.level]}</Text>
+          <Text style={{ color: C.sub, fontSize: 12 }}>Jak w Bossie: ciepło lub tryb niskiego zużycia od razu zmniejszają efekty, powrót po 60 s spokoju.</Text>
+        </View>
+
+        <Text style={{ color: '#fff', fontSize: 19, fontWeight: '700', marginTop: 14 }}>Profiler wydajności</Text>
+        <View style={[box, { gap: 10 }]}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {btn(prof.enabled ? 'Pomiar: WŁ' : 'Pomiar: WYŁ', profToggle, prof.enabled)}
+            {btn('Zapisz pomiar do logów', profReport)}
+          </View>
+          {prof.enabled && profStats().map((x) => (
+            <Text key={x.name} style={{ color: '#fff', fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{x.name}: {x.n}× · razem {x.total} ms · max {x.max} ms{x.bytes ? ` · ${(x.bytes / 1048576).toFixed(1)} MB` : ''}</Text>
+          ))}
+          <Text style={{ color: C.sub, fontSize: 12 }}>Wyłącz pojedynczy efekt, żeby zobaczyć jego koszt (CPU teraz u góry):</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {EFFECTS.map(([k, label]) => btn(`${label}: ${isOff(k) ? 'WYŁ' : 'WŁ'}`, () => toggleEffect(k), isOff(k)))}
+          </View>
+          {btn('Przywróć efekty', restoreEffects)}
+        </View>
+
+        <Text style={{ color: '#fff', fontSize: 19, fontWeight: '700', marginTop: 14 }}>Logi i incydenty</Text>
+        <View style={[box, { gap: 8 }]}>
+          {incidentList().length ? incidentList().slice(-6).map((l, i) => <Text key={i} style={{ color: '#ffb86b', fontSize: 12 }}>{l}</Text>) : <Text style={{ color: C.sub, fontSize: 12.5 }}>Brak przycięć w tej sesji.</Text>}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {btn('Kopiuj logi', () => void shareLogs())}
+            {btn('Wyczyść', clearLogs)}
+          </View>
+        </View>
+
         <Text style={{ color: C.dim, fontSize: 11.5, lineHeight: 17, marginTop: 10 }}>Porównanie z Bossem: posłuchaj tyle samo czasu w Bossie i zanotuj spadek baterii (Ustawienia → Bateria pokazuje też udział każdej apki).</Text>
       </View>
     </ScrollView>

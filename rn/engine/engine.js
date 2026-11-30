@@ -1,5 +1,6 @@
 // Dripring data engine: the proven yt.js/po.js code running headless in a WebView.
 // It renders nothing; the React Native app talks to it through bridge.js.
+import { getLogs } from '../../src/debuglog.js';
 import * as yt from '../../src/yt.js';
 import { serve, emit } from './bridge.js';
 import { coverColors } from '../../src/colors.js';
@@ -82,6 +83,8 @@ serve({
   },
   // Video mode: HLS of the music video (or the linked video of an album track), like Boss.
   hlsUrl: async (id) => { try { return await yt.hlsUrl(id); } catch (e) { const cid = await yt.counterpartId(id).catch(() => null); if (cid) return yt.hlsUrl(cid); throw e; } },
+  // Engine's own console black box (Boss debuglog.js), for "Kopiuj logi".
+  logs: () => getLogs(),
   // Lyrics from LRCLIB (Boss lyrics.js): synced lines when available. Track in Boss shape.
   lyrics: (t) => getLyrics(t),
   // Like / unlike on YouTube Music.

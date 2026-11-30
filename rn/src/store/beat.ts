@@ -8,6 +8,7 @@ import { b64ToBytes, bytesToB64 } from '../engine/base64';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
 import { jsonFile } from './jsonFile';
+import { profJob } from './prof';
 
 export type BeatInfo = { drop: number | null; bpm: number | null; structure: { duration: number; sections: { kind: string; start: number; end: number }[] } | null };
 const store = jsonFile<Record<string, BeatInfo>>('beat.json', {});
@@ -21,6 +22,7 @@ export function useBeat(id?: string) {
 export async function analyse(id: string) {
   if (store.get()[id] || busy.has(id)) return;
   busy.add(id);
+  const done = profJob('beat.analysis');
   try {
     let full = await engine.call<(BeatInfo & { env?: string; bands?: string[] }) | null>('analyse', id);
     if (!full) {
@@ -36,7 +38,7 @@ export async function analyse(id: string) {
       if (keys.length > 400) keys.slice(0, keys.length - 400).forEach((k) => delete all[k]);
       store.set(all);
     }
-  } catch { /* not decodable here; no drop for this track */ } finally { busy.delete(id); }
+  } catch (e: any) { console.warn('[beat] analysis', id, e?.message); } finally { busy.delete(id); done(); }
 }
 async function feedFile(id: string) {
   let f: File | null = null;

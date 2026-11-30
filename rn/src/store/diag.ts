@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
 import { jsonFile } from './jsonFile';
+import { record } from './log';
+import { applyEnergy } from './prof';
 
 export type Sample = { at: number; cpu: number; battery: number; charging: boolean; thermal: number; mem: number; playing: boolean; fg: boolean };
 export type Session = { id: string; start: number; samples: Sample[] };
@@ -24,7 +26,9 @@ async function sample(save: boolean) {
   }
   last = { cpu: d.cpu, wall: d.wall };
   live = { ...live, mem: d.mem, battery: d.battery, charging: d.charging, thermal: d.thermal, lowPower: d.lowPower };
+  applyEnergy(d.thermal, d.lowPower);
   if (save) {
+    record(`[energy] ${JSON.stringify({ cpu: Math.round(live.cpuPct * 10) / 10, battery: d.battery, charging: d.charging, thermal: d.thermal, lowPower: d.lowPower, mem: Math.round(d.mem) })}`);
     session.samples.push({ at: Date.now(), cpu: d.cpu, battery: d.battery, charging: d.charging, thermal: d.thermal, mem: d.mem, playing: player.getState().playing, fg: d.foreground });
     const all = store.get().filter((s) => s.id !== session.id);
     store.set([...all, { ...session, samples: [...session.samples] }].slice(-20));

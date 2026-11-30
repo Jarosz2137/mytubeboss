@@ -12,6 +12,7 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg'
 
 import * as player from '../player/player';
 import { motionAt, useBeat } from '../store/beat';
+import { isOff, useProf } from '../store/prof';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
 import { shiftHex, usePalette } from './colors';
@@ -70,11 +71,13 @@ function ConsoleKey({ d, label, on, onPress, a11y, disabled }: { d: string; labe
 // Slow drifting colour blob (Boss .np-blobs i, @keyframes float).
 function Blob({ color, size, style, dur, delay }: { color: string; size: number; style: object; dur: number; delay: number }) {
   const t = useRef(new Animated.Value(0)).current;
+  const animOff = isOff('anim');
   useEffect(() => {
+    if (animOff) return;
     const a = Animated.loop(Animated.timing(t, { toValue: 1, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }));
     const timer = setTimeout(() => a.start(), delay);
     return () => { clearTimeout(timer); a.stop(); };
-  }, []);
+  }, [animOff]);
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: size, height: size, opacity: .55, transform: [
       { translateX: t.interpolate({ inputRange: [0, .33, .66, 1], outputRange: [0, size * .12, -size * .1, 0] }) },
@@ -137,8 +140,9 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   useEffect(() => { k.start(); return k.stop; }, []);
   useEffect(() => { Animated.spring(big, { toValue: s.playing ? 1 : 0, useNativeDriver: true, damping: 14, stiffness: 120 }).start(); }, [s.playing]);
   // Sway back and forth without end (Boss @keyframes sway); on pause it freezes where it is.
+  const animOff = isOff('anim');
   useEffect(() => {
-    if (!s.playing) return;
+    if (!s.playing || animOff) return;
     const ease = Easing.inOut(Easing.sin);
     const a = Animated.loop(Animated.sequence([
       Animated.timing(sway, { toValue: 1, duration: 3000, easing: ease, useNativeDriver: true }),
@@ -147,7 +151,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
     const b = Animated.loop(Animated.sequence([Animated.timing(bob, { toValue: 1, duration: 3750, easing: ease, useNativeDriver: true }), Animated.timing(bob, { toValue: 0, duration: 3750, easing: ease, useNativeDriver: true })]));
     a.start(); b.start();
     return () => { a.stop(); b.stop(); };
-  }, [s.playing]);
+  }, [s.playing, animOff]);
   const base = Math.min(width * .82, height * .82);
   const step = width * .51;
   // The new track's cover takes the centre once it is current (no flash of the old one).
@@ -197,7 +201,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
             { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
             { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
             { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
-            { scale: pulse }] }}>
+            { scale: isOff('art') ? 1 : pulse }] }}>
             <View style={{ shadowColor: c1, shadowOpacity: .55, shadowRadius: 40, shadowOffset: { width: 0, height: 0 } }}>
               <View style={{ shadowColor: '#000', shadowOpacity: .7, shadowRadius: 30, shadowOffset: { width: 0, height: 30 }, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
                 <Cover uri={t.artworkUrl} size={base} radius={12} />
@@ -222,6 +226,7 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
   const [tools, setTools] = useState(false);
   const [art, setArt] = useState({ w: width - 48, h: 360 });
   const liked = useLiked(t?.id);
+  useProf();
   const beatInfo = useBeat(t?.id);
   const drop = beatInfo?.drop ?? null;
   const c1 = pal?.c1 || '#ff5e8a', c2 = pal?.c2 || '#b44dff', c3 = pal?.c3 || '#3a2a6a', accent = pal?.accent || C.accent;
@@ -233,12 +238,14 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
     <Modal visible={visible && !!t} animationType="none" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
      <CardSheet onClose={onClose} enabled={panel === 'art' && s.mode !== 'video'}>
       <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
-        <NpBackdrop uri={t?.artworkUrl} width={width} height={height} />
+        {isOff('blur') ? <View style={{ position: 'absolute', inset: 0, backgroundColor: '#000' }} /> : <NpBackdrop uri={t?.artworkUrl} width={width} height={height} />}
+        {!isOff('ambient') && <>
         <Blob color={c1} size={width * 1.3} style={{ top: height * .02, left: -width * .3 }} dur={18000} delay={0} />
         <Blob color={c2} size={width * 1.3} style={{ top: height * .3, right: -width * .45 }} dur={23000} delay={600} />
         <Blob color={c3} size={width * 1.3} style={{ bottom: -height * .08, left: -width * .05 }} dur={27000} delay={1200} />
+        </>}
         <Grain width={width} height={height} />
-        {t && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
+        {t && !isOff('scene') && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         <View style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: .7, height: 46, justifyContent: 'center', paddingBottom: 5 }}><RouteButton size={30} tint="rgba(255,255,255,.62)" /></View>
@@ -307,7 +314,7 @@ export function NowPlaying({ visible, onClose, onCar }: { visible: boolean; onCl
                   <ConsoleKey d={D.sleep} label={sleepLabel} on={!!s.sleep} onPress={() => { tap(); player.cycleSleep(); }} />
                   {onCar && <ConsoleKey d={D.car} label="WRUUM" onPress={() => { tap(); onCar(); }} />}
                 </View>
-              ) : s.mode === 'audio' && <Wave width={W} playing={s.playing} c1={mixHex(c1, '#ffffff', .7)} c2={mixHex(c2, '#ffffff', .8)} />}
+              ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing} c1={mixHex(c1, '#ffffff', .7)} c2={mixHex(c2, '#ffffff', .8)} />}
               <Scrubber position={s.position} duration={s.duration} drop={drop} />
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
                 <Pressable onPress={() => { tap(); player.toggleShuffle(); }} accessibilityLabel="Losowo" accessibilityState={{ selected: s.shuffle }} style={{ flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' }}>

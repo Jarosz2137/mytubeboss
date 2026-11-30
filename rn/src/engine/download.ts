@@ -4,6 +4,7 @@ import { File, Paths } from 'expo-file-system';
 
 import { b64ToBytes } from './base64';
 import { engine } from './engine';
+import { profJob } from '../store/prof';
 
 export type Downloaded = { file: string; mime: string; bytes: number };
 
@@ -17,6 +18,7 @@ export async function downloadTrack(id: string, onProgress?: (bytes: number) => 
     if (f.exists && (f.size ?? 0) > 10000) return { file: f.uri, mime: ext === 'webm' ? 'audio/webm' : 'audio/mp4', bytes: f.size ?? 0 };
   }
   const jobId = 'dl' + (++jobSeq);
+  const done = profJob('download');
   const parts: Uint8Array[] = [];
   let got = 0;
   const off = engine.on('audio', (d) => {
@@ -38,6 +40,8 @@ export async function downloadTrack(id: string, onProgress?: (bytes: number) => 
     if (file.exists) file.delete();
     file.create();
     file.write(all);
+    done(all.length);
+    console.info('[download]', id, all.length, 'B', r.mime);
     return { file: file.uri, mime: r.mime, bytes: all.length };
   } finally {
     off();
