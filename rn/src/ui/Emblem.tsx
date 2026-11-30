@@ -31,7 +31,7 @@ export function Emblem({ size = 112, c1, c2, c3, beat = false }: { size?: number
       <View style={{ width: art, height: artH }}>
         <Image source={require('../../assets/brand/dr-letters.webp')} style={{ width: art, height: artH }} contentFit="contain" />
         <Animated.View style={{ position: 'absolute', left: -art * .09, top: artH * .44 - waveH / 2, width: waveW, height: waveH,
-          transform: [{ scaleY: beat ? kick.interpolate({ inputRange: [0, 1], outputRange: [1, 1.8] }) : 1 }] }}>
+          transform: [{ scaleY: beat ? kick.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) : 1 }] }}>
         <Svg width={waveW} height={waveH} viewBox="0 0 400 100" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="embFade" x1="0" y1="0" x2="1" y2="0">

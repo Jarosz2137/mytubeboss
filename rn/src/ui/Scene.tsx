@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
-import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
+import { levels, useKick } from './kick';
 
 // 'grid' stays out of the rotation, like in Boss.
 export const SCENES = ['drip', 'rings', 'tunnel', 'hex', 'dots', 'prism', 'rain', 'storm'] as const;
@@ -154,6 +154,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   const st = useSharedValue<St>({ elapsed: 0, resumeAt: 0, pauseAt: -1e9, wasPlaying: false, drawn: false, kick: 0, bass: 0, mid: 0, lastBolt: -9, bolt: null });
   const playSV = useSharedValue(playing), beatSV = useSharedValue(beat), colSV = useSharedValue(color), col2SV = useSharedValue(color2);
   const lv = useSharedValue<number[]>([0, 0, 0, 0, 0, 0, 0, 0]);
+  const useKickRef = useKick();
   const motionSV = useSharedValue(motion);
   useEffect(() => { motionSV.value = motion; }, [motion]);
   useEffect(() => { playSV.value = playing; }, [playing]);
@@ -162,8 +163,9 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   // Band levels from the native engine, ~30 times a second, only while Beat is on and music plays.
   useEffect(() => {
     if (!beat || !playing) { lv.value = [0, 0, 0, 0, 0, 0, 0, 0]; return; }
-    const i = setInterval(() => { try { lv.value = DripAudio.getLevels(); } catch { /* old binary */ } }, 33);
-    return () => clearInterval(i);
+    const k = useKickRef; k.start();
+    const i = setInterval(() => { lv.value = levels.slice(); }, 33);
+    return () => { clearInterval(i); k.stop(); };
   }, [beat, playing]);
 
   useFrameCallback((f) => {

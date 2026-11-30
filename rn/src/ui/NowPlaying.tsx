@@ -18,7 +18,7 @@ import { tap } from './haptics';
 import { RouteButton } from './RouteButton';
 import { Scene } from './Scene';
 import { VideoPanel, videoTime } from './VideoPanel';
-import { kick, useKick } from './kick';
+import { pulse, useKick } from './kick';
 import { DiscoveryLink } from './Discovery';
 import { SwipeDown, useSlideClose } from './gestures';
 import { ChevronDown, NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
@@ -103,7 +103,7 @@ function ArtStrip({ size }: { size: number }) {
     <View {...pan.panHandlers} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
       {prev && <Pressable onPress={() => void player.previous()} style={{ position: 'absolute', left: -side * .72, opacity: .45 }}><Cover uri={prev.artworkUrl} size={side} radius={14} /></Pressable>}
       {nxt && <Pressable onPress={() => void player.next()} style={{ position: 'absolute', right: -side * .72, opacity: .45 }}><Cover uri={nxt.artworkUrl} size={side} radius={14} /></Pressable>}
-      <Animated.View style={{ transform: [{ translateX: x }, { scale }, { scale: kick.interpolate({ inputRange: [0, 1], outputRange: [1, 1.07] }) }, { rotate: x.interpolate({ inputRange: [-size, size], outputRange: ['-6deg', '6deg'] }) }],
+      <Animated.View style={{ transform: [{ translateX: x }, { scale }, { scale: pulse }, { rotate: x.interpolate({ inputRange: [-size, size], outputRange: ['-6deg', '6deg'] }) }],
         shadowColor: '#000', shadowOpacity: .55, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }}>
         <Cover uri={t.artworkUrl} size={size} radius={18} />
       </Animated.View>

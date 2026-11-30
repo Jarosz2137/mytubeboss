@@ -1,28 +1,48 @@
-// One shared beat pulse for covers and the home emblem: native band levels -> bass "kick" 0..1,
-// polled ~30x/s only while something listens and music plays. Feeds Animated values (native driver).
+// Beat pulse like Boss's frame loop: the BEAT analysis of the track (50 Hz bass-hit envelope and
+// band curves) is read at the exact playback position, so covers hit on the beat. Light: 30 reads
+// a second, only while music plays and a cover/emblem/scene is on screen; motion is transform-only
+// on the native driver. Without an analysis it falls back to the live engine levels.
 import { Animated } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
+import { curves } from '../store/beat';
 
-export const kick = new Animated.Value(0);
-let users = 0, timer: ReturnType<typeof setInterval> | null = null, k = 0, avg = 0;
+export const pulse = new Animated.Value(1);   // cover scale, 1..~1.11
+export const kick = new Animated.Value(0);    // fast flash on each bass hit, 0..1
+export const levels: number[] = [0, 0, 0, 0, 0, 0, 0, 0]; // bands now, for scenes
+
+let users = 0, timer: ReturnType<typeof setInterval> | null = null, cur = 1, k = 0, last = 0;
+const at = (a: Uint8Array, x: number) => { const i = Math.floor(x), f = x - i; return ((a[i] || 0) * (1 - f) + (a[i + 1] || 0) * f) / 255; };
+
 function tick() {
-  let L: number[] = [];
-  try { L = DripAudio.getLevels(); } catch { return; }
-  const b = ((L[0] || 0) + (L[1] || 0)) / 2;
-  avg = avg * .92 + b * .08;                        // slow average: a kick is bass above it
-  const hit = Math.max(0, Math.min(1, (b - avg * 1.05) * 4));
-  k = Math.max(hit, k * .8);
+  const now = Date.now(), fk = Math.min(4, Math.max(.25, (now - (last || now - 33)) / 33)); last = now;
+  const t = player.current();
+  let pos = 0;
+  try { pos = DripAudio.getPosition().position + .03; } catch { return; }
+  const c = curves(t?.id);
+  let v = 0;
+  if (c) {
+    const x = pos * 50;
+    v = at(c.env, x);
+    for (let b = 0; b < 8; b++) levels[b] = c.bands[b] ? at(c.bands[b], x) : 0;
+  } else {
+    try { const L = DripAudio.getLevels(); for (let b = 0; b < 8; b++) levels[b] = L[b] || 0; v = Math.max(0, ((L[0] + L[1]) / 2 - .55) * 2.2); } catch { /* */ }
+  }
+  cur = Math.max(1 + v * .11, 1 + (cur - 1) * Math.pow(.86, fk));
+  k = Math.max(v, k * Math.pow(.82, fk));
+  pulse.setValue(cur);
   kick.setValue(k);
 }
 function sync() {
   const on = users > 0 && player.getState().playing;
-  if (on && !timer) timer = setInterval(tick, 33);
-  if (!on && timer) { clearInterval(timer); timer = null; k = 0; kick.setValue(0); }
+  if (on && !timer) { last = 0; timer = setInterval(tick, 33); }
+  if (!on && timer) {
+    clearInterval(timer); timer = null; cur = 1; k = 0; levels.fill(0);
+    Animated.spring(pulse, { toValue: 1, useNativeDriver: true }).start(); kick.setValue(0);
+  }
 }
 player.subscribe(sync);
 export function useKick() {
-  // ref-count listeners (mount/unmount)
   return { start() { users++; sync(); }, stop() { users = Math.max(0, users - 1); sync(); } };
 }

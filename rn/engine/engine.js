@@ -63,7 +63,10 @@ serve({
     const decoded = await new OAC(1, 8000, 8000).decodeAudioData(bytes);
     const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
     const r = await computeBeat(channels, decoded.sampleRate, { yieldWork: true });
-    return { drop: Number.isFinite(r.drop) ? r.drop : null, bpm: r.grid?.bpm || null, structure: r.structure ? { duration: r.structure.duration, sections: r.structure.sections } : null };
+    // Envelope (bass hits) and 8 band curves at 50 Hz, quantised to bytes for the trip to the app.
+    const q = (f32) => { const u = new Uint8Array(f32.length); for (let i = 0; i < f32.length; i++) u[i] = Math.max(0, Math.min(255, Math.round(f32[i] * 255))); return b64(u); };
+    return { drop: Number.isFinite(r.drop) ? r.drop : null, bpm: r.grid?.bpm || null, structure: r.structure ? { duration: r.structure.duration, sections: r.structure.sections } : null,
+      env: q(r.env), bands: r.bands.map(q) };
   },
   // Video mode: HLS of the music video (or the linked video of an album track), like Boss.
   hlsUrl: async (id) => { try { return await yt.hlsUrl(id); } catch (e) { const cid = await yt.counterpartId(id).catch(() => null); if (cid) return yt.hlsUrl(cid); throw e; } },
