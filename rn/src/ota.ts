@@ -3,6 +3,8 @@
 // for this exact native runtime into Documents/ota/<build>/, and it runs from the next cold start.
 // AppDelegate (plugins/withDripOta.js) falls back to the IPA's bundle if a build crashes twice.
 import { Directory, File, Paths } from 'expo-file-system';
+import { reloadAppAsync } from 'expo';
+import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 import DripAudio from '../modules/drip-audio/src/DripAudioModule';
@@ -10,21 +12,46 @@ import DripAudio from '../modules/drip-audio/src/DripAudioModule';
 const BASE = 'https://github.com/Jarosz2137/mytubeboss-ota/releases/download/rn-ios';
 type Manifest = { build: string; runtime: string; files: { path: string; name: string; size: number; sha256: string }[] };
 
-export type OtaStatus = { running: string; ready?: string; error?: string };
+export type OtaStatus = { running: string; ready?: string; error?: string; checking?: boolean; upToDate?: boolean };
 let status: OtaStatus = { running: 'ipa' };
+const subs = new Set<(s: OtaStatus) => void>();
+const setStatus = (s: OtaStatus) => { status = s; subs.forEach((f) => f(s)); };
 export const otaStatus = () => status;
+export function useOta() {
+  const [s, setS] = useState(status);
+  useEffect(() => { subs.add(setS); return () => { subs.delete(setS); }; }, []);
+  return s;
+}
+/** Start the downloaded build now (JS reload; AppDelegate picks the new bundle). */
+export const applyOta = () => reloadAppAsync('OTA');
 
-export async function checkOta() {
+let running: Promise<void> | null = null;
+let started = false;
+let runningBuild = ''; // OTA build this process started with ('' = the IPA's own bundle)
+export function checkOta() {
+  if (!running) running = doCheck().finally(() => { running = null; });
+  return running;
+}
+
+async function doCheck() {
   if (Platform.OS !== 'ios' || __DEV__) return;
   let info;
   try { info = DripAudio.otaInfo(); } catch { return; }
-  status = { running: info.current || `ipa ${info.build}` };
-  // Reaching this point means the running bundle starts fine; give it a few seconds of real use.
-  setTimeout(() => { try { DripAudio.otaGood(); } catch { /* */ } }, 6000);
+  if (!started) {
+    started = true;
+    runningBuild = info.current;
+    // Reaching this point means the running bundle starts fine; give it a few seconds of real use.
+    setTimeout(() => { try { DripAudio.otaGood(); } catch { /* */ } }, 6000);
+  }
+  const ready = status.ready;
+  setStatus({ running: runningBuild || `ipa ${info.build}`, ready, checking: true });
   try {
     const m: Manifest = await (await fetch(`${BASE}/manifest.json?t=${Date.now()}`, { cache: 'no-store' } as RequestInit)).json();
     const newest = [info.current, info.build].filter(Boolean).sort().pop() || '0';
-    if (m.runtime !== info.runtime || m.build === info.bad || m.build <= newest) return cleanup(info.current);
+    if (m.runtime !== info.runtime || m.build === info.bad || m.build <= newest) {
+      setStatus({ ...status, checking: false, upToDate: !ready });
+      return cleanup(runningBuild, info.current);
+    }
     const dir = new Directory(Paths.document, 'ota', m.build);
     dir.create({ intermediates: true, idempotent: true });
     for (const f of m.files) {
@@ -38,10 +65,10 @@ export async function checkOta() {
       if (/^[0-9a-f]{64}$/.test(sum) && sum !== f.sha256) throw new Error(`zła suma ${f.path}`);
     }
     DripAudio.otaSet(m.build, m.runtime);
-    status = { ...status, ready: m.build };
-    cleanup(info.current, m.build);
+    setStatus({ ...status, ready: m.build, checking: false, upToDate: false });
+    cleanup(runningBuild, m.build);
   } catch (e: any) {
-    status = { ...status, error: e?.message || String(e) };
+    setStatus({ ...status, checking: false, error: e?.message || String(e) });
   }
 }
 

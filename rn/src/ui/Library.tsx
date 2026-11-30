@@ -7,7 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { GoogleLogin } from '../engine/GoogleLogin';
-import { otaStatus } from '../ota';
+import { applyOta, checkOta, useOta } from '../ota';
 import type { Section, Track } from '../sources/MusicSource';
 import { YouTubeSource, youtubeAccount } from '../sources/YouTubeSource';
 import { useLocalLists } from '../store/local';
@@ -48,6 +48,7 @@ export function Library({ ready }: { ready: boolean }) {
   const [err, setErr] = useState('');
   const [smart, setSmart] = useState(smartAccentOn);
   const lists = useLocalLists();
+  const ota = useOta();
   const p = usePlayer();
   const pal = usePalette(p.queue[p.index]?.artworkUrl);
   const c1 = pal?.c1 || C.c1, c2 = pal?.c2 || C.c2;
@@ -134,8 +135,21 @@ export function Library({ ready }: { ready: boolean }) {
           {ghost('Wyloguj', () => void signOut())}
         </View>
       )}
-      <Text onPress={tap} style={{ color: C.dim, fontSize: 11, lineHeight: 16, fontFamily: 'Menlo', textAlign: 'center', marginTop: 16, paddingVertical: 8, paddingHorizontal: 16 }}>
-        Dripring · {audio} · silnik {ready ? 'gotowy' : 'startuje'}{smart ? ' · akcent+' : ''}{'\n'}wersja {otaStatus().running}{otaStatus().ready ? ` · nowa ${otaStatus().ready} po restarcie` : ''}
+      <View style={{ alignItems: 'center', marginTop: 22, gap: 8 }}>
+        {ota.ready ? (
+          <Primary label="Uruchom nową wersję" c1={c1} c2={c2} onPress={() => void applyOta()} />
+        ) : (
+          <Pressable onPress={() => void checkOta()} disabled={ota.checking} accessibilityRole="button"
+            style={({ pressed }) => ({ paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, borderWidth: .5, borderColor: 'rgba(255,255,255,.14)', backgroundColor: pressed ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.07)', opacity: ota.checking ? .6 : 1 })}>
+            <Text style={{ color: C.text, fontSize: 14, fontWeight: '600' }}>{ota.checking ? 'Sprawdzam…' : 'Sprawdź aktualizacje'}</Text>
+          </Pressable>
+        )}
+        <Text style={{ color: C.sub, fontSize: 12.5 }}>
+          {ota.ready ? `Nowa wersja ${ota.ready} pobrana` : ota.error ? `Nie udało się sprawdzić: ${ota.error}` : ota.upToDate ? 'Masz najnowszą wersję' : ' '}
+        </Text>
+      </View>
+      <Text onPress={tap} style={{ color: C.dim, fontSize: 11, lineHeight: 16, fontFamily: 'Menlo', textAlign: 'center', marginTop: 8, paddingVertical: 8, paddingHorizontal: 16 }}>
+        Dripring · {audio} · silnik {ready ? 'gotowy' : 'startuje'}{smart ? ' · akcent+' : ''}{'\n'}wersja {ota.running}
       </Text>
       <GoogleLogin visible={login}
         onDone={(c) => { setLogin(false); void signIn(c); }}
