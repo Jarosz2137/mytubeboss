@@ -21,6 +21,9 @@ export const isPlayableKind = (k?: ItemKind) => !k || k === 'song' || k === 'vid
 export type Section = {
   title: string;
   items: Track[];
+  /** Boss home section style: quick picks, listen again, or a normal shelf. */
+  kind?: 'quick' | 'again' | 'normal';
+  strapline?: string;
 };
 
 export type ResolvedAudio = { file: string } | { url: string };

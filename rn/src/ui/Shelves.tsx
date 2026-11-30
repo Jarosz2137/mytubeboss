@@ -1,0 +1,111 @@
+// Boss home shelves: quick picks (glass pages of 4 + "Odtwórz"), listen again (2-row tile grid)
+// and the cover-flow shelf (cards tilt and fade toward the edges while scrolling).
+import { useRef } from 'react';
+import { Animated, Dimensions, FlatList, Pressable, Text, View } from 'react-native';
+
+import * as player from '../player/player';
+import type { Section, Track } from '../sources/MusicSource';
+import { Cover, SectionTitle, TrackRow, st } from './bits';
+import { PlayIcon } from './icons';
+import { openItem } from './open';
+import { C } from './theme';
+
+const W = Dimensions.get('window').width;
+const PAGE_W = Math.round(W * .86);
+const playable = (t: Track) => !t.kind || t.kind === 'song' || t.kind === 'video';
+
+export function PlayChip({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: .5, borderColor: 'rgba(255,255,255,.12)', transform: [{ scale: pressed ? .95 : 1 }] })}>
+      <PlayIcon color="#fff" size={14} /><Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>Odtwórz</Text>
+    </Pressable>
+  );
+}
+
+export function QuickPicks({ s, c1, c2 }: { s: Section; c1?: string; c2?: string }) {
+  const tracks = s.items.filter(playable);
+  const pages: Track[][] = [];
+  for (let i = 0; i < tracks.length; i += 4) pages.push(tracks.slice(i, i + 4));
+  return (
+    <View>
+      <SectionTitle c1={c1} c2={c2} right={<PlayChip onPress={() => void player.playQueue(tracks, 0)} />}>{s.title || 'Szybki wybór'}</SectionTitle>
+      <FlatList horizontal data={pages} keyExtractor={(_, i) => String(i)} showsHorizontalScrollIndicator={false}
+        snapToInterval={PAGE_W + 16} decelerationRate="fast" contentContainerStyle={{ gap: 16, paddingHorizontal: 16 }}
+        renderItem={({ item }) => (
+          <View style={{ width: PAGE_W, backgroundColor: 'rgba(255,255,255,.04)', borderWidth: .5, borderColor: 'rgba(255,255,255,.07)', borderRadius: 18, paddingVertical: 8, paddingHorizontal: 10, gap: 4 }}>
+            {item.map((t) => <TrackRow key={t.id} t={t} glass onPress={() => openItem(t, tracks)} />)}
+          </View>
+        )} />
+    </View>
+  );
+}
+
+export function ListenAgain({ s, c1, c2 }: { s: Section; c1?: string; c2?: string }) {
+  const cols: Track[][] = [];
+  for (let i = 0; i < s.items.length; i += 2) cols.push(s.items.slice(i, i + 2));
+  const tracks = s.items.filter(playable);
+  return (
+    <View>
+      {!!s.strapline && <Text style={{ fontSize: 12, color: C.dim, letterSpacing: 1, fontWeight: '700', marginTop: 26, marginBottom: -20, paddingHorizontal: 16 }}>{s.strapline.toUpperCase()}</Text>}
+      <SectionTitle c1={c1} c2={c2}>{s.title || 'Posłuchaj jeszcze raz'}</SectionTitle>
+      <FlatList horizontal data={cols} keyExtractor={(_, i) => String(i)} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}
+        renderItem={({ item }) => (
+          <View style={{ gap: 14 }}>
+            {item.map((it, j) => (
+              <Pressable key={it.id + j} onPress={() => openItem(it, tracks)} style={({ pressed }) => ({ width: 132, transform: [{ scale: pressed ? .94 : 1 }] })}>
+                <View style={{ shadowColor: '#000', shadowOpacity: .55, shadowRadius: 12, shadowOffset: { width: 0, height: 10 } }}>
+                  <Cover uri={it.artworkUrl} size={132} radius={it.kind === 'artist' ? 66 : 16} />
+                </View>
+                <Text style={{ color: C.text, fontSize: 13, marginTop: 8 }} numberOfLines={1}>{it.title}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )} />
+    </View>
+  );
+}
+
+const CARD = 150, GAP = 14;
+export function CoverFlow({ s, c1, c2 }: { s: Section; c1?: string; c2?: string }) {
+  const x = useRef(new Animated.Value(0)).current;
+  return (
+    <View>
+      {!!s.title && <SectionTitle c1={c1} c2={c2}>{s.title}</SectionTitle>}
+      <Animated.FlatList horizontal data={s.items} keyExtractor={(t, i) => t.id + i} showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: GAP, paddingHorizontal: 16 }} scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], { useNativeDriver: true })}
+        renderItem={({ item, index }) => {
+          const center = 16 + index * (CARD + GAP) + CARD / 2 - W / 2;
+          const d = x.interpolate({ inputRange: [center - W * 1.6, center, center + W * 1.6], outputRange: [1.6, 0, -1.6], extrapolate: 'clamp' });
+          return (
+            <Pressable onPress={() => openItem(item, playable(item) ? [item] : s.items)} style={{ width: CARD }} accessibilityRole="button" accessibilityLabel={item.title}>
+              <Animated.View style={{ shadowColor: '#000', shadowOpacity: .55, shadowRadius: 12, shadowOffset: { width: 0, height: 10 },
+                opacity: d.interpolate({ inputRange: [-1.6, 0, 1.6], outputRange: [.52, 1, .52] }),
+                transform: [{ perspective: 600 }, { rotateY: d.interpolate({ inputRange: [-1.6, 1.6], outputRange: ['22.4deg', '-22.4deg'] }) },
+                  { scale: d.interpolate({ inputRange: [-1.6, 0, 1.6], outputRange: [.84, 1, .84] }) }] }}>
+                <Cover uri={item.artworkUrl} size={CARD} radius={item.kind === 'artist' ? CARD / 2 : 16} />
+              </Animated.View>
+              <Text style={[st.title, { fontSize: 14, fontWeight: '600', marginTop: 10 }]} numberOfLines={1}>{item.title}</Text>
+              <Text style={[st.sub, { fontSize: 13 }]} numberOfLines={1}>{item.kind === 'artist' ? 'Wykonawca' : item.artist}</Text>
+            </Pressable>
+          );
+        }} />
+    </View>
+  );
+}
+
+/** Boss FeedSection: picks the shelf style for a section. */
+export function FeedSection({ s, c1, c2 }: { s: Section; c1?: string; c2?: string }) {
+  if (s.kind === 'quick') return <QuickPicks s={s} c1={c1} c2={c2} />;
+  if (s.kind === 'again') return <ListenAgain s={s} c1={c1} c2={c2} />;
+  const tracks = s.items.filter(playable);
+  if (tracks.length >= s.items.length * .7) {
+    return (
+      <View>
+        {!!s.title && <SectionTitle c1={c1} c2={c2}>{s.title}</SectionTitle>}
+        {tracks.slice(0, 12).map((t, i) => <TrackRow key={t.id + i} t={t} onPress={() => openItem(t, tracks)} />)}
+      </View>
+    );
+  }
+  return <CoverFlow s={s} c1={c1} c2={c2} />;
+}

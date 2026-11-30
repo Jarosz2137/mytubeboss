@@ -1,34 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Dimensions, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
-import type { Section, Track } from '../sources/MusicSource';
-import { YouTubeSource } from '../sources/YouTubeSource';
-import { Cover, ErrorNote, Loading, SectionTitle, TrackRow, st } from './bits';
+import type { Section } from '../sources/MusicSource';
+import { youtubeHome } from '../sources/YouTubeSource';
+import { usePins } from '../store/pins';
+import { ErrorNote, Loading } from './bits';
+import { FeedSection, QuickPicks } from './Shelves';
 import { usePalette } from './colors';
 import { Emblem } from './Emblem';
-import { Card } from './Card';
-import { openItem } from './open';
+import { Eq } from './Eq';
 import { Wordmark } from './Wordmark';
 import { C } from './theme';
 import { usePlayer } from './usePlayer';
 
-
-const PAGE_W = Math.round(Dimensions.get('window').width * .86);
-// Boss quick picks: glass pages of four rows, swiped sideways.
-function QuickPicks({ items }: { items: Track[] }) {
-  const pages: Track[][] = [];
-  for (let i = 0; i < Math.min(items.length, 16); i += 4) pages.push(items.slice(i, i + 4));
-  return (
-    <FlatList horizontal data={pages} keyExtractor={(_, i) => String(i)} showsHorizontalScrollIndicator={false}
-      snapToInterval={PAGE_W + 16} decelerationRate="fast" contentContainerStyle={{ gap: 16, paddingHorizontal: 16 }}
-      renderItem={({ item }) => (
-        <View style={{ width: PAGE_W, backgroundColor: 'rgba(255,255,255,.04)', borderWidth: .5, borderColor: 'rgba(255,255,255,.07)', borderRadius: 18, paddingVertical: 8, paddingHorizontal: 10, gap: 4 }}>
-          {item.map((t) => <TrackRow key={t.id} t={t} glass onPress={() => openItem(t, items)} />)}
-        </View>
-      )} />
-  );
-}
 
 const mixHex = (a: string, b: string, k: number) => {
   const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
@@ -40,12 +25,19 @@ const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Nocna 
 
 export function Home({ ready }: { ready: boolean }) {
   const [sections, setSections] = useState<Section[] | null>(null);
+  const [chips, setChips] = useState<string[]>([]);
+  const [chip, setChip] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const pins = usePins();
   const load = useCallback(async () => {
     setErr('');
-    try { setSections(await YouTubeSource.home()); } catch (e: any) { setErr(e?.message || String(e)); }
-  }, []);
+    try {
+      const r = await youtubeHome(chip);
+      setSections(r.sections);
+      if (r.chips.length) setChips((c) => (c.length ? c : r.chips));
+    } catch (e: any) { setErr(e?.message || String(e)); }
+  }, [chip]);
   useEffect(() => { if (ready) void load(); }, [ready, load]);
   const p = usePlayer();
   const pal = usePalette(p.queue[p.index]?.artworkUrl);
@@ -63,29 +55,30 @@ export function Home({ ready }: { ready: boolean }) {
         </View>
         {!!p.queue[p.index] && (
           <View style={{ marginTop: 14, alignSelf: 'flex-start', maxWidth: '86%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(255,255,255,.07)', borderWidth: .5, borderColor: 'rgba(255,255,255,.12)' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 12 }}>
-              {[.6, 1, .4].map((h, i) => <View key={i} style={{ width: 3, height: 12 * (p.playing ? h : .3), borderRadius: 1, backgroundColor: pal?.accent || C.accent }} />)}
-            </View>
+            <Eq on={p.playing} color={pal?.accent || C.accent} size={12} />
             <Text style={{ color: 'rgba(255,255,255,.75)', fontSize: 13, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>
               {p.queue[p.index].title} · {p.queue[p.index].artist}
             </Text>
           </View>
         )}
       </LinearGradient>
+      {chips.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 4 }} style={{ marginTop: 6, marginBottom: 4 }}>
+          {[null, ...chips].map((c) => {
+            const on = chip === c;
+            return (
+              <Pressable key={c || 'all'} onPress={() => { if (c !== chip) { setSections(null); setChip(on ? null : c); } }} accessibilityState={{ selected: on }}
+                style={({ pressed }) => ({ paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: .5, borderColor: on ? 'transparent' : 'rgba(255,255,255,.1)', backgroundColor: on ? '#fff' : 'rgba(255,255,255,.07)', transform: [{ scale: pressed ? .94 : 1 }], shadowColor: pal?.c1 || C.c1, shadowOpacity: on ? .6 : 0, shadowRadius: 9, shadowOffset: { width: 0, height: 6 } })}>
+                <Text style={{ color: on ? '#0a0a0c' : C.text, fontSize: 14, fontWeight: '600' }}>{c || 'Wszystko'}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
       {!sections && !err && <Loading />}
       {!!err && <ErrorNote msg={err} onRetry={load} />}
-      {sections?.map((s, si) => {
-        const songs = s.items.every((x) => !x.kind || x.kind === 'song' || x.kind === 'video');
-        return (
-          <View key={s.title + si}>
-            <SectionTitle c1={pal?.c1} c2={pal?.c2}>{s.title}</SectionTitle>
-            {songs && si === 0
-              ? <QuickPicks items={s.items} />
-              : <FlatList horizontal data={s.items} keyExtractor={(t, i) => t.id + i} showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 14, paddingHorizontal: 16 }} renderItem={({ item }) => <Card t={item} list={s.items} />} />}
-          </View>
-        );
-      })}
+      {!chip && pins.length > 0 && <QuickPicks s={{ title: 'Przypięte do szybkiego wyboru', items: pins }} c1={pal?.c1} c2={pal?.c2} />}
+      {sections?.map((s, si) => <FeedSection key={s.title + si} s={s} c1={pal?.c1} c2={pal?.c2} />)}
     </ScrollView>
   );
 }

@@ -12,18 +12,17 @@ import type { Section, Track } from '../sources/MusicSource';
 import { YouTubeSource, youtubeAccount } from '../sources/YouTubeSource';
 import { useLocalLists } from '../store/local';
 import { BigTitle } from './BigTitle';
-import { ErrorNote, Loading, SectionTitle, TrackRow } from './bits';
+import { ErrorNote, Loading, SectionTitle } from './bits';
 import { smartAccentOn, toggleSmartAccent, usePalette } from './colors';
 import { Card } from './Card';
 import { LibraryTiles } from './LibraryTiles';
+import { FeedSection } from './Shelves';
 import { nav } from './nav';
-import { openItem } from './open';
 import { ImportSheet } from './screens/ImportSheet';
 import { C } from './theme';
 import { newPlaylistPrompt } from './trackMenu';
 import { usePlayer } from './usePlayer';
 
-const playable = (t: Track) => !t.kind || t.kind === 'song' || t.kind === 'video';
 
 function Primary({ label, onPress, c1, c2, icon, disabled }: { label: string; onPress: () => void; c1: string; c2: string; icon?: React.ReactNode; disabled?: boolean }) {
   return (
@@ -116,19 +115,7 @@ export function Library({ ready }: { ready: boolean }) {
         </View>
       )}
       {signedIn && !sections && <Loading />}
-      {sections?.map((s, si) => {
-        const tracks = s.items.filter(playable);
-        const rows = tracks.length >= s.items.length * .7;
-        return (
-          <View key={s.title + si}>
-            <SectionTitle c1={c1} c2={c2}>{s.title}</SectionTitle>
-            {rows
-              ? tracks.slice(0, 12).map((t, i) => <TrackRow key={t.id + i} t={t} onPress={() => openItem(t, tracks)} />)
-              : <FlatList horizontal data={s.items} keyExtractor={(t, i) => t.id + i} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 16 }}
-                  renderItem={({ item }) => <Card t={item} list={s.items} />} />}
-          </View>
-        );
-      })}
+      {sections?.map((s, si) => <FeedSection key={s.title + si} s={s} c1={c1} c2={c2} />)}
       {signedIn && (
         <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', margin: 16, marginTop: 24 }}>
           {ghost('Zmień konto', async () => { await signOut(); setLogin(true); })}

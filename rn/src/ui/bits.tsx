@@ -4,8 +4,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Track } from '../sources/MusicSource';
+import * as player from '../player/player';
+import { isDownloaded } from '../store/downloads';
+import { Eq } from './Eq';
+import { DownloadIcon, PlusIcon } from './icons';
 import { openTrackMenu } from './sheets';
-import { C } from './theme';
+import { usePlayer } from './usePlayer';
+import { C, fmt } from './theme';
 
 export function Cover({ uri, size, radius = 8 }: { uri?: string; size: number; radius?: number }) {
   return (
@@ -16,28 +21,42 @@ export function Cover({ uri, size, radius = 8 }: { uri?: string; size: number; r
 
 export function TrackRow({ t, onPress, active, glass, onLongPress, right }: { t: Track; onPress: () => void; active?: boolean; glass?: boolean; onLongPress?: () => void; right?: React.ReactNode }) {
   const playable = !t.kind || t.kind === 'song' || t.kind === 'video';
+  const ps = usePlayer();
+  const isNow = playable && ps.queue[ps.index]?.id === t.id;
+  const on = active || isNow;
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress || (playable ? () => openTrackMenu(t) : undefined)} delayLongPress={350} style={({ pressed }) => [glass ? st.qpRow : st.row, pressed && { backgroundColor: 'rgba(255,255,255,.06)' }]} accessibilityRole="button" accessibilityLabel={`${t.title}, ${t.artist}`}>
+    <Pressable onPress={onPress} onLongPress={onLongPress || (playable ? () => openTrackMenu(t) : undefined)} delayLongPress={350}
+      style={({ pressed }) => [glass ? st.qpRow : st.row, pressed && { backgroundColor: 'rgba(255,255,255,.06)' }]} accessibilityRole="button" accessibilityLabel={`${t.title}, ${t.artist}`}>
       <View style={glass ? st.coverShadow : undefined}>
         <Cover uri={t.artworkUrl} size={glass ? 50 : 48} radius={t.kind === 'artist' ? 25 : glass ? 9 : 6} />
       </View>
       <View style={[{ flex: 1, minWidth: 0 }, !glass && st.rowText]}>
-        <Text style={[st.title, active && { color: C.accent }]} numberOfLines={1}>{t.title}</Text>
-        <Text style={st.sub} numberOfLines={1}>{t.artist}</Text>
+        <Text style={[st.title, on && { color: C.accent }]} numberOfLines={1}>{t.title}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {t.kind === 'video' && <Text style={st.pill}>TELEDYSK</Text>}
+          <Text style={[st.sub, { flexShrink: 1 }]} numberOfLines={1}>{t.artist}</Text>
+        </View>
       </View>
-      {right}
+      {playable && isDownloaded(t.id) && <DownloadIcon color="#7ee2a8" size={15} />}
+      {playable && (isNow && ps.playing ? <Eq on color={C.accent} /> : !!t.durationSec && !glass && <Text style={st.dur}>{fmt(t.durationSec)}</Text>)}
+      {right ?? (playable && (
+        <Pressable onPress={() => player.addNext(t)} hitSlop={6} accessibilityLabel={`Zagraj następne: ${t.title}`} style={{ width: 34, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+          <PlusIcon color={C.sub} size={18} />
+        </Pressable>
+      ))}
     </Pressable>
   );
 }
 
 // Boss section title: neon tick on the left, gradient cream -> cover colors with a soft glow.
-export function SectionTitle({ children, c1 = C.c1, c2 = C.c2 }: { children: string; c1?: string; c2?: string }) {
+export function SectionTitle({ children, c1 = C.c1, c2 = C.c2, right }: { children: string; c1?: string; c2?: string; right?: React.ReactNode }) {
   return (
     <View style={st.secHead}>
       <View style={{ shadowColor: c1, shadowOpacity: .9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } }}>
         <LinearGradient colors={['#ffe08a', c1, c2]} style={{ width: 4, height: 18, borderRadius: 2 }} />
       </View>
-      <Text style={st.section} numberOfLines={1}>{children}</Text>
+      <Text style={[st.section, { flex: 1 }]} numberOfLines={1}>{children}</Text>
+      {right}
     </View>
   );
 }
@@ -60,6 +79,8 @@ export const st = StyleSheet.create({
   coverShadow: { shadowColor: '#000', shadowOpacity: .4, shadowRadius: 8, shadowOffset: { width: 0, height: 6 } },
   title: { color: C.text, fontSize: 15.5 },
   sub: { color: C.sub, fontSize: 13, marginTop: 2 },
+  dur: { color: C.dim, fontSize: 13, fontVariant: ['tabular-nums'] },
+  pill: { fontSize: 9.5, letterSpacing: .4, backgroundColor: C.card2, color: C.sub, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, overflow: 'hidden', marginTop: 2 },
   secHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 30, marginBottom: 12, paddingHorizontal: 16 },
   section: { color: C.text, fontSize: 22, fontWeight: '700', letterSpacing: -.2, flexShrink: 1 },
   btn: { minHeight: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: C.accent, justifyContent: 'center', alignItems: 'center' },

@@ -6,7 +6,7 @@ import type { ItemKind, MusicSource, ResolvedAudio, Section, Track } from './Mus
 // The public Dripring build ships without this file.
 
 type YtItem = { type: string; id: string; title: string; subtitle?: string; duration?: number; thumb?: string; album?: { name?: string } };
-type YtSection = { title: string; items: YtItem[] };
+type YtSection = { title: string; items: YtItem[]; kind?: 'quick' | 'again' | 'normal'; strapline?: string };
 
 const PLAYABLE = new Set(['song', 'video', 'non_music_track']);
 export const isPlayable = (x: YtItem) => PLAYABLE.has(x.type) && /^[\w-]{11}$/.test(x.id || '');
@@ -34,7 +34,13 @@ export const toTrack = (x: YtItem): Track => ({
 // Sections keep albums/playlists too (as tracks with their id) so screens can open them;
 // the player only accepts playable items.
 const toSections = (list: YtSection[]): Section[] =>
-  (list || []).map((s) => ({ title: s.title, items: (s.items || []).map(toTrack) })).filter((s) => s.items.length);
+  (list || []).map((s) => ({ title: s.title, kind: s.kind, strapline: s.strapline || undefined, items: (s.items || []).map(toTrack) })).filter((s) => s.items.length);
+
+/** Home feed with YouTube's filter chips (Boss yt.home). */
+export async function youtubeHome(filter?: string | null) {
+  const r = await engine.call<{ chips: string[]; sections: YtSection[] }>('home', filter || undefined);
+  return { chips: (r.chips || []).map(String), sections: toSections(r.sections) };
+}
 
 export const YouTubeSource: MusicSource = {
   id: 'youtube',

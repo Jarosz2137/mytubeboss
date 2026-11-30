@@ -8,7 +8,7 @@ import { Animated, Pressable, Text, View, useWindowDimensions } from 'react-nati
 import { engine } from '../../engine/engine';
 import * as player from '../../player/player';
 import type { Section } from '../../sources/MusicSource';
-import { isPlayable, toTrack } from '../../sources/YouTubeSource';
+import { toTrack } from '../../sources/YouTubeSource';
 import { BackBar } from '../BackBar';
 import { ErrorNote, Loading } from '../bits';
 import { usePalette } from '../colors';
