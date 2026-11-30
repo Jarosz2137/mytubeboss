@@ -30,7 +30,8 @@ Platform.shim.eval = (data, env) => {
 Platform.shim.sha1Hash = async (str) => sha1hex(str);
 
 const isNative = true;
-// One browser identity for everything YouTube sees, like Boss (its requests carried the WebView's UA):
+// One browser identity for playback (www.youtube.com + googlevideo; not music.youtube.com, where a
+// mobile UA changes the responses and track artists went missing), like Boss (its requests carried the WebView's UA):
 // the PO token is minted in a WebView with this UA, so the session and the stream must use it too.
 export const WEB_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 const CREDS_KEY = 'yt_oauth_creds';
@@ -138,7 +139,7 @@ async function nativeFetch(input, init) {
   checkAbort(signal);
   applyAuth(headers, await authHeaders(url));
   if (binary && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['content-type'] = 'application/x-protobuf';
-  if (!Object.keys(headers).some((k) => k.toLowerCase() === 'user-agent') && /(^|\.)(youtube\.com|googlevideo\.com)(\/|:|$)/.test(url.split('/')[2] + '/')) headers['user-agent'] = WEB_UA;
+  if (!Object.keys(headers).some((k) => k.toLowerCase() === 'user-agent') && /^(www\.youtube\.com|[^/]*\.googlevideo\.com)(\/|:|$)/.test(url.split('/')[2] + '/')) headers['user-agent'] = WEB_UA;
   const priority=typeof init?.mtbPriority==='function'?init.mtbPriority:()=>/googlevideo\.com|\/youtubei\/v1\/player(?:[?/#]|$)/.test(url)?1:2;
   const release=await acquireHttp(signal,priority);
   try{

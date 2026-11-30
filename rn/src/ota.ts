@@ -40,8 +40,9 @@ async function doCheck() {
   if (!started) {
     started = true;
     runningBuild = info.current;
-    // Reaching this point means the running bundle starts fine; give it a few seconds of real use.
-    setTimeout(() => { try { DripAudio.otaGood(); } catch { /* */ } }, 6000);
+    // Reaching this point means the running bundle starts fine. Marked good after a moment: closing the
+    // app twice within a few seconds used to count as two crashes and roll a working update back.
+    setTimeout(() => { try { DripAudio.otaGood(); } catch { /* */ } }, 1500);
   }
   const ready = status.ready;
   setStatus({ running: runningBuild || `ipa ${info.build}`, ready, checking: true });

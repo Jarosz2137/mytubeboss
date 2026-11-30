@@ -1,7 +1,9 @@
 // Boss .np-bg / .np-grain in Skia: cover blown up to 140% (inset -20%, scale 1.2), heavily blurred
 // (Boss bakes it 6x6 -> 48x48), filter saturate(1.8) brightness(.55), opacity .55 on black; film
 // grain = turbulence noise at .05 (Boss 160px feTurbulence .9). Static: drawn once per cover.
-import { Blur, Canvas, ColorMatrix, Fill, Group, Image, Rect, Turbulence, useImage } from '@shopify/react-native-skia';
+import { Blur, Canvas, ColorMatrix, Fill, Group, Image, Rect, Turbulence } from '@shopify/react-native-skia';
+
+import { useSkImage } from './useSkImage';
 
 const S = 1.8, B = .55;
 // saturate(1.8) then brightness(.55), as one 4x5 colour matrix
@@ -13,7 +15,8 @@ const MATRIX = [
 ];
 
 export function NpBackdrop({ uri, width, height }: { uri?: string; width: number; height: number }) {
-  const img = useImage(uri || null);
+  // Blurred to a wash anyway: a small cover is enough (Boss bakes it from 6x6).
+  const img = useSkImage(uri, 96);
   const side = Math.max(width, height) * 1.4 * 1.2;
   return (
     <Canvas style={{ position: 'absolute', left: 0, top: 0, width, height }} pointerEvents="none">

@@ -1,9 +1,12 @@
 // -webkit-box-reflect: below 10px linear-gradient(transparent 72%, rgba(0,0,0,.28)) in Skia:
 // the cover mirrored under itself, only the part next to the edge, fading from .28 to nothing.
-import { Canvas, Group, Image, LinearGradient, Mask, Rect, rrect, rect, useImage, vec } from '@shopify/react-native-skia';
+import { Canvas, Group, Image, LinearGradient, Mask, Rect, rrect, rect, vec } from '@shopify/react-native-skia';
+import { PixelRatio } from 'react-native';
+
+import { useSkImage } from './useSkImage';
 
 export function Reflection({ uri, size, radius = 12 }: { uri?: string; size: number; radius?: number }) {
-  const img = useImage(uri || null);
+  const img = useSkImage(uri, Math.min(1200, Math.round(size * PixelRatio.get())));
   const h = size * .28;
   if (!img) return <Canvas style={{ width: size, height: h, marginTop: 10 }} pointerEvents="none" />;
   return (

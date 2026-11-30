@@ -9,6 +9,8 @@ import { coverColors } from '../yt/colors.js';
 import { getLyrics } from '../yt/lyrics.js';
 import { matchTracks, readPlaylist } from '../yt/importer.js';
 import { Preferences } from '../yt/prefs';
+import { File, Paths } from 'expo-file-system';
+import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 
 type Listener = (data: any) => void;
 const listeners = new Map<string, Set<Listener>>();
@@ -40,8 +42,16 @@ const methods: Record<string, (...a: any[]) => unknown> = {
   importMatch: (tracks: unknown[]) => matchTracks(tracks, (done: number, total: number, matched: number) => emit('importProgress', { done, total, matched })),
   getFlag: (name: string) => flags()[name] === true,
   toggleFlag: (name: string) => { const f = flags(); f[name] = !f[name]; Preferences.setSync('features', JSON.stringify(f)); return f[name]; },
-  // BEAT analysis moves to native code (next IPA); until then the pulse uses the live FFT levels.
-  analyse: () => null,
+  // BEAT (Boss computeBeat) in native code on the cached file. Older IPAs without it: no analysis.
+  analyse: async (id: string) => {
+    const fn = (DripAudio as any).analyseBeat;
+    if (typeof fn !== 'function') return null;
+    for (const ext of ['m4a', 'webm']) {
+      const f = new File(Paths.cache, `audio-${id}.${ext}`);
+      if (f.exists) return fn.call(DripAudio, f.uri);
+    }
+    return null;
+  },
 };
 
 export const engine = {
