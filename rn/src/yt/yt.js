@@ -545,6 +545,13 @@ export async function upNext(videoId) {
     .filter((n) => n && n.id && n.id !== videoId);
 }
 
+// Artist of a track that arrived without one (some radio/related items carry no artist runs).
+export async function authorOf(id) {
+  const yt = await getYT();
+  const info = await yt.getBasicInfo(id);
+  return String(info?.basic_info?.author || '').replace(/ - Topic$/, '');
+}
+
 // "Related" tab of YouTube Music: shelves of songs similar to THIS track (not the shared radio queue).
 export async function related(videoId) {
   const yt = await getYT();

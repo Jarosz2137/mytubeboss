@@ -7,6 +7,7 @@ import { cancelOthers, downloadTrack } from '../engine/download';
 import { engine } from '../engine/engine';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
 import { noteDownload } from '../store/downloads';
+import { authorOf } from '../yt/yt.js';
 import type { Track } from '../sources/MusicSource';
 
 export type PlayerState = {
@@ -60,6 +61,7 @@ function loadIndex(i: number, autoplay = true): Promise<void> {
 async function run(t: Track, i: number, seq: number, autoplay: boolean) {
   if (seq !== loadSeq) return;
   cancelOthers([t.id]);
+  if (!t.artist) fillArtist(t);
   try {
     const { file } = await downloadTrack(t.id, (b) => { if (seq === loadSeq) set({ progress: b }); });
     noteDownload(t, file);
@@ -73,6 +75,15 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean) {
   } catch (e: any) {
     if (seq === loadSeq) set({ loading: false, error: e?.message || String(e) });
   }
+}
+
+// Tracks from some radio/related lists come without an artist: look it up once and fill it in.
+function fillArtist(t: Track) {
+  authorOf(t.id).then((artist: string) => {
+    if (!artist) return;
+    const queue = state.queue.map((x) => (x.id === t.id && !x.artist ? { ...x, artist } : x));
+    set({ queue });
+  }).catch(() => {});
 }
 
 // Download the next track in the background so the switch is instant.
