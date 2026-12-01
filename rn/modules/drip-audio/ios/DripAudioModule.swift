@@ -104,6 +104,12 @@ public class DripAudioModule: Module {
       return self.duration
     }
 
+    // Make a downloaded file ready to play ahead of time (prefetch), so switching to it is instant.
+    AsyncFunction("prepare") { (uri: String) -> Bool in
+      guard let url = URL(string: uri), url.isFileURL else { return false }
+      return (try? self.openReadable(url)) != nil
+    }
+
     AsyncFunction("play") { () -> Void in
       guard self.file != nil else { return }
       try self.activateSession()
@@ -254,10 +260,27 @@ public class DripAudioModule: Module {
   // then decode once with AVAssetReader into a 16-bit CAF next to the source and play that.
   private func openReadable(_ url: URL) throws -> AVAudioFile {
     if let f = try? AVAudioFile(forReading: url), f.length > 0 { return f }
+    // SABR gives fragmented MP4 (init + segments), which AVAudioFile can't open. Re-wrap it as a plain
+    // .m4a without re-encoding (passthrough, ~0.1 s, same size) instead of decoding the whole track to
+    // PCM (seconds, ~30 MB file, hundreds of MB of decoder memory) on every track switch.
+    let remux = url.deletingPathExtension().appendingPathExtension("plain.m4a")
+    if FileManager.default.fileExists(atPath: remux.path), let f = try? AVAudioFile(forReading: remux), f.length > 0 { return f }
+    if remuxPassthrough(url, to: remux), let f = try? AVAudioFile(forReading: remux), f.length > 0 { return f }
     let out = url.deletingPathExtension().appendingPathExtension("pcm.caf")
     if FileManager.default.fileExists(atPath: out.path), let f = try? AVAudioFile(forReading: out), f.length > 0 { return f }
     try transcode(url, to: out)
     return try AVAudioFile(forReading: out)
+  }
+
+  private func remuxPassthrough(_ src: URL, to dst: URL) -> Bool {
+    try? FileManager.default.removeItem(at: dst)
+    guard let export = AVAssetExportSession(asset: AVURLAsset(url: src), presetName: AVAssetExportPresetPassthrough) else { return false }
+    export.outputURL = dst
+    export.outputFileType = .m4a
+    let done = DispatchSemaphore(value: 0)
+    export.exportAsynchronously { done.signal() }
+    if done.wait(timeout: .now() + 15) == .timedOut { export.cancel(); return false }
+    return export.status == .completed
   }
 
   private func transcode(_ src: URL, to dst: URL) throws {
