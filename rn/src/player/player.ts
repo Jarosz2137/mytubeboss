@@ -34,6 +34,9 @@ const subs = new Set<(s: PlayerState) => void>();
 const set = (patch: Partial<PlayerState>) => { state = { ...state, ...patch }; subs.forEach((f) => f(state)); };
 export const getState = () => state;
 export const subscribe = (f: (s: PlayerState) => void) => { subs.add(f); return () => { subs.delete(f); }; };
+// Background position reads for listening history only (no UI state update, nothing re-renders).
+const bgSubs = new Set<(position: number) => void>();
+export const onBackgroundTick = (f: (position: number) => void) => { bgSubs.add(f); return () => { bgSubs.delete(f); }; };
 export const current = () => state.queue[state.index];
 
 let loadSeq = 0;
@@ -202,10 +205,13 @@ DripAudio.addListener('onRemote', (e) => {
 });
 
 // Position ticks for the UI (cheap sync call, only while playing).
+let bgCount = 0;
 setInterval(() => {
   if (!state.playing) return;
-  // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update.
+  // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update,
+  // but read the position every 5 s for the listening history (it used to miss all background listening).
   if (AppState.currentState === 'active') { try { const p = DripAudio.getPosition(); set({ position: p.position }); } catch { /* module missing */ } }
+  else if (++bgCount % 10 === 0 && bgSubs.size) { try { const p = DripAudio.getPosition().position; bgSubs.forEach((f) => f(p)); } catch { /* module missing */ } }
   if (typeof state.sleep === 'number' && state.sleep && Date.now() >= state.sleep) { set({ sleep: 0 }); void DripAudio.pause(); }
   if (state.index >= state.queue.length - 2 && state.repeat === 'off') void extendRadio();
 }, 500);

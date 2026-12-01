@@ -15,7 +15,7 @@ export function useHistory() {
   return v;
 }
 
-let cur: { row: HistoryRow; last: number; wall: number; saved: number } | null = null;
+let cur: { row: HistoryRow; last: number; wall: number; saved: number; was: boolean } | null = null;
 function flush() {
   if (!cur || cur.row.sec < 1 || cur.row.sec - cur.saved < .5) return;
   cur.saved = cur.row.sec;
@@ -25,20 +25,24 @@ function flush() {
   store.set(i >= 0 ? rows.map((x, j) => (j === i ? row : x)) : [...rows, row].slice(-20000));
 }
 
-player.subscribe((s) => {
+// A stretch counts when the player was playing at its start: so the stretch that ends a track (the
+// 'ended' update already says not playing) counts too. Up to 2x speed allowed; bigger jumps are seeks.
+function update(s: player.PlayerState) {
   const t = s.queue[s.index];
   if (!t) return;
+  const now = Date.now();
+  const playing = s.playing && !s.loading;
   if (!cur || cur.row.id !== t.id || s.position < cur.last - 5 && s.position < 2) {
     flush();
-    const now = Date.now();
-    cur = { row: { id: t.id, title: t.title, subtitle: t.artist, thumb: t.artworkUrl || '', sec: 0, at: now, session: now.toString(36) + t.id, qualified: false }, last: s.position, wall: now, saved: 0 };
+    cur = { row: { id: t.id, title: t.title, subtitle: t.artist, thumb: t.artworkUrl || '', sec: 0, at: now, session: now.toString(36) + t.id, qualified: false }, last: s.position, wall: now, saved: 0, was: playing };
     return;
   }
-  const now = Date.now();
-  if (s.playing && !s.loading) {
+  if (cur.was) {
     const d = s.position - cur.last, elapsed = (now - cur.wall) / 1000;
-    if (d > 0 && d <= elapsed + .75) cur.row.sec += Math.min(d, elapsed + .25);
-    if (cur.row.sec - cur.saved >= 30) flush();
-  } else flush();
-  cur.last = s.position; cur.wall = now;
-});
+    if (d > 0 && d <= elapsed * 2 + .75) cur.row.sec += Math.min(d, elapsed * 2 + .25);
+  }
+  if (!playing || cur.row.sec - cur.saved >= 30) flush();
+  cur.last = s.position; cur.wall = now; cur.was = playing;
+}
+player.subscribe(update);
+player.onBackgroundTick((position) => update({ ...player.getState(), position }));
