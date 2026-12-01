@@ -71,7 +71,8 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean) {
     set({ duration, loading: false });
     if (autoplay) await DripAudio.play();
     // Prefetch the next one only once this track really plays.
-    setTimeout(() => { if (seq === loadSeq) prefetch(i + 1); }, 4000);
+    // next track as soon as this one plays (it downloads in 1-3 s), so skipping to it is instant
+    setTimeout(() => { if (seq === loadSeq) prefetch(i + 1); }, 1500);
   } catch (e: any) {
     if (seq === loadSeq) set({ loading: false, error: e?.message || String(e) });
   }

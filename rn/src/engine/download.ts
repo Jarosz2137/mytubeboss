@@ -28,6 +28,7 @@ export function downloadTrack(id: string, onProgress?: (bytes: number) => void):
   const progress = new Set<(b: number) => void>(onProgress ? [onProgress] : []);
   const promise = (async () => {
     const done = profJob('download');
+    const t0 = Date.now();
     const part = new File(Paths.cache, `audio-${id}.part`);
     let last = 0, how = '', mime = 'audio/mp4';
     const tell = (b: number) => { const now = Date.now(); if (now - last < 250) return; last = now; progress.forEach((f) => f(b)); };
@@ -62,7 +63,7 @@ export function downloadTrack(id: string, onProgress?: (bytes: number) => void):
     if (file.exists) file.delete();
     part.move(file);
     done(size);
-    console.info('[download]', id, size, 'B', how);
+    console.info('[download]', id, size, 'B', how, Date.now() - t0, 'ms');
     return { file: file.uri, mime, bytes: size };
   })().finally(() => { if (inflight.get(id)?.ctrl === ctrl) inflight.delete(id); });
   inflight.set(id, { ctrl, promise, progress });

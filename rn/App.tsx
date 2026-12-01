@@ -7,6 +7,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import { engine, EngineHost } from './src/engine/engine';
 import { MinterHost } from './src/yt/minter';
+import * as playerApi from './src/player/player';
 import { Collection } from './src/ui/Collection';
 import { Home } from './src/ui/Home';
 import { Library } from './src/ui/Library';
@@ -43,6 +44,12 @@ function Shell() {
   const [homeReady, setHomeReady] = useState(false);
   const [car, setCar] = useState(false);
   useEffect(() => { void checkOta(); }, []);
+  // A track is waiting in the player: prepare the playback session (account, PO token, YouTube player)
+  // a few seconds after start, so pressing play doesn't wait for it.
+  useEffect(() => {
+    const t = setTimeout(() => { if (playerApi.current()) void engine.call('warmup').catch(() => {}); }, 4000);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => engine.on('ready', () => { setReady(true); void loadFlags(); }), []);
   const top = stack[stack.length - 1];
   return (
