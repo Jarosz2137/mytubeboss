@@ -615,11 +615,15 @@ async function ensurePlayerOnce(player_id) {
   try {
     if (typeof DripAudio.extractPlayer !== 'function' || await ytCache.get(player_id)) return;
     const t0 = Date.now();
+    const m0 = await DripAudio.diag().catch(() => null);
     const json = await DripAudio.extractPlayer(`https://www.youtube.com/s/player/${player_id}/player_es6.vflset/en_US/base.js`, extractorSource);
     if (!json) return;
     const data = JSON.parse(json);
     await Player.fromSource(player_id, { cache: ytCache, signature_timestamp: parseInt(data.exportedRawValues?.signatureTimestampVar) || 0, data });
-    console.info('[player] analysed natively', player_id, Date.now() - t0, 'ms');
+    const m1 = await DripAudio.diag().catch(() => null);
+    console.info('[player] analysed natively', player_id, Date.now() - t0, 'ms; memory', Math.round(m0?.mem || 0), '->', Math.round(m1?.mem || 0), 'MB');
+    // and once more a bit later, after the throwaway context has been freed
+    setTimeout(() => { DripAudio.diag().then((m2) => console.info('[player] memory 5 s later', Math.round(m2?.mem || 0), 'MB')).catch(() => {}); }, 5000);
   } catch (e) { console.warn('[player] native analysis failed', String(e?.message || e).slice(0, 160)); }
 }
 

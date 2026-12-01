@@ -5,6 +5,7 @@
 // mark, transport, Dripcovery. Drag up or down anywhere on the card to close.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, FlatList, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { AppState } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -224,8 +225,17 @@ export function NowPlaying(props: { visible: boolean; onClose: () => void; onCar
   return props.visible && has ? <OpenPlayer {...props} /> : null;
 }
 
+// True while the app is on screen. Full-screen Skia layers (backdrop, grain, scene) are unmounted in
+// the background, so their GPU textures go instead of piling up across foreground/background trips.
+function useForeground() {
+  const [fg, setFg] = useState(AppState.currentState === 'active');
+  useEffect(() => { const sub = AppState.addEventListener('change', (st) => setFg(st === 'active')); return () => sub.remove(); }, []);
+  return fg;
+}
+
 function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: () => void; onCar?: () => void }) {
   const s = usePlayer();
+  const fg = useForeground();
   const t = s.queue[s.index];
   const prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
   const pal = usePalette(t?.artworkUrl);
@@ -247,14 +257,14 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
     <Modal visible={visible && !!t} animationType="none" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
      <CardSheet onClose={onClose} enabled={panel === 'art' && s.mode !== 'video'}>
       <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
-        {isOff('blur') ? <View style={{ position: 'absolute', inset: 0, backgroundColor: '#000' }} /> : <NpBackdrop uri={t?.artworkUrl} width={width} height={height} />}
+        {isOff('blur') || !fg ? <View style={{ position: 'absolute', inset: 0, backgroundColor: '#000' }} /> : <NpBackdrop uri={t?.artworkUrl} width={width} height={height} />}
         {!isOff('ambient') && <>
         <Blob color={c1} size={width * 1.3} style={{ top: height * .02, left: -width * .3 }} dur={18000} delay={0} />
         <Blob color={c2} size={width * 1.3} style={{ top: height * .3, right: -width * .45 }} dur={23000} delay={600} />
         <Blob color={c3} size={width * 1.3} style={{ bottom: -height * .08, left: -width * .05 }} dur={27000} delay={1200} />
         </>}
-        <Grain width={width} height={height} />
-        {t && !isOff('scene') && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
+        {fg && <Grain width={width} height={height} />}
+        {t && fg && !isOff('scene') && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         <View style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: .7, height: 46, justifyContent: 'center', paddingBottom: 5 }}><RouteButton size={30} tint="rgba(255,255,255,.62)" /></View>
