@@ -39,22 +39,29 @@ export const current = () => state.queue[state.index];
 let loadSeq = 0;
 
 let loadTimer: ReturnType<typeof setTimeout> | null = null;
-let lastSwitch = 0;
-function loadIndex(i: number, autoplay = true): Promise<void> {
+// Delay before a switch starts downloading, from what the user is doing (not a fixed property):
+// natural end 0 ms; a single skip or skipping every ~10 s 0 ms (nothing to wait for); a few quick
+// skips 600 ms; spamming next 1.5 s, heavy spam 3 s. Only the track you stop on loads.
+const skips: number[] = [];
+function switchDelay(natural: boolean) {
+  if (natural) return 0;
+  const now = Date.now();
+  skips.push(now);
+  while (skips.length && now - skips[0] > 5000) skips.shift();
+  const n = skips.length; // manual switches in the last 5 s, this one included
+  return n <= 1 ? 0 : n <= 3 ? 600 : n <= 6 ? 1500 : 3000;
+}
+function loadIndex(i: number, autoplay = true, natural = false): Promise<void> {
   const t = state.queue[i];
   if (!t) return Promise.resolve();
   const seq = ++loadSeq;
-  // The UI switches at once; the actual load waits a moment so quick skipping doesn't start a
-  // download per tap, and everything except this track is cancelled. A single skip: 200 ms.
-  // Skipping in a row (taps < 1.5 s apart): waits the same 1.5 s, so taps at any pace below that
-  // never start a download in between; only the track you stop on loads.
-  const now = Date.now(), rapid = now - lastSwitch < 1500;
-  lastSwitch = now;
+  const delay = switchDelay(natural);
   set({ mode: 'audio', index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
   void DripAudio.pause().catch(() => {});
   if (loadTimer) clearTimeout(loadTimer);
   return new Promise((resolve) => {
-    loadTimer = setTimeout(() => { loadTimer = null; void run(t, i, seq, autoplay).finally(resolve); }, rapid ? 1500 : 200);
+    if (!delay) { void run(t, i, seq, autoplay).finally(resolve); return; }
+    loadTimer = setTimeout(() => { loadTimer = null; void run(t, i, seq, autoplay).finally(resolve); }, delay);
   });
 }
 
@@ -103,11 +110,11 @@ export function playQueue(queue: Track[], start = 0) {
   return loadIndex(start);
 }
 export const toggle = () => (state.playing ? DripAudio.pause() : DripAudio.play());
-export const next = async () => {
-  if (state.index + 1 < state.queue.length) return loadIndex(state.index + 1);
-  if (state.repeat === 'all' && state.queue.length) return loadIndex(0);
+export const next = async (natural = false) => {
+  if (state.index + 1 < state.queue.length) return loadIndex(state.index + 1, true, natural);
+  if (state.repeat === 'all' && state.queue.length) return loadIndex(0, true, natural);
   await extendRadio();
-  if (state.index + 1 < state.queue.length) return loadIndex(state.index + 1);
+  if (state.index + 1 < state.queue.length) return loadIndex(state.index + 1, true, natural);
 };
 export const jump = (i: number) => loadIndex(i);
 export const previous = () => {
@@ -186,7 +193,7 @@ DripAudio.addListener('onState', (e) => {
   else if (e.state === 'ended') {
     if (state.sleep === 'track') { set({ sleep: 0, playing: false }); return; }
     if (state.repeat === 'one') { void DripAudio.seek(0).then(() => DripAudio.play()); return; }
-    set({ playing: false, position: e.duration }); void next();
+    set({ playing: false, position: e.duration }); void next(true);
   }
 });
 DripAudio.addListener('onRemote', (e) => {
