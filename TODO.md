@@ -57,3 +57,5 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - [ ] Discovery: pobierać dopiero po otwarciu (nie przy każdym utworze) — przy okazji sprawdzić bug z tymi samymi propozycjami.
 - [ ] Prefetch następnego utworu dopiero po ~20 s grania obecnego (nie ściągać na zapas przy przeklikiwaniu).
 - [ ] Rzadki freeze całej apki przy zmianie utworu (WebKit: GC dużych buforów / dekodowanie audio w głównym wątku) — natywnie odtwarzanie i analiza poza UI, problem powinien zniknąć. Na teraz: kliknięcia z czasu freeze'u są odrzucane. Trop z logów 29.11: wszystkie 3 zawieszki ~1,1 s były 3–4 s po zamknięciu playera (view.close.*), bez żadnego aktywnego zadania (lag-trace: none) → nie audio. W kodzie apki nie ma żadnego timera 2–4 s po zamknięciu playera (sprawdzone), więc najpewniej WebKit sprząta warstwy/tekstury/bufory zamkniętego playera albo przerysowuje stronę pod nim. Natywnie (UIKit/SwiftUI) znika.
+
+- Szybkie budowanie IPA: własny Mac jako runner GitHub Actions z ciepłym DerivedData/Pods (cel: 2–4 min zamiast ~17) albo ccache + cache Pods w Actions.
