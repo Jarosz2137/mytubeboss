@@ -37,7 +37,8 @@ jobs:
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Dripring.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            archive | tail -n 40
+            archive > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|Error:" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -n 30 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -n 15 "$RUNNER_TEMP/build.log"
       - name: Package IPA
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
