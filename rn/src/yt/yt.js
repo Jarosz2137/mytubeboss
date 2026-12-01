@@ -218,7 +218,7 @@ export function getYT() {
       return Innertube.create({
         player_id,
         fetch: isNative ? nativeFetch : devFetch,
-        cache: ytCache,
+        cache: ytCache, enable_session_cache: false,
         generate_session_locally: !cookie,
         retrieve_player: false, // browsing needs no player; only playback (getPlayYT) loads it
         lang: 'pl',
@@ -595,7 +595,7 @@ function session(withAccount) {
   return (async () => {
     const player_id = await getPlayerId();
     const cookie = withAccount ? (await Preferences.get({ key: COOKIE_KEY })).value || undefined : undefined;
-    const base = { player_id, fetch: nativeFetch, cache: ytCache, retrieve_player: true, lang: 'pl', location: 'PL', cookie, user_agent: WEB_UA };
+    const base = { player_id, fetch: nativeFetch, cache: ytCache, enable_session_cache: false, retrieve_player: true, lang: 'pl', location: 'PL', cookie, user_agent: WEB_UA };
     if (!withAccount) return Innertube.create({ ...base, generate_session_locally: false });
     const first = await Innertube.create({ ...base, generate_session_locally: false });
     const visitorData = first.session.context.client.visitorData;
