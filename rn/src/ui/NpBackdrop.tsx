@@ -14,17 +14,22 @@ const MATRIX = [
   0, 0, 0, 1, 0,
 ];
 
+// Drawn at 1/4 size and scaled up: it is a blur, so it looks the same, but its GPU surfaces and the
+// blur's scratch textures are 16x smaller (full-screen ones made graphics memory climb with every
+// trip to the background and back).
+const BK = 4;
 export function NpBackdrop({ uri, width, height }: { uri?: string; width: number; height: number }) {
   // Blurred to a wash anyway: a small cover is enough (Boss bakes it from 6x6).
   const img = useSkImage(uri, 96);
-  const side = Math.max(width, height) * 1.4 * 1.2;
+  const w = width / BK, h = height / BK;
+  const side = Math.max(w, h) * 1.4 * 1.2;
   return (
-    <Canvas style={{ position: 'absolute', left: 0, top: 0, width, height }} pointerEvents="none">
+    <Canvas style={{ position: 'absolute', left: (width - w) / 2, top: (height - h) / 2, width: w, height: h, transform: [{ scale: BK }] }} pointerEvents="none">
       <Fill color="#000" />
       {img && (
         <Group opacity={.55}>
-          <Image image={img} x={(width - side) / 2} y={(height - side) / 2} width={side} height={side} fit="cover">
-            <Blur blur={Math.max(width, height) / 9} mode="clamp" />
+          <Image image={img} x={(w - side) / 2} y={(h - side) / 2} width={side} height={side} fit="cover">
+            <Blur blur={Math.max(w, h) / 9} mode="clamp" />
             <ColorMatrix matrix={MATRIX} />
           </Image>
         </Group>
@@ -33,11 +38,14 @@ export function NpBackdrop({ uri, width, height }: { uri?: string; width: number
   );
 }
 
+// Grain at half size and scaled up (4x smaller surface); noise frequency doubled so the grain keeps its size.
+const GK = 2;
 export function Grain({ width, height }: { width: number; height: number }) {
+  const w = width / GK, h = height / GK;
   return (
-    <Canvas style={{ position: 'absolute', left: 0, top: 0, width, height }} pointerEvents="none">
-      <Rect x={0} y={0} width={width} height={height} opacity={.05}>
-        <Turbulence freqX={.9} freqY={.9} octaves={2} />
+    <Canvas style={{ position: 'absolute', left: (width - w) / 2, top: (height - h) / 2, width: w, height: h, transform: [{ scale: GK }] }} pointerEvents="none">
+      <Rect x={0} y={0} width={w} height={h} opacity={.05}>
+        <Turbulence freqX={.9 * GK} freqY={.9 * GK} octaves={2} />
       </Rect>
     </Canvas>
   );

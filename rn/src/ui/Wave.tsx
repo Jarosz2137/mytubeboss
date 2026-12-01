@@ -2,6 +2,8 @@
 // highs to the sides, smoothed, tinted by the cover. Drawn by Skia on the UI thread; JS only hands
 // over the 8 band levels 30x a second.
 import { Canvas, Picture, Skia, vec, type SkPicture } from '@shopify/react-native-skia';
+
+import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
@@ -14,7 +16,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
   const lvl = useSharedValue<number[]>(new Array(N).fill(.08));
   const play = useSharedValue(playing);
   const cols = useSharedValue([c1, c2]);
-  const empty = (() => { const r = Skia.PictureRecorder(); r.beginRecording(Skia.XYWHRect(0, 0, 1, 1)); return r.finishRecordingAsPicture(); })();
+  const empty = emptyPicture();
   const pic = useSharedValue<SkPicture>(empty);
   const k = useKick();
   useEffect(() => { play.value = playing; }, [playing]);

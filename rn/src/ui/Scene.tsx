@@ -3,6 +3,8 @@
 // drops in flight finish on pause and come back gradually on play; geometric ones freeze. With Beat on,
 // band levels from the native audio engine make them pulse.
 import { Canvas, Picture, Skia, type SkCanvas, type SkPaint, type SkPicture } from '@shopify/react-native-skia';
+
+import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
@@ -152,7 +154,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   const kind = sceneFor(id);
   const weather = kind === 'rain' || kind === 'storm' || kind === 'drip' || kind === 'dots';
   const wind = WIND[kind] || 0;
-  const empty = (() => { const r = Skia.PictureRecorder(); r.beginRecording(Skia.XYWHRect(0, 0, 1, 1)); return r.finishRecordingAsPicture(); })();
+  const empty = emptyPicture();
   const pic = useSharedValue<SkPicture>(empty);
   const st = useSharedValue<St>({ elapsed: 0, resumeAt: 0, pauseAt: -1e9, wasPlaying: false, drawn: false, kick: 0, bass: 0, mid: 0, lastBolt: -9, bolt: null });
   const playSV = useSharedValue(playing), beatSV = useSharedValue(beat), colSV = useSharedValue(color), col2SV = useSharedValue(color2);

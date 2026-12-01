@@ -4,6 +4,7 @@
 // previous/next in the cover tint, title + artist, menu/tools/like, the wave, scrubber with the drop
 // mark, transport, Dripcovery. Drag up or down anywhere on the card to close.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { record } from '../store/log';
 import { ActivityIndicator, Animated, Easing, FlatList, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { AppState } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -236,6 +237,8 @@ function useForeground() {
 function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: () => void; onCar?: () => void }) {
   const s = usePlayer();
   const fg = useForeground();
+  // In the black box, so graphics memory samples can be read against the player being open or not.
+  useEffect(() => { record('[view] player open'); return () => record('[view] player close'); }, []);
   const t = s.queue[s.index];
   const prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
   const pal = usePalette(t?.artworkUrl);
