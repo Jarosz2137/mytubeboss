@@ -408,9 +408,9 @@ async function fetchHome(filter, key) {
       sec.strapline = txt(raw.header?.strapline);
       sections.push(sec);
       // One-off look at how the first item arrives (artists missing on home).
-      if (sections.length === 1) {
+      if (page === 0) {
         try {
-          const it = (raw.contents || [])[0];
+          const it = (raw.contents || []).find((x) => x?.type === 'MusicResponsiveListItem') || (raw.contents || [])[0];
           const fc = (it?.flex_columns || []).map((c) => txt(c?.title)).join(' | ');
           console.info('[home:item]', it?.type, it?.item_type, 'artists', JSON.stringify((it?.artists || []).map((a) => a?.name)), 'authors', JSON.stringify((it?.authors || []).map((a) => a?.name)), 'author', JSON.stringify(it?.author?.name || it?.author), 'subtitle', JSON.stringify(txt(it?.subtitle)), 'cols', JSON.stringify(fc), 'norm', JSON.stringify(sec.items[0]?.subtitle));
         } catch (e) { console.warn('[home:item]', e?.message); }
