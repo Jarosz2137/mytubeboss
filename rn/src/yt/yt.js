@@ -407,6 +407,14 @@ async function fetchHome(filter, key) {
       sec.kind = tagSection(raw, sec);
       sec.strapline = txt(raw.header?.strapline);
       sections.push(sec);
+      // One-off look at how the first item arrives (artists missing on home).
+      if (sections.length === 1) {
+        try {
+          const it = (raw.contents || [])[0];
+          const fc = (it?.flex_columns || []).map((c) => txt(c?.title)).join(' | ');
+          console.info('[home:item]', it?.type, it?.item_type, 'artists', JSON.stringify((it?.artists || []).map((a) => a?.name)), 'authors', JSON.stringify((it?.authors || []).map((a) => a?.name)), 'author', JSON.stringify(it?.author?.name || it?.author), 'subtitle', JSON.stringify(txt(it?.subtitle)), 'cols', JSON.stringify(fc), 'norm', JSON.stringify(sec.items[0]?.subtitle));
+        } catch (e) { console.warn('[home:item]', e?.message); }
+      }
     }
     console.info('[home] page', page + 1, 'sections', sections.length);
     if (page === 2 || !feed.has_continuation) break;
