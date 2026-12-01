@@ -2,6 +2,7 @@
 // (only while not charging), thermal state and memory, sampled every 30 s for the whole session
 // (also in the background while music plays) and kept per session on the phone.
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
@@ -72,3 +73,6 @@ export function summarize(s: Session) {
   const bg = pts.filter((x) => !x.fg).length / pts.length, playing = pts.filter((x) => x.playing).length / pts.length;
   return { hours, cpuAvg, drainPerHour: t > 10 * 60000 ? (drop * 100) / (t / 3600000) : null, measuredMin: t / 60000, bgShare: bg, playShare: playing, maxThermal: Math.max(...pts.map((x) => x.thermal)), mem: b.mem };
 }
+
+// A sample shortly after every foreground/background switch, so the log shows memory at each trip.
+AppState.addEventListener('change', () => { setTimeout(() => { void sample(true).catch(() => {}); }, 3000); });
