@@ -331,6 +331,14 @@ export function norm(it, fallback = {}) {
   const artists = (it.artists?.length ? it.artists : it.authors?.length ? it.authors : author ? [author] : fallback.artists) || [];
   let subtitle = artists.map((a) => a?.name).filter(Boolean).join(', ');
   if (!subtitle) subtitle = txt(it.subtitle);
+  // List rows (quick picks etc.) whose artist runs came without artist links: youtubei.js leaves
+  // `artists` empty, but the second column still reads "Artist(s) • 66 tys. odtworzeń" / "Artist • Album".
+  if (!subtitle && it.flex_columns?.length > 1) {
+    try {
+      const first = txt(it.flex_columns[1]?.title).split(' • ')[0]?.trim() || '';
+      if (first && !/odtworze|wyświetle|views|plays|^\d+:\d+$/i.test(first)) subtitle = first;
+    } catch { /* */ }
+  }
   if (!subtitle) subtitle = fallback.subtitle || '';
   let thumb = '';
   try { thumb = bestThumb(it); } catch { /* */ }
@@ -407,14 +415,6 @@ async function fetchHome(filter, key) {
       sec.kind = tagSection(raw, sec);
       sec.strapline = txt(raw.header?.strapline);
       sections.push(sec);
-      // One-off look at how the first item arrives (artists missing on home).
-      if (page === 0) {
-        try {
-          const it = (raw.contents || []).find((x) => x?.type === 'MusicResponsiveListItem') || (raw.contents || [])[0];
-          const fc = (it?.flex_columns || []).map((c) => txt(c?.title)).join(' | ');
-          console.info('[home:item]', it?.type, it?.item_type, 'artists', JSON.stringify((it?.artists || []).map((a) => a?.name)), 'authors', JSON.stringify((it?.authors || []).map((a) => a?.name)), 'author', JSON.stringify(it?.author?.name || it?.author), 'subtitle', JSON.stringify(txt(it?.subtitle)), 'cols', JSON.stringify(fc), 'norm', JSON.stringify(sec.items[0]?.subtitle));
-        } catch (e) { console.warn('[home:item]', e?.message); }
-      }
     }
     console.info('[home] page', page + 1, 'sections', sections.length);
     if (page === 2 || !feed.has_continuation) break;
