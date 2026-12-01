@@ -152,7 +152,8 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
     a.start(); b.start();
     return () => { a.stop(); b.stop(); };
   }, [s.playing, animOff]);
-  const base = Math.min(width * .82, height * .82);
+  // Boss .np-strip .np-cover: 82% of the strip width (70% paused); height only caps it on short screens.
+  const base = Math.min(width * .82, height * .86);
   const step = width * .51;
   // The new track's cover takes the centre once it is current (no flash of the old one).
   useEffect(() => { x.value = 0; }, [t?.id]);
@@ -268,7 +269,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
                 {panel === 'art' && (s.mode === 'video'
                   ? <VideoPanel id={t.id} startAt={s.position} />
-                  : <View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h * .78} c1={c1} /></View>)}
+                  : <View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>)}
                 {panel === 'lyrics' && <View style={{ flex: 1, paddingHorizontal: 24 }}><Lyrics t={t} position={s.position} accent={accent} /></View>}
                 {panel === 'queue' && (
                   <FlatList data={s.queue} keyExtractor={(q, i) => q.id + i} initialScrollIndex={Math.max(0, s.index - 1)} getItemLayout={(_, i) => ({ length: 64, offset: 64 * i, index: i })}
@@ -320,7 +321,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                   <ConsoleKey d={D.sleep} label={sleepLabel} on={!!s.sleep} onPress={() => { tap(); player.cycleSleep(); }} />
                   {onCar && <ConsoleKey d={D.car} label="WRUUM" onPress={() => { tap(); onCar(); }} />}
                 </View>
-              ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing} c1={mixHex(c1, '#ffffff', .7)} c2={mixHex(c2, '#ffffff', .8)} />}
+              ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing} c1={accent} c2={shiftHex(accent, -20, -6)} />}
               <Scrubber position={s.position} duration={s.duration} drop={drop} />
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
                 <Pressable onPress={() => { tap(); player.toggleShuffle(); }} accessibilityLabel="Losowo" accessibilityState={{ selected: s.shuffle }} style={{ flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' }}>
