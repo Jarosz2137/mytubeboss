@@ -15,3 +15,8 @@ export class FileCache {
   async remove(key: string) { try { const f = new File(dir, safe(key)); if (f.exists) f.delete(); } catch { /* */ } }
 }
 export const ytCache = new FileCache();
+
+// Session data used to be cached here too, shared by the browsing and the playback session: browsing
+// then ran with the playback's iPhone browser context and YouTube Music dropped the artists. Only
+// player data is cached now; the old session entry goes.
+try { const f = new File(dir, 'innertube_session_data'); if (f.exists) f.delete(); } catch { /* */ }
