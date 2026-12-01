@@ -817,7 +817,7 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
     // Attestation wall: stop early, resume in a new session from a snapshot of what we have.
     const watchdog = setInterval(() => {
       const idle = Date.now() - lastChunk;
-      if ((pending && idle > 5000) || idle > 25000) {
+      if ((pending && idle > 5000) || idle > 12000) {
         cut = true; clearInterval(watchdog);
         try { const tracks = sabr.trackCollection?.snapshot?.() || []; if (tracks.length) snap = { playerTimeMs: bufferedMs, tracks }; } catch (e) { console.warn('[SABR] snapshot failed', e?.message); }
         Promise.resolve(sabr.abort()).catch(() => {});
