@@ -20,11 +20,15 @@ const kindOf = (x: YtItem): ItemKind => {
   if (x.type === 'album' || id.startsWith('MPR')) return 'album';
   return 'playlist';
 };
+// Video rows carry "Channel • 43 tys. wyświetleń" (or a type label / duration) in the subtitle: keep the names only.
+const NOT_ARTIST = /^(utwór|teledysk|album|singiel|ep|playlista|wykonawca|podcast|odcinek|song|video|single|playlist|artist|episode)$/i;
+const artistOf = (sub?: string) => (sub || '').split(' • ').map((x) => x.trim())
+  .filter((x) => x && !NOT_ARTIST.test(x) && !/odtworze|wyświetle|views|plays|subskryb|^\d+:\d+$/i.test(x)).join(' • ');
 export const toTrack = (x: YtItem): Track => ({
   kind: kindOf(x),
   id: x.id,
   title: x.title,
-  artist: x.subtitle || '',
+  artist: artistOf(x.subtitle),
   album: x.album?.name,
   durationSec: x.duration || undefined,
   artworkUrl: x.thumb || undefined,
