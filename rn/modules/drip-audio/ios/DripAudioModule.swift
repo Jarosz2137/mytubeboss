@@ -279,7 +279,7 @@ public class DripAudioModule: Module {
     export.outputFileType = .m4a
     let done = DispatchSemaphore(value: 0)
     export.exportAsynchronously { done.signal() }
-    if done.wait(timeout: .now() + 15) == .timedOut { export.cancel(); return false }
+    if done.wait(timeout: .now() + 15) == .timedOut { export.cancelExport(); return false }
     return export.status == .completed
   }
 
