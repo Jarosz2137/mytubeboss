@@ -45,14 +45,15 @@ function loadIndex(i: number, autoplay = true): Promise<void> {
   const seq = ++loadSeq;
   // The UI switches at once; the actual load waits a moment so quick skipping doesn't start a
   // download per tap, and everything except this track is cancelled. A single skip: 200 ms.
-  // Skipping in a row (taps < 1.5 s apart): 800 ms, so nothing downloads until you stop.
+  // Skipping in a row (taps < 1.5 s apart): waits the same 1.5 s, so taps at any pace below that
+  // never start a download in between; only the track you stop on loads.
   const now = Date.now(), rapid = now - lastSwitch < 1500;
   lastSwitch = now;
   set({ mode: 'audio', index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
   void DripAudio.pause().catch(() => {});
   if (loadTimer) clearTimeout(loadTimer);
   return new Promise((resolve) => {
-    loadTimer = setTimeout(() => { loadTimer = null; void run(t, i, seq, autoplay).finally(resolve); }, rapid ? 800 : 200);
+    loadTimer = setTimeout(() => { loadTimer = null; void run(t, i, seq, autoplay).finally(resolve); }, rapid ? 1500 : 200);
   });
 }
 
