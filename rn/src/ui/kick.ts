@@ -38,8 +38,10 @@ function tick() {
   }
   cur = Math.max(1 + v * .11, 1 + (cur - 1) * Math.pow(.86, fk));
   k = Math.max(v, k * Math.pow(.82, fk));
-  pulse.setValue(cur);
-  kick.setValue(k);
+  // Like Boss: covers pulse only with Beat on; the levels above still feed the wave and scenes.
+  const on = player.getState().beat;
+  pulse.setValue(on ? cur : 1);
+  kick.setValue(on ? k : 0);
 }
 function sync() {
   const on = users > 0 && player.getState().playing && AppState.currentState === 'active';
