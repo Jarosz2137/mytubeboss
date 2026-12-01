@@ -8,10 +8,10 @@ on:
   push:
     branches: [main]
     paths: ['rn/**', '.github/workflows/rn-ota.yml']
-# Both channels (main and the installed IPA's branch) publish into the same release: one at a time,
-# or one run's cleanup deletes files the other is uploading (HTTP 404 failures).
+# One run per branch at a time (a shared group made a newer run of one channel cancel the other's
+# pending run). Both channels share the release, so uploads retry if the other run clobbers a file.
 concurrency:
-  group: rn-ota-release
+  group: rn-ota-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   publish:
@@ -52,7 +52,7 @@ jobs:
               --title "Dripring iOS OTA" --notes "Rolling OTA channel for the Dripring app. Do not delete."
           cd "$RUNNER_TEMP/pub"
           # Files first, manifest last, so the manifest never points at something missing.
-          ls | grep -v '^manifest.json$' | xargs gh release upload rn-ios --repo "$OTA_REPO" --clobber
+          for i in 1 2 3; do ls | grep -v '^manifest.json$' | xargs gh release upload rn-ios --repo "$OTA_REPO" --clobber && break; sleep 5; done
           RT=$(node -p "require('./manifest.json').runtime")
           cp manifest.json "manifest-$RT.json"
           gh release upload rn-ios "manifest-$RT.json" manifest.json --repo "$OTA_REPO" --clobber
