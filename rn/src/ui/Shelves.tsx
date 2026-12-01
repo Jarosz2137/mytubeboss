@@ -2,6 +2,7 @@
 // and the cover-flow shelf (cards tilt and fade toward the edges while scrolling).
 import { useRef } from 'react';
 import { Animated, Dimensions, FlatList, Pressable, Text, View } from 'react-native';
+import { Marquee, MarqueeGroup } from './Marquee';
 
 import * as player from '../player/player';
 import type { Section, Track } from '../sources/MusicSource';
@@ -56,7 +57,7 @@ export function ListenAgain({ s, c1, c2 }: { s: Section; c1?: string; c2?: strin
                 <View style={{ shadowColor: '#000', shadowOpacity: .55, shadowRadius: 12, shadowOffset: { width: 0, height: 10 } }}>
                   <Cover uri={it.artworkUrl} size={132} radius={it.kind === 'artist' ? 66 : 16} />
                 </View>
-                <Text style={{ color: C.text, fontSize: 13, marginTop: 8 }} numberOfLines={1}>{it.title}</Text>
+                <Marquee style={{ color: C.text, fontSize: 13 }} containerStyle={{ marginTop: 8 }}>{it.title}</Marquee>
               </Pressable>
             ))}
           </View>
@@ -85,8 +86,10 @@ export function CoverFlow({ s, c1, c2 }: { s: Section; c1?: string; c2?: string 
                   { scale: d.interpolate({ inputRange: [-1.6, 0, 1.6], outputRange: [.84, 1, .84] }) }] }}>
                 <Cover uri={item.artworkUrl} size={CARD} radius={item.kind === 'artist' ? CARD / 2 : 16} />
               </Animated.View>
-              <Text style={[st.title, { fontSize: 14, fontWeight: '600', marginTop: 10 }]} numberOfLines={1}>{item.title}</Text>
-              <Text style={[st.sub, { fontSize: 13 }]} numberOfLines={1}>{item.kind === 'artist' ? 'Wykonawca' : item.artist}</Text>
+              <MarqueeGroup>
+              <Marquee style={[st.title, { fontSize: 14, fontWeight: '600' }]} containerStyle={{ marginTop: 10 }}>{item.title}</Marquee>
+              <Marquee style={[st.sub, { fontSize: 13 }]}>{item.kind === 'artist' ? 'Wykonawca' : item.artist}</Marquee>
+              </MarqueeGroup>
             </Pressable>
           );
         }} />

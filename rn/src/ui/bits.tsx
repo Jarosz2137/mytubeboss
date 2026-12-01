@@ -2,6 +2,7 @@ import type React from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Marquee, MarqueeGroup } from './Marquee';
 
 import type { Track } from '../sources/MusicSource';
 import * as player from '../player/player';
@@ -31,11 +32,13 @@ export function TrackRow({ t, onPress, active, glass, onLongPress, right }: { t:
         <Cover uri={t.artworkUrl} size={glass ? 50 : 48} radius={t.kind === 'artist' ? 25 : glass ? 9 : 6} />
       </View>
       <View style={[{ flex: 1, minWidth: 0 }, !glass && st.rowText]}>
-        <Text style={[st.title, on && { color: C.accent }]} numberOfLines={1}>{t.title}</Text>
+        <MarqueeGroup>
+        <Marquee style={[st.title, on && { color: C.accent }]}>{t.title}</Marquee>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {t.kind === 'video' && <Text style={st.pill}>TELEDYSK</Text>}
-          <Text style={[st.sub, { flexShrink: 1 }]} numberOfLines={1}>{t.artist}</Text>
+          <Marquee style={st.sub} containerStyle={{ flex: 1 }}>{t.artist}</Marquee>
         </View>
+        </MarqueeGroup>
       </View>
       {playable && isDownloaded(t.id) && <DownloadIcon color="#7ee2a8" size={15} />}
       {playable && (isNow && ps.playing ? <Eq on color={C.accent} /> : !!t.durationSec && !glass && <Text style={st.dur}>{fmt(t.durationSec)}</Text>)}

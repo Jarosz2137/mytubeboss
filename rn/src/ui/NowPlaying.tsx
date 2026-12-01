@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { record } from '../store/log';
 import { ActivityIndicator, Animated, Easing, FlatList, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Marquee, MarqueeGroup } from './Marquee';
 import { AppState } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -293,8 +294,10 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                       <Pressable onPress={() => { tap(); void player.jump(index); }} style={({ pressed }) => ({ height: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, opacity: index < s.index ? .45 : 1, backgroundColor: pressed ? 'rgba(255,255,255,.08)' : index === s.index ? 'rgba(255,255,255,.07)' : 'transparent' })}>
                         <Cover uri={item.artworkUrl} size={46} radius={6} />
                         <View style={{ flex: 1 }}>
-                          <Text style={{ color: index === s.index ? '#fff' : 'rgba(255,255,255,.9)', fontSize: 15, fontWeight: index === s.index ? '700' : '400' }} numberOfLines={1}>{item.title}</Text>
-                          <Text style={{ color: 'rgba(255,255,255,.6)', fontSize: 13 }} numberOfLines={1}>{item.artist}</Text>
+                          <MarqueeGroup>
+                          <Marquee style={{ color: index === s.index ? '#fff' : 'rgba(255,255,255,.9)', fontSize: 15, fontWeight: index === s.index ? '700' : '400' }}>{item.title}</Marquee>
+                          <Marquee style={{ color: 'rgba(255,255,255,.6)', fontSize: 13 }}>{item.artist}</Marquee>
+                          </MarqueeGroup>
                         </View>
                       </Pressable>
                     )}
@@ -304,17 +307,19 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 16, marginTop: 14 }}>
                 <Pressable style={{ maxWidth: '46%', gap: 2, opacity: prev ? 1 : .3 }} onPress={() => { tap(); void player.previous(); }} disabled={!prev}>
                   <Text style={navLabel}>‹ POPRZEDNIO</Text>
-                  <Text style={{ color: 'rgba(255,255,255,.7)', fontSize: 13 }} numberOfLines={1}>{prev?.title || '—'}</Text>
+                  <Marquee style={{ color: 'rgba(255,255,255,.7)', fontSize: 13 }}>{prev?.title || '—'}</Marquee>
                 </Pressable>
                 <Pressable style={{ maxWidth: '46%', gap: 2, alignItems: 'flex-end' }} onPress={() => { tap(); void player.next(); }}>
                   <Text style={navLabel}>NASTĘPNIE ›</Text>
-                  <Text style={{ color: 'rgba(255,255,255,.7)', fontSize: 13 }} numberOfLines={1}>{nxt?.title || 'Radio z tego utworu'}</Text>
+                  <Marquee style={{ color: 'rgba(255,255,255,.7)', fontSize: 13, textAlign: 'right' }}>{nxt?.title || 'Radio z tego utworu'}</Marquee>
                 </Pressable>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, minHeight: 54 }}>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={{ color: '#fff', fontSize: 23, fontWeight: '800', letterSpacing: -.2 }} numberOfLines={1}>{t.title}</Text>
-                  <Text onPress={t.artistId ? toArtist : undefined} style={{ color: 'rgba(255,255,255,.65)', fontSize: 19 }} numberOfLines={1}>{t.artist}</Text>
+                  <MarqueeGroup>
+                  <Marquee style={{ color: '#fff', fontSize: 23, fontWeight: '800', letterSpacing: -.2 }}>{t.title}</Marquee>
+                  <Marquee onPress={t.artistId ? toArtist : undefined} style={{ color: 'rgba(255,255,255,.65)', fontSize: 19 }}>{t.artist}</Marquee>
+                  </MarqueeGroup>
                 </View>
                 <Pressable onPress={() => { tap(); openTrackMenu(t, { fromPlayer: true }); }} hitSlop={6} accessibilityLabel="Więcej opcji" style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                   <Svg width={22} height={22} viewBox="0 0 24 24"><Circle cx={5} cy={12} r={2} fill="#fff" /><Circle cx={12} cy={12} r={2} fill="#fff" /><Circle cx={19} cy={12} r={2} fill="#fff" /></Svg>

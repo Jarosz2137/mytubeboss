@@ -3,6 +3,7 @@
 import { Image } from 'expo-image';
 import { useMemo, useRef } from 'react';
 import { ActivityIndicator, Animated, PanResponder, Pressable, Text, View } from 'react-native';
+import { Marquee, MarqueeGroup } from './Marquee';
 
 import * as player from '../player/player';
 import { Cover } from './bits';
@@ -36,10 +37,12 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 }}>
           <Cover uri={t.artworkUrl} size={46} radius={7} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ color: C.text, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>{t.title}</Text>
-            <Text style={{ color: s.error ? '#ff8a9c' : C.sub, fontSize: 13 }} numberOfLines={1}>
-              {s.error || (s.loading ? `Ładuję… ${(s.progress / 1048576).toFixed(1)} MB` : t.artist)}
-            </Text>
+            <MarqueeGroup>
+            <Marquee style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>{t.title}</Marquee>
+            {s.error || s.loading
+              ? <Text style={{ color: s.error ? '#ff8a9c' : C.sub, fontSize: 13 }} numberOfLines={1}>{s.error || `Ładuję… ${(s.progress / 1048576).toFixed(1)} MB`}</Text>
+              : <Marquee style={{ color: C.sub, fontSize: 13 }}>{t.artist}</Marquee>}
+            </MarqueeGroup>
           </View>
           <Pressable onPress={() => void player.previous()} hitSlop={4} accessibilityLabel="Poprzedni utwór" style={btn}><PrevIcon color={C.text} size={26} /></Pressable>
           <Pressable onPress={() => void player.toggle()} hitSlop={4} accessibilityLabel={s.playing ? 'Pauza' : 'Odtwórz'} style={btn}>

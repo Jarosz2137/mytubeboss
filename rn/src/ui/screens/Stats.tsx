@@ -1,6 +1,7 @@
 // Shared bits for Dripped and Music DNA (Boss .chips / .wr-* look).
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, Text, View } from 'react-native';
+import { Marquee, MarqueeGroup } from '../Marquee';
 
 import type { Track } from '../../sources/MusicSource';
 import { Cover } from '../bits';
@@ -31,8 +32,10 @@ export function RankRow({ rank, title, sub, thumb, n, round, onPress, rankColor 
       <Text style={{ width: 26, fontSize: 18, fontWeight: '800', color: rankColor, textAlign: 'center' }}>{rank}</Text>
       <Cover uri={thumb} size={48} radius={round ? 24 : 6} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }} numberOfLines={1}>{title}</Text>
-        <Text style={{ color: 'rgba(255,255,255,.65)', fontSize: 12.5 }} numberOfLines={1}>{sub}</Text>
+        <MarqueeGroup>
+        <Marquee style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>{title}</Marquee>
+        <Marquee style={{ color: 'rgba(255,255,255,.65)', fontSize: 12.5 }}>{sub}</Marquee>
+        </MarqueeGroup>
       </View>
       <Text style={{ color: 'rgba(255,255,255,.75)', fontSize: 13, fontWeight: '700' }}>{n}</Text>
     </Pressable>

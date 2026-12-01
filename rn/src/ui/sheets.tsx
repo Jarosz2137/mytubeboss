@@ -2,6 +2,7 @@
 // the player lives inside the player's modal (iOS shows one modal stack), the rest in the app root.
 import { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Marquee, MarqueeGroup } from './Marquee';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 
@@ -147,7 +148,7 @@ function AddSheet({ t, close }: { t: Track; close: () => void }) {
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4, paddingBottom: 12, borderBottomWidth: .5, borderBottomColor: '#2a2a31', marginBottom: 6 }}>
         <Cover uri={t.artworkUrl} size={48} radius={6} />
-        <View style={{ flex: 1 }}><Text style={{ color: '#fff', fontSize: 15.5 }} numberOfLines={1}>{t.title}</Text><Text style={{ color: C.sub, fontSize: 13 }} numberOfLines={1}>{t.artist}</Text></View>
+        <View style={{ flex: 1 }}><MarqueeGroup><Marquee style={{ color: '#fff', fontSize: 15.5 }}>{t.title}</Marquee><Marquee style={{ color: C.sub, fontSize: 13 }}>{t.artist}</Marquee></MarqueeGroup></View>
       </View>
       {done ? (
         <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingVertical: 26 }}>
