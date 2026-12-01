@@ -750,8 +750,18 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
     init?.signal?.addEventListener?.('abort', fwd, { once: true });
     if (signal?.aborted || init?.signal?.aborted) ctl.abort();
     const t0 = Date.now();
-    const r = await nativeFetch(input, { ...init, signal: ctl.signal, mtbPriority: () => 1 });
-    const buf = new Uint8Array(await r.arrayBuffer());
+    // A request that hangs (dead edge server, lost connection) used to wait for the system timeout,
+    // 30+ s per track. Give it 10 s, then fail like a timeout (not an abort, so SABR retries on its
+    // fallback server instead of stopping).
+    let timer;
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { rej(new Error('The request timed out (10 s).')); ctl.abort(); }, 10000); });
+    let r, buf;
+    try {
+      [r, buf] = await Promise.race([
+        (async () => { const x = await nativeFetch(input, { ...init, signal: ctl.signal, mtbPriority: () => 1 }); return [x, new Uint8Array(await x.arrayBuffer())]; })(),
+        timeout,
+      ]);
+    } finally { clearTimeout(timer); }
     if (sabrLogBudget > 0) console.info('[SABR] response', r.status, buf.byteLength, 'B in', Date.now() - t0, 'ms');
     check();
     return {
