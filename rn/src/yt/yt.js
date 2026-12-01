@@ -717,7 +717,7 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
       text: async () => new TextDecoder().decode(buf),
     };
   };
-  sabrLogBudget = 60;
+  sabrLogBudget = 0; // set >0 to log SABR steps into the black box
   const runSession = (startTimeMs, snapshot) => new Promise((resolve, reject) => {
     const sabr = new SabrStream({
       videoId: id,
