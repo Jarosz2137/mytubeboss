@@ -335,8 +335,10 @@ export function norm(it, fallback = {}) {
   // `artists` empty, but the second column still reads "Artist(s) • 66 tys. odtworzeń" / "Artist • Album".
   if (!subtitle && it.flex_columns?.length > 1) {
     try {
-      const first = txt(it.flex_columns[1]?.title).split(' • ')[0]?.trim() || '';
-      if (first && !/odtworze|wyświetle|views|plays|^\d+:\d+$/i.test(first)) subtitle = first;
+      // first part that isn't a type label ("Utwór • Artist • …"), a play count or a duration
+      const first = txt(it.flex_columns[1]?.title).split(' • ').map((x) => x.trim())
+        .find((x) => x && !/^(utwór|teledysk|album|singiel|ep|playlista|wykonawca|podcast|odcinek|song|video|single|playlist|artist|episode)$/i.test(x) && !/odtworze|wyświetle|views|plays|^\d+:\d+$/i.test(x)) || '';
+      if (first) subtitle = first;
     } catch { /* */ }
   }
   if (!subtitle) subtitle = fallback.subtitle || '';
