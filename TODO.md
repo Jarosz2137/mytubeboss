@@ -60,3 +60,4 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 
 - Szybkie budowanie IPA: własny Mac jako runner GitHub Actions z ciepłym DerivedData/Pods (cel: 2–4 min zamiast ~17) albo ccache + cache Pods w Actions.
 - Teledyski w Dripringu (RN): przełącznik Utwór/Teledysk jeszcze niepodpięty do odtwarzania — na przyszły tydzień.
+- Przewijanie długich tytułów i wykonawców jak w Bossie (marquee zamiast „…”), wszędzie. Tytuł i wykonawca startują razem: krótszy napis czeka, aż dłuższy skończy przejazd.
