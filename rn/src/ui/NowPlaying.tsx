@@ -201,8 +201,6 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
           <Animated.View style={{ alignItems: 'center', transform: [
             { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
             { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
-            // grows downwards from where the paused cover's top edge is (not up into the top bar)
-            { translateY: big.interpolate({ inputRange: [0, 1], outputRange: [0, base * (1 - 70 / 82) / 2] }) },
             { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
             { scale: isOff('art') ? 1 : pulse }] }}>
             <View style={{ shadowColor: c1, shadowOpacity: .55, shadowRadius: 40, shadowOffset: { width: 0, height: 0 } }}>
@@ -210,7 +208,9 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
                 <Cover uri={t.artworkUrl} size={base} radius={12} />
               </View>
             </View>
-            <Reflection uri={t.artworkUrl} size={base} />
+            {/* -webkit-box-reflect takes no layout space in Boss: the cover itself is centred, the
+                reflection hangs below it */}
+            <View style={{ position: 'absolute', top: base, left: 0 }} pointerEvents="none"><Reflection uri={t.artworkUrl} size={base} /></View>
           </Animated.View>
         </Reanimated.View>
       </View>
