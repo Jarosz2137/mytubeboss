@@ -42,7 +42,8 @@ player.subscribe((s) => {
   const t = s.queue[s.index];
   if (!t || s.loading || t.id === last) return;
   last = t.id;
-  setTimeout(() => { if (player.current()?.id === t.id) void analyse(t.id); }, 2500);
+  // Only tracks you actually listen to (10 s): no analysis while skipping through.
+  setTimeout(() => { if (player.current()?.id === t.id && player.getState().playing) void analyse(t.id); }, 10000);
 });
 export const SECTION_LABEL: Record<string, string> = { intro: 'Spokojny początek', build: 'Narastanie', peak: 'Wysoka energia', break: 'Wyciszenie', outro: 'Spokojne zakończenie', steady: 'Stabilna energia' };
 export const SECTION_COLOR: Record<string, string> = { intro: '#6b8298', build: '#e8ac69', peak: '#d8a0f4', break: '#5d9caa', outro: '#6b8298', steady: '#8c8d9f' };
