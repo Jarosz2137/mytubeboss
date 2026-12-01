@@ -47,9 +47,8 @@ player.subscribe((s) => {
   const t = s.queue[s.index];
   if (!t || s.loading || t.id === last) return;
   last = t.id;
-  // Only tracks you actually listen to (10 s): no analysis while skipping through. With Beat on,
-  // right away: someone looking at the beat wants it now.
-  setTimeout(() => { if (player.current()?.id === t.id && (player.getState().playing || player.getState().beat)) void analyse(t.id); }, s.beat ? 0 : 10000);
+  // Like Boss: analysis only with Beat on (and then right away). Beat off = no analysis at all.
+  if (s.beat) void analyse(t.id);
 });
 export const SECTION_LABEL: Record<string, string> = { intro: 'Spokojny początek', build: 'Narastanie', peak: 'Wysoka energia', break: 'Wyciszenie', outro: 'Spokojne zakończenie', steady: 'Stabilna energia' };
 export const SECTION_COLOR: Record<string, string> = { intro: '#6b8298', build: '#e8ac69', peak: '#d8a0f4', break: '#5d9caa', outro: '#6b8298', steady: '#8c8d9f' };
