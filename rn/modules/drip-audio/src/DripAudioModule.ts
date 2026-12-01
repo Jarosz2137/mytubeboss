@@ -20,6 +20,7 @@ declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   getLevels(): number[];
   listen(): Promise<{ status: string; phrase?: string }>;
   analyseBeat(path: string): Promise<{ drop: number | null; bpm: number | null; structure: { duration: number; sections: { kind: string; start: number; end: number }[] } | null; env: string; bands: string[] } | null>;
+  extractPlayer?(playerUrl: string, extractor: string): Promise<string | null>;
   diag(): Promise<{ cpu: number; wall: number; mem: number; battery: number; charging: boolean; thermal: number; lowPower: boolean; foreground: boolean }>;
   stopListening(): Promise<void>;
 }

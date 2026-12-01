@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import JavaScriptCore
 import AVFoundation
 import MediaPlayer
 import UIKit
@@ -167,6 +168,26 @@ public class DripAudioModule: Module {
     // to 8 kHz mono, then the same filters, curves, drop, beat grid and energy sections. Off the main thread.
     AsyncFunction("analyseBeat") { (path: String) -> [String: Any]? in
       return BeatAnalyser.analyse(path: path)
+    }
+
+    // YouTube player analysis in a throwaway JavaScriptCore context (JIT, memory freed with the context),
+    // instead of a multi-MB parse inside the app's Hermes heap. Downloads the player script itself.
+    AsyncFunction("extractPlayer") { (playerUrl: String, extractor: String, promise: Promise) in
+      guard let url = URL(string: playerUrl) else { promise.resolve(nil); return }
+      var req = URLRequest(url: url)
+      req.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+      URLSession.shared.dataTask(with: req) { data, _, _ in
+        guard let data = data, let js = String(data: data, encoding: .utf8) else { promise.resolve(nil); return }
+        var out: String? = nil
+        var fail: String? = nil
+        autoreleasepool {
+          guard let ctx = JSContext() else { return }
+          ctx.evaluateScript(extractor)
+          let r = ctx.objectForKeyedSubscript("__extract")?.call(withArguments: [js])
+          if let ex = ctx.exception { fail = ex.toString() } else { out = r?.toString() }
+        }
+        if let fail = fail { promise.reject("E_EXTRACT", fail) } else { promise.resolve(out) }
+      }.resume()
     }
 
     AsyncFunction("diag") { () -> [String: Any] in
