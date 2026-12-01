@@ -1,10 +1,14 @@
 // Downloads a whole track into a local file. youtubei.js (in Hermes) resolves the direct googlevideo
 // URL; the bytes go straight from the network to disk in native code (expo-file-system), never through JS.
 // One download per track at a time, and the player cancels everything except the current track on skip.
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 
 import { profJob } from '../store/prof';
 import { audioSource, sabrAudioChunks } from '../yt/yt.js';
+
+// Whole-track PCM copies from older builds (~30 MB each): playback now re-wraps instead, so they go.
+import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
+if (typeof (DripAudio as any).prepare === 'function') try { for (const f of new Directory(Paths.cache).list()) if (f instanceof File && f.name.endsWith('.pcm.caf')) f.delete(); } catch { /* */ }
 
 export type Downloaded = { file: string; mime: string; bytes: number };
 

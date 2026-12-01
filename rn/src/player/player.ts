@@ -90,7 +90,12 @@ function fillArtist(t: Track) {
 // Download the next track in the background so the switch is instant.
 function prefetch(i: number) {
   const t = state.queue[i];
-  if (t) downloadTrack(t.id).then((d) => noteDownload(t, d.file)).catch(() => {});
+  if (!t) return;
+  downloadTrack(t.id).then((d) => {
+    noteDownload(t, d.file);
+    // and get it ready to play (newer IPAs re-wrap SABR's fragmented MP4 here, not at the switch)
+    if (typeof (DripAudio as any).prepare === 'function') void (DripAudio as any).prepare(d.file).catch(() => {});
+  }).catch(() => {});
 }
 
 export function playQueue(queue: Track[], start = 0) {
