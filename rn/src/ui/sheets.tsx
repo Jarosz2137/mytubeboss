@@ -9,7 +9,7 @@ import Svg, { Path } from 'react-native-svg';
 import { downloadTrack } from '../engine/download';
 import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
-import { downloadInfo, isDownloaded, noteDownload, removeDownload } from '../store/downloads';
+import { downloadInfo, isDownloaded, pinDownload, removeDownload } from '../store/downloads';
 import { SECTION_COLOR, SECTION_LABEL, beatInfo, sectionAt } from '../store/beat';
 import { readHistory } from '../store/history';
 import * as playerState from '../player/player';
@@ -88,7 +88,7 @@ function TrackMenu({ r, close, c1 }: { r: Req; close: () => void; c1: string }) 
       </View>
       {r.inList && action('M5 12h14', 'Usuń z tej playlisty', 'Tylko z playlisty w telefonie', () => act(() => removeFromLocal(r.inList!.id, r.inList!.index)))}
       {action('M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4', dl ? 'Usuń pobranie' : 'Pobierz offline', dl ? 'Zapisane na urządzeniu' : 'Słuchaj bez internetu',
-        () => act(() => dl ? removeDownload(t.id) : void downloadTrack(t.id).then((d) => noteDownload(t, d.file)).catch((e) => Alert.alert('Nie udało się pobrać', e?.message || String(e)))))}
+        () => act(() => dl ? removeDownload(t.id) : void downloadTrack(t.id).then((d) => pinDownload(t, d.file)).catch((e) => Alert.alert('Nie udało się pobrać', e?.message || String(e)))))}
       {action('M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3z', 'Dripcovery', 'Odkryj podobne utwory', () => act(() => openDiscovery(t, r.fromPlayer)))}
       {action('M4 19V9m5 10V5m6 14v-7m5 7V3', 'Szczegóły i statystyki', details ? 'Zwiń' : 'Audio · Twoje odsłuchy', () => setDetails(!details))}
       {details && (
