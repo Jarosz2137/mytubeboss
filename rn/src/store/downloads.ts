@@ -7,9 +7,20 @@ import { jsonFile } from './jsonFile';
 
 type Entry = { t: Track; file: string; at: number };
 const store = jsonFile<Entry[]>('downloads.json', []);
-export function noteDownload(t: Track, file: string) {
-  const rows = store.get().filter((e) => e.t.id !== t.id);
-  store.set([{ t, file, at: Date.now() }, ...rows].slice(0, 2000));
+const LIMIT = 300 * 1024 * 1024; // played/prefetched audio kept on the phone, newest first
+export function noteDownload(t: Track, file: string, keep: string[] = []) {
+  const rows = [{ t, file, at: Date.now() }, ...store.get().filter((e) => e.t.id !== t.id)];
+  // Over the limit: delete the oldest files, never the current/next tracks.
+  let used = 0;
+  const out: Entry[] = [];
+  for (const e of rows) {
+    let size = 0;
+    try { const f = new File(e.file); if (!f.exists) continue; size = f.size || 0; } catch { continue; }
+    if (used + size > LIMIT && e.t.id !== t.id && !keep.includes(e.t.id)) { try { new File(e.file).delete(); } catch { /* */ } continue; }
+    used += size;
+    out.push(e);
+  }
+  store.set(out);
 }
 const alive = (e: Entry) => { try { return new File(e.file).exists; } catch { return false; } };
 export function useDownloads() {

@@ -74,7 +74,7 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean) {
   if (!t.artist) fillArtist(t);
   try {
     const { file } = await downloadTrack(t.id, (b) => { if (seq === loadSeq) set({ progress: b }); });
-    noteDownload(t, file);
+    noteDownload(t, file, state.queue.slice(Math.max(0, i - 1), i + 3).map((x) => x.id));
     if (seq !== loadSeq) return; // user skipped meanwhile
     const duration = await DripAudio.load(file, { title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl });
     if (seq !== loadSeq) return;
