@@ -76,7 +76,7 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - [ ] Pauza i zamrożony czas na lock screenie, choć muzyka gra (2.12: NDA, lock 0:21 ▶ vs apka 1:14 ⏸). Jeśli Teledysk nie był otwierany w sesji, to nie expo-video: sprawdzić w drip-audio, czy po zmianie utworu / remuxie w tle `MPNowPlayingInfo` dostaje rate=1 i elapsed (przy starcie odtwarzania, nie tylko przy play/pause)
 
 ## Pobrane ≠ cache
-- [ ] Kafel „Pobrane” pokazuje każdy odtworzony i z wyprzedzeniem pobrany utwór (store/downloads.ts: noteDownload przy każdym pobraniu) — 2.12: 164 „pobrane”, choć nic nie pobierał. Rozdzielić: Pobrane = tylko to, co użytkownik sam pobrał (akcja „Pobierz” na utworze/playliście, pliki trzymane na stałe); reszta = cache z limitem miejsca (np. 500 MB, usuwanie najstarszych), niewidoczny jako „Pobrane”.
+- [x] ZROBIONE 2.12 (utwory; playlisty jeszcze nie): Kafel „Pobrane” pokazuje każdy odtworzony i z wyprzedzeniem pobrany utwór (store/downloads.ts: noteDownload przy każdym pobraniu) — 2.12: 164 „pobrane”, choć nic nie pobierał. Rozdzielić: Pobrane = tylko to, co użytkownik sam pobrał (akcja „Pobierz” na utworze/playliście, pliki trzymane na stałe); reszta = cache z limitem miejsca (np. 500 MB, usuwanie najstarszych), niewidoczny jako „Pobrane”.
 
 - [ ] Część okładek ucięta / nie w pełnym rozmiarze: sprawdzić URL miniatury (wybór największej z listy, parametry `=wNNN-hNNN` / `sddefault` vs `maxresdefault`, kadr 16:9 → kwadrat dla teledysków) i dopasowanie `resizeMode`
 
