@@ -5,6 +5,7 @@ import { Canvas, Picture, Skia, vec, type SkPicture } from '@shopify/react-nativ
 
 import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
 import { levels, useKick } from './kick';
@@ -24,7 +25,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
   useEffect(() => {
     if (!playing) return;
     k.start();
-    const i = setInterval(() => { lv.value = levels.slice(); }, 33);
+    const i = setInterval(() => { if (AppState.currentState === 'active') lv.value = levels.slice(); }, 33);
     return () => { clearInterval(i); k.stop(); };
   }, [playing]);
   const lastT = useSharedValue(0);

@@ -9,6 +9,8 @@ let enabled = false;
 const stats = new Map<string, { n: number; total: number; max: number; bytes: number }>();
 const jobs = new Map<object, { name: string; start: number }>();
 export const profEnabled = () => enabled;
+/** Live counts of things that run every frame, for the [energy] line. */
+export const counters = { marquee: 0 };
 export function profJob(name: string) {
   if (!enabled) return (_bytes = 0) => {};
   const token = {}, start = Date.now();

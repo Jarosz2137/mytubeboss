@@ -6,7 +6,7 @@ import { Canvas, Picture, Skia, type SkCanvas, type SkPaint, type SkPicture } fr
 
 import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
+import { AppState, StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
 import { levels, useKick } from './kick';
@@ -169,7 +169,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   useEffect(() => {
     if (!beat || !playing) { lv.value = [0, 0, 0, 0, 0, 0, 0, 0]; return; }
     const k = useKickRef; k.start();
-    const i = setInterval(() => { lv.value = levels.slice(); }, 33);
+    const i = setInterval(() => { if (AppState.currentState === 'active') lv.value = levels.slice(); }, 33);
     return () => { clearInterval(i); k.stop(); };
   }, [beat, playing]);
 
