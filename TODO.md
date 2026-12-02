@@ -66,6 +66,7 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 ## Pobieranie seriami + skoki CPU w tle (log 2.12)
 - [ ] Przy normalnym słuchaniu (bez skipów) po wejściu do apki leci seria 4–11 pobrań w ~30 s (15:28, 15:37, 15:39 lokalnie). Ustalić, kto je zleca: extendRadio / prefetch kolejki / Dripcovery / sąsiednie okładki w playerze. Pobierać tylko bieżący + następny.
 - [ ] Po takiej serii, w tle przy `mq: 0`, CPU 100–164% przez >1 min (15:20–15:21, 15:38–15:39). Podejrzenie: analiza BEAT / przepakowanie dla całej serii albo anulowane pobranie, które dalej pracuje.
+- [ ] Pamięć audio 200–240 MB (zrzut 15:45: 723 MB = JS 64, grafika 207, audio 241); w tle spada do 0–10. Prawdopodobnie `prepare` trzyma otwarte pliki dla całej serii pobrań — trzymać przygotowany tylko następny utwór, resztę zwalniać.
 - [ ] Profiler: job `download` aktywny 12 min od anulowania (_mMJ64MQK_A 15:29) — anulowanie nie kończy joba, sprawdzić, czy strumień SABR faktycznie się zamyka.
 
 - [ ] Pauza i zamrożony czas na lock screenie, choć muzyka gra (2.12: NDA, lock 0:21 ▶ vs apka 1:14 ⏸). Jeśli Teledysk nie był otwierany w sesji, to nie expo-video: sprawdzić w drip-audio, czy po zmianie utworu / remuxie w tle `MPNowPlayingInfo` dostaje rate=1 i elapsed (przy starcie odtwarzania, nie tylko przy play/pause)
