@@ -191,7 +191,7 @@ export function shuffleRest() {
 }
 
 DripAudio.addListener('onState', (e) => {
-  if (e.state === 'playing') set({ playing: true, position: e.position, duration: e.duration || state.duration });
+  if (e.state === 'playing') { set({ playing: true, position: e.position, duration: e.duration || state.duration }); setTimeout(syncLock, 400); }
   else if (e.state === 'paused' || e.state === 'stopped') set({ playing: false, position: e.position });
   else if (e.state === 'ended') {
     if (state.sleep === 'track') { set({ sleep: 0, playing: false }); return; }
@@ -205,13 +205,18 @@ DripAudio.addListener('onRemote', (e) => {
 });
 
 // Position ticks for the UI (cheap sync call, only while playing).
-let bgCount = 0;
+let bgCount = 0, lockCount = 0;
+function syncLock() { try { DripAudio.setRate?.(state.rate)?.catch?.(() => {}); } catch { /* module missing */ } }
+AppState.addEventListener('change', (st) => { if (st !== 'active' && state.playing) syncLock(); });
 setInterval(() => {
   if (!state.playing) return;
   // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update,
   // but read the position every 5 s for the listening history (it used to miss all background listening).
   if (AppState.currentState === 'active') { try { const p = DripAudio.getPosition(); set({ position: p.position }); } catch { /* module missing */ } }
   else if (++bgCount % 10 === 0 && bgSubs.size) { try { const p = DripAudio.getPosition().position; bgSubs.forEach((f) => f(p)); } catch { /* module missing */ } }
+  // Lock screen guard: something resets Now Playing to paused at a stale time while audio plays.
+  // setRate with the same rate makes the native side rewrite elapsed time and rate (no audible change).
+  if (++lockCount % 20 === 0) syncLock();
   if (typeof state.sleep === 'number' && state.sleep && Date.now() >= state.sleep) { set({ sleep: 0 }); void DripAudio.pause(); }
   if (state.index >= state.queue.length - 2 && state.repeat === 'off') void extendRadio();
 }, 500);
