@@ -70,7 +70,7 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - [ ] Profiler: job `download` aktywny 12 min od anulowania (_mMJ64MQK_A 15:29) — anulowanie nie kończy joba, sprawdzić, czy strumień SABR faktycznie się zamyka.
 
 ## Grafika nie wraca po zamknięciu playera
-- [ ] Po zamknięciu playera grafika zostaje na 200–300 MB (log 2.12: player close 15:40 → 229 MB bez zmian; zrzut 15:46: 207 MB na ekranie Diagnostyki, audio już 0). Sprawdzić, czy NowPlaying (Skia: tło, scena, fala, okładki 3D) faktycznie się odmontowuje, czy tylko chowa; zwalniać obrazy Skii przy zamknięciu. Doliczyć ~30–50 MB warstw tekstu od 55 przewijanych tytułów.
+- [ ] Po zamknięciu playera grafika zostaje na 200–300 MB (log 2.12: player close 15:40 → 229 MB bez zmian; zrzut 15:46: 207 MB na ekranie Diagnostyki, audio już 0). Sprawdzone: NowPlaying po zamknięciu jest odmontowany (App.tsx → null). Podejrzenie: cache zasobów GPU Skii (GrDirectContext trzyma tekstury do ponownego użycia, budżet rzędu setek MB) albo globalny cache obrazów — szukać sposobu na purge przy zamknięciu playera (JS API Skii, inaczej natywnie w paczce IPA). Doliczyć ~30–50 MB warstw tekstu od 55 przewijanych tytułów.
 
 ## Ekran blokady (obejście przez OTA 2.12: odświeżanie co 10 s — sprawdzić, czy wystarcza)
 - [ ] Pauza i zamrożony czas na lock screenie, choć muzyka gra (2.12: NDA, lock 0:21 ▶ vs apka 1:14 ⏸). Jeśli Teledysk nie był otwierany w sesji, to nie expo-video: sprawdzić w drip-audio, czy po zmianie utworu / remuxie w tle `MPNowPlayingInfo` dostaje rate=1 i elapsed (przy starcie odtwarzania, nie tylko przy play/pause)
