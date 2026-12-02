@@ -69,6 +69,10 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - [ ] Pamięć audio 200–240 MB (zrzut 15:45: 723 MB = JS 64, grafika 207, audio 241); w tle spada do 0–10. Prawdopodobnie `prepare` trzyma otwarte pliki dla całej serii pobrań — trzymać przygotowany tylko następny utwór, resztę zwalniać.
 - [ ] Profiler: job `download` aktywny 12 min od anulowania (_mMJ64MQK_A 15:29) — anulowanie nie kończy joba, sprawdzić, czy strumień SABR faktycznie się zamyka.
 
+## Grafika nie wraca po zamknięciu playera
+- [ ] Po zamknięciu playera grafika zostaje na 200–300 MB (log 2.12: player close 15:40 → 229 MB bez zmian; zrzut 15:46: 207 MB na ekranie Diagnostyki, audio już 0). Sprawdzić, czy NowPlaying (Skia: tło, scena, fala, okładki 3D) faktycznie się odmontowuje, czy tylko chowa; zwalniać obrazy Skii przy zamknięciu. Doliczyć ~30–50 MB warstw tekstu od 55 przewijanych tytułów.
+
+## Ekran blokady (obejście przez OTA 2.12: odświeżanie co 10 s — sprawdzić, czy wystarcza)
 - [ ] Pauza i zamrożony czas na lock screenie, choć muzyka gra (2.12: NDA, lock 0:21 ▶ vs apka 1:14 ⏸). Jeśli Teledysk nie był otwierany w sesji, to nie expo-video: sprawdzić w drip-audio, czy po zmianie utworu / remuxie w tle `MPNowPlayingInfo` dostaje rate=1 i elapsed (przy starcie odtwarzania, nie tylko przy play/pause)
 
 ## Okładki
