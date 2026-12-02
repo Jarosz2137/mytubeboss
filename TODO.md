@@ -63,6 +63,9 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - [x] ZROBIONE 1.12: Przewijanie długich tytułów i wykonawców jak w Bossie (marquee zamiast „…”), wszędzie. Tytuł i wykonawca startują razem: krótszy napis czeka, aż dłuższy skończy przejazd.
 - Ekran blokady: po otwarciu zakładki Teledysk expo-video przejmuje Now Playing i play/pauzę (pokazuje pauzę i 0:00, choć gra muzyka). Bez teledysku działa. Naprawić razem z teledyskami: player klipu tworzyć dopiero z adresem i zwalniać po wyjściu, bez przejmowania ekranu blokady.
 
+## Ekran blokady
+- [ ] Pauza i zamrożony czas na lock screenie, choć muzyka gra (2.12: NDA, lock 0:21 ▶ vs apka 1:14 ⏸). Jeśli Teledysk nie był otwierany w sesji, to nie expo-video: sprawdzić w drip-audio, czy po zmianie utworu / remuxie w tle `MPNowPlayingInfo` dostaje rate=1 i elapsed (przy starcie odtwarzania, nie tylko przy play/pause)
+
 ## Okładki
 - [ ] Część okładek ucięta / nie w pełnym rozmiarze: sprawdzić URL miniatury (wybór największej z listy, parametry `=wNNN-hNNN` / `sddefault` vs `maxresdefault`, kadr 16:9 → kwadrat dla teledysków) i dopasowanie `resizeMode`
 
