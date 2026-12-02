@@ -25,7 +25,11 @@ function tick() {
   if (c) {
     const x = pos * 50;
     v = at(c.env, x);
-    for (let b = 0; b < 8; b++) levels[b] = c.bands[b] ? at(c.bands[b], x) : 0;
+    // Wave and scenes follow the live meter like Boss's analyser (the analysis bands are smoothed and
+    // much flatter); the analysis bands only stand in when the meter gives nothing.
+    let live = false;
+    try { const L = DripAudio.getLevels(); for (let b = 0; b < 8; b++) { levels[b] = L[b] || 0; if (levels[b] > .01) live = true; } } catch { /* */ }
+    if (!live) for (let b = 0; b < 8; b++) levels[b] = c.bands[b] ? at(c.bands[b], x) : 0;
   } else {
     // No analysis: hits = bass above its own running average (~1.5 s). A fixed threshold went silent
     // as soon as a track's bass level dropped below it, so the pulse died mid-song.
