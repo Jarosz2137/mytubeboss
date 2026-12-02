@@ -62,3 +62,13 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - Teledyski w Dripringu (RN): przełącznik Utwór/Teledysk jeszcze niepodpięty do odtwarzania — na przyszły tydzień.
 - [x] ZROBIONE 1.12: Przewijanie długich tytułów i wykonawców jak w Bossie (marquee zamiast „…”), wszędzie. Tytuł i wykonawca startują razem: krótszy napis czeka, aż dłuższy skończy przejazd.
 - Ekran blokady: po otwarciu zakładki Teledysk expo-video przejmuje Now Playing i play/pauzę (pokazuje pauzę i 0:00, choć gra muzyka). Bez teledysku działa. Naprawić razem z teledyskami: player klipu tworzyć dopiero z adresem i zwalniać po wyjściu, bez przejmowania ekranu blokady.
+
+## Nowe animacje (po odnowieniu limitu)
+Zasady: tylko transform/opacity, natywny driver albo Skia ≤30 fps, nic nie działa poza ekranem / w tle, każda nowa rzecz dostaje licznik w linii `[energy]` (jak `mq`).
+- [ ] Zmiana utworu: przenikanie okładki + płynne przejście kolorów tła (opacity dwóch warstw, ~400 ms)
+- [ ] Play/pauza: morph ikony zamiast podmiany
+- [ ] Mini player: puls okładki na BEAT (gotowe wartości `pulse`/`kick` z kick.ts)
+- [ ] Drop w utworze: krótki błysk sceny przy skoku energii (z obwiedni analizy BEAT, zero dodatkowego liczenia)
+- [ ] Statystyki: słupki/rankingi rosną raz przy wejściu
+- [ ] Kolejka: sprężyna przy przesuwaniu i usuwaniu
+- [ ] Marquee tylko w widocznych wierszach (jeśli 54 naraz zacznie boleć)
