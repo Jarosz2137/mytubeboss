@@ -70,6 +70,7 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - [ ] Profiler: job `download` aktywny 12 min od anulowania (_mMJ64MQK_A 15:29) — anulowanie nie kończy joba, sprawdzić, czy strumień SABR faktycznie się zamyka.
 
 ## Grafika nie wraca po zamknięciu playera
+- [ ] Log 2.12 17:38–17:42 (świeży proces): z otwartym playerem każde wejście do apki +~25 MB grafiki (124→146→173→201), w tle spada tylko do 84→87→121→139. Coś z warstw Skii (tło/scena/fala) tworzy się przy powrocie i nie wszystko jest zwalniane w tle.
 - [ ] (Log 2.12 15:45: w świeżej sesji player otwarty 266 → zamknięty 207, czyli player zwalnia swoje ~60 MB; 207 MB było już w pierwszym pomiarze przy starcie JS (js 12) — podłoga z poprzedniego uruchomienia w tym samym procesie natywnym? Sprawdzić po pełnym zabiciu apki.) Po zamknięciu playera grafika zostaje na 200–300 MB (log 2.12: player close 15:40 → 229 MB bez zmian; zrzut 15:46: 207 MB na ekranie Diagnostyki, audio już 0). Sprawdzone: NowPlaying po zamknięciu jest odmontowany (App.tsx → null). Podejrzenie: cache zasobów GPU Skii (GrDirectContext trzyma tekstury do ponownego użycia, budżet rzędu setek MB) albo globalny cache obrazów — szukać sposobu na purge przy zamknięciu playera (JS API Skii, inaczej natywnie w paczce IPA). Doliczyć ~30–50 MB warstw tekstu od 55 przewijanych tytułów.
 
 ## Ekran blokady (obejście przez OTA 2.12: odświeżanie co 10 s — sprawdzić, czy wystarcza)
