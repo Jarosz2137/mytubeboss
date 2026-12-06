@@ -61,7 +61,7 @@ function loadIndex(i: number, autoplay = true, natural = false): Promise<void> {
   const seq = ++loadSeq;
   const delay = switchDelay(natural);
   known = null; loadAt = Date.now();
-  set({ mode: 'audio', index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
+  set({ index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
   void DripAudio.pause().catch(() => {});
   if (loadTimer) clearTimeout(loadTimer);
   return new Promise((resolve) => {
@@ -170,6 +170,10 @@ export function cycleRate() {
 }
 export const toggleBeat = () => set({ beat: !state.beat });
 export const setMode = (mode: 'audio' | 'video') => set({ mode });
+// The Teledysk tab plays the clip's own audio file in the engine. Its end is the clip's real end, so the
+// false-end check (made for the song's file and position) must not hold it back.
+let clipAudio = false;
+export const setClipAudio = (on: boolean) => { clipAudio = on; };
 
 // Sleep timer cycle like Boss: off -> 15 -> 30 -> 45 -> 60 min -> end of track -> off.
 export function cycleSleep() {
@@ -239,7 +243,7 @@ DripAudio.addListener('onState', (e) => {
     // engine (route change, session reset, app coming back): treated as an end, that skipped through
     // the queue on its own (bursts of downloads, BEAT analyses and CPU) and restarted tracks at 0:00.
     const exp = expected(), dur = e.duration || state.duration;
-    if (exp >= 0 && dur > 0 && exp < dur - 5) {
+    if (!clipAudio && exp >= 0 && dur > 0 && exp < dur - 5) {
       record(`[player] false end at ${exp.toFixed(1)}/${dur.toFixed(0)} s, resuming`);
       const wasPlaying = !!known?.playing;
       void DripAudio.seek(exp).then(() => (wasPlaying ? DripAudio.play() : undefined)).catch(() => {});
