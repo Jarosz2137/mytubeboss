@@ -13,7 +13,19 @@ import { openTrackMenu } from './sheets';
 import { usePlayer } from './usePlayer';
 import { C, fmt, sh } from './theme';
 
+// YouTube video frames (16:9) are not album covers: cropped to a square they lose the logos and
+// faces at the sides. Big covers show the whole frame over a blurred fill of itself; small list
+// thumbnails stay cropped (cheap, and the crop reads fine at that size).
+export const isVideoFrame = (uri?: string) => !!uri && /i\.ytimg\.com\/vi(_webp)?\//.test(uri);
 export function Cover({ uri, size, radius = 8 }: { uri?: string; size: number; radius?: number }) {
+  if (size >= 120 && isVideoFrame(uri)) {
+    return (
+      <View style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: C.card }}>
+        <Image source={{ uri }} blurRadius={24} style={{ position: 'absolute', inset: 0, opacity: .75 }} contentFit="cover" cachePolicy="memory-disk" />
+        <Image source={{ uri }} style={{ width: size, height: size }} contentFit="contain" transition={150} cachePolicy="memory-disk" recyclingKey={uri} />
+      </View>
+    );
+  }
   return (
     <Image source={uri ? { uri } : undefined} style={{ width: size, height: size, borderRadius: radius, backgroundColor: C.card }}
       contentFit="cover" transition={150} cachePolicy="memory-disk" recyclingKey={uri} />
