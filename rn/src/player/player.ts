@@ -1,6 +1,6 @@
 // Dripring player: a queue of Tracks played through the native engine (DripAudio).
 // Sources only resolve audio to a local file; this file decides what plays when.
-import { AppState } from 'react-native';
+import { AppState, LayoutAnimation } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { cancelOthers, downloadTrack } from '../engine/download';
@@ -134,7 +134,10 @@ export const previous = () => {
 export const seek = (s: number) => { markSeek(s); return DripAudio.seek(s); };
 export const toggleRepeat = () => set({ repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' });
 /** Play this right after the current track. */
+// Queue edits made by the user spring into place in the open queue list (one layout animation, no timer).
+const spring = () => { try { LayoutAnimation.configureNext({ ...LayoutAnimation.Presets.spring, duration: 380 }); } catch { /* */ } };
 export function addNext(t: Track) {
+  spring();
   const q = state.queue.filter((x, i) => i <= state.index || x.id !== t.id);
   q.splice(state.index + 1, 0, t);
   set({ queue: q });
@@ -142,12 +145,14 @@ export function addNext(t: Track) {
 }
 /** Add at the end of the queue. */
 export function addLast(t: Track) {
+  spring();
   if (state.index < 0) { void playQueue([t], 0); return; }
   set({ queue: [...state.queue.filter((x, i) => i <= state.index || x.id !== t.id), t] });
 }
 // Shuffle toggle like Boss: on = shuffle what's after the current track, off = original order back.
 let unshuffled: Track[] | null = null;
 export function toggleShuffle() {
+  spring();
   if (state.shuffle) {
     const cur = state.queue[state.index];
     const q = unshuffled || state.queue;
@@ -191,6 +196,7 @@ async function extendRadio() {
 
 /** Shuffle what's left after the current track. */
 export function shuffleRest() {
+  spring();
   const head = state.queue.slice(0, state.index + 1), rest = state.queue.slice(state.index + 1);
   for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
   set({ queue: [...head, ...rest] });

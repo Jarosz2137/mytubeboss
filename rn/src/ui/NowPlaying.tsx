@@ -22,8 +22,8 @@ import { shiftHex, usePalette } from './colors';
 import { DiscoveryLink } from './Discovery';
 import { CardSheet } from './CardSheet';
 import { tap } from './haptics';
-import { NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
-import { pulse, useKick } from './kick';
+import { NextIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
+import { dropFlash, pulse, useKick } from './kick';
 import { Lyrics } from './Lyrics';
 import { Grain, NpBackdrop } from './NpBackdrop';
 import { Reflection } from './Reflection';
@@ -32,6 +32,7 @@ import { Scene } from './Scene';
 import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
 import { C, fmt } from './theme';
 import { openArtistOf } from './open';
+import { PlayPause } from './PlayPause';
 import { usePlayer } from './usePlayer';
 import { VideoPanel, videoTime } from './VideoPanel';
 import { Wave } from './Wave';
@@ -227,6 +228,24 @@ export function NowPlaying(props: { visible: boolean; onClose: () => void; onCar
   return props.visible && has ? <OpenPlayer {...props} /> : null;
 }
 
+// Track change: the new blurred backdrop fades in over the old one (450 ms), then the old one goes.
+function FadingBackdrop({ uri, width, height }: { uri?: string; width: number; height: number }) {
+  const [layers, setLayers] = useState<{ prev?: string; cur?: string }>({ cur: uri });
+  const a = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (uri === layers.cur) return;
+    setLayers({ prev: layers.cur, cur: uri });
+    a.setValue(0);
+    Animated.timing(a, { toValue: 1, duration: 450, useNativeDriver: true }).start(({ finished }) => { if (finished) setLayers((l) => ({ cur: l.cur })); });
+  }, [uri]);
+  return (
+    <>
+      {!!layers.prev && <View style={{ position: 'absolute', inset: 0 }}><NpBackdrop uri={layers.prev} width={width} height={height} /></View>}
+      <Animated.View style={{ position: 'absolute', inset: 0, opacity: a }}><NpBackdrop uri={layers.cur} width={width} height={height} /></Animated.View>
+    </>
+  );
+}
+
 // WORKAROUND(skia-bg-delay) — docs/WORKAROUNDS.md
 // False once the app has been in the background for a while. Full-screen Skia layers (backdrop, grain,
 // scene) are unmounted then, so their GPU textures can go. Each remount builds new surfaces and Skia
@@ -272,7 +291,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
     <Modal visible={visible && !!t} animationType="none" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
      <CardSheet onClose={onClose} enabled={panel === 'art' && s.mode !== 'video'}>
       <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
-        {isOff('blur') || !fg ? <View style={{ position: 'absolute', inset: 0, backgroundColor: '#000' }} /> : <NpBackdrop uri={t?.artworkUrl} width={width} height={height} />}
+        {isOff('blur') || !fg ? <View style={{ position: 'absolute', inset: 0, backgroundColor: '#000' }} /> : <FadingBackdrop uri={t?.artworkUrl} width={width} height={height} />}
         {!isOff('ambient') && <>
         <Blob color={c1} size={width * 1.3} style={{ top: height * .02, left: -width * .3 }} dur={18000} delay={0} />
         <Blob color={c2} size={width * 1.3} style={{ top: height * .3, right: -width * .45 }} dur={23000} delay={600} />
@@ -280,6 +299,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
         </>}
         {fg && <Grain width={width} height={height} />}
         {t && fg && !isOff('scene') && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
+        {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
         <View style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: .7, height: 46, justifyContent: 'center', paddingBottom: 5 }}><RouteButton size={30} tint="rgba(255,255,255,.62)" /></View>
@@ -363,7 +383,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                   <PrevIcon color="#fff" size={40} />
                 </Pressable>
                 <Pressable onPress={() => { tap(true); void player.toggle(); }} accessibilityLabel={s.playing ? 'Pauza' : 'Odtwórz'} style={({ pressed }) => ({ flex: 1.65, height: 68, alignItems: 'center', justifyContent: 'center', opacity: pressed ? .7 : 1 })}>
-                  {s.loading ? <ActivityIndicator color="#fff" size="large" /> : s.playing ? <PauseIcon color="#fff" size={46} /> : <PlayIcon color="#fff" size={46} />}
+                  {s.loading ? <ActivityIndicator color="#fff" size="large" /> : <PlayPause playing={s.playing} color="#fff" size={46} />}
                 </Pressable>
                 <Pressable onPress={() => { tap(); void player.next(); }} accessibilityLabel="Następny utwór" style={{ flex: 1.15, height: 56, alignItems: 'center', justifyContent: 'center' }}>
                   <NextIcon color="#fff" size={40} />

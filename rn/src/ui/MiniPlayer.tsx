@@ -1,14 +1,16 @@
 // Boss mini player: cover glow behind glass, prev / play / next, thin accent progress,
 // swipe up (or tap) opens the player.
 import { Image } from 'expo-image';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { ActivityIndicator, Animated, PanResponder, Pressable, Text, View } from 'react-native';
 import { Marquee, MarqueeGroup } from './Marquee';
 
 import * as player from '../player/player';
 import { Cover } from './bits';
 import { usePalette } from './colors';
-import { NextIcon, PauseIcon, PlayIcon, PrevIcon } from './icons';
+import { NextIcon, PrevIcon } from './icons';
+import { pulse, useKick } from './kick';
+import { PlayPause } from './PlayPause';
 import { C } from './theme';
 import { usePlayer } from './usePlayer';
 
@@ -18,6 +20,9 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
   const pct = s.duration ? Math.min(1, s.position / s.duration) : 0;
   const pal = usePalette(t?.artworkUrl);
   const y = useRef(new Animated.Value(0)).current;
+  // Cover pulses on the beat like the player's, only with Beat on (kick.ts runs only while playing on screen).
+  const k = useKick();
+  useEffect(() => { if (!s.beat) return; k.start(); return () => k.stop(); }, [s.beat]);
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => g.dy < -6 && Math.abs(g.dy) > Math.abs(g.dx),
     onPanResponderMove: (_, g) => y.setValue(Math.min(0, g.dy) * .5),
@@ -35,7 +40,9 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
         style={{ marginHorizontal: 8, marginBottom: 6, height: 64, borderRadius: 14, backgroundColor: 'rgba(36,36,42,.92)', overflow: 'hidden', shadowColor: '#000', shadowOpacity: .45, shadowRadius: 15, shadowOffset: { width: 0, height: 8 } }}>
         <Image source={{ uri: t.artworkUrl }} blurRadius={40} style={{ position: 'absolute', inset: 0, opacity: .35 }} contentFit="cover" />
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 }}>
-          <Cover uri={t.artworkUrl} size={46} radius={7} />
+          <Animated.View style={{ transform: [{ scale: pulse.interpolate({ inputRange: [1, 1.11], outputRange: [1, 1.07], extrapolate: 'clamp' }) }] }}>
+            <Cover uri={t.artworkUrl} size={46} radius={7} />
+          </Animated.View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <MarqueeGroup>
             <Marquee style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>{t.title}</Marquee>
@@ -46,7 +53,7 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
           </View>
           <Pressable onPress={() => void player.previous()} hitSlop={4} accessibilityLabel="Poprzedni utwór" style={btn}><PrevIcon color={C.text} size={26} /></Pressable>
           <Pressable onPress={() => void player.toggle()} hitSlop={4} accessibilityLabel={s.playing ? 'Pauza' : 'Odtwórz'} style={btn}>
-            {s.loading ? <ActivityIndicator color={C.text} /> : s.playing ? <PauseIcon color={C.text} size={26} /> : <PlayIcon color={C.text} size={26} />}
+            {s.loading ? <ActivityIndicator color={C.text} /> : <PlayPause playing={s.playing} color={C.text} size={26} />}
           </Pressable>
           <Pressable onPress={() => void player.next()} hitSlop={4} accessibilityLabel="Następny utwór" style={btn}><NextIcon color={C.text} size={26} /></Pressable>
         </View>

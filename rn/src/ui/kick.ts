@@ -10,6 +10,9 @@ import { curves } from '../store/beat';
 
 export const pulse = new Animated.Value(1);   // cover scale, 1..~1.11
 export const kick = new Animated.Value(0);    // fast flash on each bass hit, 0..1
+// Short flash of the whole scene when the music drops (energy jumps well above the last few seconds).
+export const dropFlash = new Animated.Value(0);
+let fastE = 0, slowE = 0, lastDrop = 0;
 export const levels: number[] = [0, 0, 0, 0, 0, 0, 0, 0]; // bands now, for scenes
 
 let users = 0, timer: ReturnType<typeof setInterval> | null = null, cur = 1, k = 0, last = 0, bassAvg = -1;
@@ -36,6 +39,13 @@ function tick() {
       v = Math.max(0, Math.min(1, (bass - bassAvg - .02) * 7));
     } catch { /* */ }
   }
+  fastE += (v - fastE) * Math.min(1, .25 * fk);
+  slowE += (v - slowE) * Math.min(1, .012 * fk);
+  if (c && player.getState().beat && pos > 5 && fastE > .5 && fastE > slowE * 1.8 && now - lastDrop > 8000) {
+    lastDrop = now;
+    dropFlash.setValue(1);
+    Animated.timing(dropFlash, { toValue: 0, duration: 450, useNativeDriver: true }).start();
+  }
   cur = Math.max(1 + v * .11, 1 + (cur - 1) * Math.pow(.86, fk));
   k = Math.max(v, k * Math.pow(.82, fk));
   // Like Boss: covers pulse only with Beat on; the levels above still feed the wave and scenes.
@@ -45,7 +55,7 @@ function tick() {
 }
 function sync() {
   const on = users > 0 && player.getState().playing && AppState.currentState === 'active';
-  if (on && !timer) { last = 0; bassAvg = -1; timer = setInterval(tick, 33); }
+  if (on && !timer) { last = 0; bassAvg = -1; fastE = 0; slowE = 0; timer = setInterval(tick, 33); }
   if (!on && timer) {
     clearInterval(timer); timer = null; cur = 1; k = 0; levels.fill(0);
     Animated.spring(pulse, { toValue: 1, useNativeDriver: true }).start(); kick.setValue(0);

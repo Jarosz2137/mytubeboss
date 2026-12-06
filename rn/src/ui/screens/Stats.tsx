@@ -1,6 +1,7 @@
 // Shared bits for Dripped and Music DNA (Boss .chips / .wr-* look).
 import { LinearGradient } from 'expo-linear-gradient';
-import { Pressable, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, Pressable, Text, View } from 'react-native';
 import { Marquee, MarqueeGroup } from '../Marquee';
 
 import type { Track } from '../../sources/MusicSource';
@@ -44,14 +45,18 @@ export function RankRow({ rank, title, sub, thumb, n, round, onPress, rankColor 
 
 export function HourBars({ hours, peak, c1 = C.c1, labels = ['0', '6', '12', '18', '23'] }: { hours: number[]; peak: number; c1?: string; labels?: string[] }) {
   const max = Math.max(...hours) || 1;
+  // Bars grow up once when the chart appears (native driver, staggered left to right).
+  const grow = useRef(new Animated.Value(0)).current;
+  useEffect(() => { Animated.timing(grow, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
   return (
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 70 }}>
         {hours.map((v, i) => (
           <View key={i} style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
-            <View style={{ height: `${Math.max(4, (100 * v) / max)}%`, borderRadius: 3, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,.18)' }}>
+            <Animated.View style={{ height: `${Math.max(4, (100 * v) / max)}%`, borderRadius: 3, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,.18)', transformOrigin: 'bottom',
+              transform: [{ scaleY: grow.interpolate({ inputRange: [0, .001 + i * .015, .401 + i * .015], outputRange: [0, 0, 1], extrapolate: 'clamp' }) }] }}>
               {i === peak && <LinearGradient colors={['#ffe08a', c1]} style={{ flex: 1 }} />}
-            </View>
+            </Animated.View>
           </View>
         ))}
       </View>
