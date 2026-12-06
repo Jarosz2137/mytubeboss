@@ -60,7 +60,7 @@ function loadIndex(i: number, autoplay = true, natural = false): Promise<void> {
   if (!t) return Promise.resolve();
   const seq = ++loadSeq;
   const delay = switchDelay(natural);
-  known = null;
+  known = null; loadAt = Date.now();
   set({ mode: 'audio', index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
   void DripAudio.pause().catch(() => {});
   if (loadTimer) clearTimeout(loadTimer);
@@ -79,6 +79,7 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean) {
     noteDownload(t, file, state.queue.slice(Math.max(0, i - 1), i + 3).map((x) => x.id));
     if (seq !== loadSeq) return; // user skipped meanwhile
     const duration = await DripAudio.load(file, { title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl });
+    known = null; loadAt = Date.now(); // a fresh track starts from its own 0:00
     if (seq !== loadSeq) return;
     set({ duration, loading: false });
     if (autoplay) await DripAudio.play();
@@ -208,18 +209,20 @@ export function shuffleRest() {
 // engine before the native side reads the position, so it pauses/resumes from a stale spot, often
 // 0:00. JS keeps the last good position and puts the track back there. Real seeks are marked.
 let known: { id: string; pos: number; at: number; playing: boolean } | null = null;
-let seekAt = 0;
+let seekAt = 0, loadAt = 0;
 function markSeek(pos: number) { seekAt = Date.now(); const t = current(); if (t) known = { id: t.id, pos, at: Date.now(), playing: state.playing }; }
 function expected() {
   const t = current();
   if (!known || !t || known.id !== t.id) return -1;
   return known.pos + (known.playing ? ((Date.now() - known.at) / 1000) * (state.rate || 1) : 0);
 }
-function note(pos: number, playing: boolean) { const t = current(); if (t) known = { id: t.id, pos, at: Date.now(), playing }; }
+// Nothing is remembered while a track is loading or just loaded: the pause/play events then belong to the
+// switch (the old track's pause arrived after the index had moved, and the new track jumped to the old time).
+function note(pos: number, playing: boolean) { if (state.loading || Date.now() - loadAt < 2500) { known = null; return; } const t = current(); if (t) known = { id: t.id, pos, at: Date.now(), playing }; }
 /** Returns the position to use: the native one, or the remembered one if the native side lost it. */
 function guard(pos: number): number {
   const exp = expected();
-  if (exp > 5 && pos < exp - 4 && Date.now() - seekAt > 2000 && !state.loading) {
+  if (exp > 5 && pos < exp - 4 && Date.now() - seekAt > 2000 && Date.now() - loadAt > 2500 && !state.loading) {
     record(`[player] position lost ${pos.toFixed(1)} s, back to ${exp.toFixed(1)} s`);
     void DripAudio.seek(exp).catch(() => {});
     return exp;
