@@ -30,6 +30,10 @@ AppState.addEventListener('change', sync);
 
 export function Eq({ on, color, size = 14 }: { on: boolean; color: string; size?: number }) {
   const bars = useRef([0, 1, 2].map(() => new Animated.Value(.3))).current;
+  // Hand the values to the native driver once: after that setValue goes straight to the native
+  // animated module. As plain JS values each step was a React commit with a layout pass of the whole
+  // tree (the player's frames grew to 90 ms in the 6.12 evening log).
+  useEffect(() => { bars.forEach((b) => Animated.timing(b, { toValue: .3, duration: 0, useNativeDriver: true }).start()); }, [bars]);
   useEffect(() => {
     if (!on) { bars.forEach((b) => b.setValue(.3)); return; }
     sets.add(bars); sync();

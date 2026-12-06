@@ -29,17 +29,21 @@ export async function runJsProfile(seconds = 20, onDone?: (msg: string) => void)
     let all = 0;
     for (const s of samples) {
       if (s.sf == null) continue;
-      const w = s.weight || 1; all += w;
+      const w = Number(s.weight) || 1;
       const leaf = label(String(s.sf));
+      // Idle samples (the thread waiting, only the root frame) are not work: left out of the shares.
+      if (leaf === '[root]' || leaf.startsWith('[root]')) continue;
+      all += w;
       self.set(leaf, (self.get(leaf) || 0) + w);
       const seen = new Set<string>();
       for (let id: string | undefined = String(s.sf), n = 0; id != null && frames[id] && n < 200; id = frames[id].parent != null ? String(frames[id].parent) : undefined, n++) {
         const l = label(id);
+        if (l.startsWith('[root]')) continue;
         if (!seen.has(l)) { seen.add(l); total.set(l, (total.get(l) || 0) + w); }
       }
     }
     const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${((v / all) * 100).toFixed(1)}% ${k}`);
-    record(`[jsprof] ${samples.length} próbek`, true);
+    record(`[jsprof] ${samples.length} próbek, praca JS ${all} (${samples.length ? Math.round((all / samples.length) * 100) : 0}% czasu)`, true);
     for (const l of top(self, 15)) record(`[jsprof] self ${l}`, true);
     for (const l of top(total, 20)) record(`[jsprof] total ${l}`, true);
     onDone?.(`Gotowe: ${samples.length} próbek, wyniki w logach.`);

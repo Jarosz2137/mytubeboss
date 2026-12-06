@@ -15,7 +15,7 @@ import { counters, isOff, useProf } from '../store/prof';
 // The package's class types predate React 19's JSX types.
 const MaskedView = MaskedViewRaw as unknown as React.ComponentType<{ maskElement: React.ReactElement; children?: React.ReactNode }>;
 
-const GAP = 48, SPEED = 32, MIN_LOOP = 8, HOLD = .12, FIRST_DELAY = 1800;
+const GAP = 48, SPEED = 32, MIN_LOOP = 8, HOLD = .12, FIRST_DELAY = 1800, PAUSE = 2500;
 
 // Driven by the native animation driver (a loop sent to the UI side once, no JS and no per-frame
 // shadow-tree commits like the Reanimated version, which burned ~50% CPU with a few dozen rows).
@@ -73,11 +73,17 @@ export function MarqueeGroup({ children }: { children: ReactNode }) {
     counters.marquee++;
     const a = Animated.sequence([
       Animated.delay(FIRST_DELAY),
-      Animated.loop(Animated.timing(clock, { toValue: loop, duration: loop * 1000, easing: Easing.linear, useNativeDriver: true })),
+      // The still part of each pass is a plain delay, not a running clock: while text stands still no
+      // frames are produced (a running native clock made Android redraw the window at 120 Hz anyway).
+      Animated.loop(Animated.sequence([
+        Animated.timing(clock, { toValue: hold, duration: 0, useNativeDriver: true }),
+        Animated.timing(clock, { toValue: loop, duration: (loop - hold) * 1000, easing: Easing.linear, useNativeDriver: true }),
+        Animated.delay(PAUSE),
+      ])),
     ]);
     a.start();
     return () => { counters.marquee--; a.stop(); };
-  }, [maxRun, fg, anim]);
+  }, [maxRun, fg, anim, hold, loop]);
   const g = useMemo(() => ({ clock, hold, v, report }), [clock, hold, v, report]);
   return <Ctx.Provider value={g}>{children}</Ctx.Provider>;
 }
