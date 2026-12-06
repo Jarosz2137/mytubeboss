@@ -84,7 +84,7 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean) {
     // The next track downloads once this one has really played for a while (20 s, or near its end),
     // not on every track that's only skipped past.
   } catch (e: any) {
-    if (seq === loadSeq) set({ loading: false, error: e?.message || String(e) });
+    if (seq === loadSeq) { set({ loading: false, error: e?.message || String(e) }); record(`[player] error ${t.id}: ${e?.message || e}`, true); }
   }
 }
 
