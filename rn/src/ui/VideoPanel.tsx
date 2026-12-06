@@ -6,7 +6,7 @@
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Text, View } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { downloadTrack, downloadVideo } from '../engine/download';
@@ -19,7 +19,7 @@ export const videoTime = () => lastVideoTime;
 
 type Src = { uri: string; vid: string; swapAudio?: string };
 
-export function VideoPanel({ id, isVideo }: { id: string; startAt?: number; isVideo?: boolean }) {
+export function VideoPanel({ id, isVideo, visible = true }: { id: string; startAt?: number; isVideo?: boolean; visible?: boolean }) {
   const [src, setSrc] = useState<Src | null>(null);
   const [err, setErr] = useState('');
   const [mb, setMb] = useState(0);
@@ -43,10 +43,10 @@ export function VideoPanel({ id, isVideo }: { id: string; startAt?: number; isVi
       <Text style={{ color: 'rgba(255,255,255,.6)', fontSize: 13 }}>{mb > 0 ? `Pobieram teledysk… ${mb.toFixed(1)} MB` : 'Szukam teledysku…'}</Text>
     </View>
   );
-  return <Clip src={src} trackId={id} />;
+  return <Clip src={src} trackId={id} visible={visible} />;
 }
 
-function Clip({ src, trackId }: { src: Src; trackId: string }) {
+function Clip({ src, trackId, visible }: { src: Src; trackId: string; visible: boolean }) {
   const p = useVideoPlayer(src.uri, (pl) => {
     pl.muted = true;
     pl.showNowPlayingNotification = false;
@@ -91,7 +91,12 @@ function Clip({ src, trackId }: { src: Src; trackId: string }) {
   }, []);
 
   // The picture follows the engine: same play/pause, re-aligned when it drifts more than 0.25 s.
+  // Asleep when nobody sees it (app in background, queue/lyrics on top): the picture pauses and the loop stops.
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  useEffect(() => { const sub = AppState.addEventListener('change', (st) => setActive(st === 'active')); return () => sub.remove(); }, []);
+  const awake = active && visible;
   useEffect(() => {
+    if (!awake) { try { p.pause(); } catch { /* */ } return; }
     const i = setInterval(() => {
       try {
         const a = DripAudio.getPosition();
@@ -102,7 +107,7 @@ function Clip({ src, trackId }: { src: Src; trackId: string }) {
       } catch { /* player released */ }
     }, 500);
     return () => clearInterval(i);
-  }, [p]);
+  }, [p, awake]);
   const status = useEvent(p, 'statusChange', { status: p.status });
   return (
     <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 12 }}>
