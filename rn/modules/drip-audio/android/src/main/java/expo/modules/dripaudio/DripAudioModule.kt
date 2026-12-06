@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
+import android.webkit.CookieManager
 import androidx.annotation.OptIn
 import androidx.javascriptengine.JavaScriptSandbox
 import androidx.media3.common.C
@@ -275,6 +276,17 @@ class DripAudioModule : Module() {
         "foreground" to (state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
       )
     }
+
+    // The sign-in WebView's cookies (iOS uses @react-native-cookies; on Android it's this jar).
+    AsyncFunction("cookieGet") { url: String -> CookieManager.getInstance().getCookie(url) ?: "" }.runOnQueue(Queues.MAIN)
+    AsyncFunction("cookieSet") { url: String, cookie: String, promise: Promise ->
+      val cm = CookieManager.getInstance()
+      cm.setCookie(url, cookie) { ok -> cm.flush(); promise.resolve(ok) }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("cookieClear") { promise: Promise ->
+      val cm = CookieManager.getInstance()
+      cm.removeAllCookies { ok -> cm.flush(); promise.resolve(ok) }
+    }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("setNowPlaying") { m: Map<String, Any?> ->
       val p = player()

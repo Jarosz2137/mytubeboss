@@ -1,7 +1,7 @@
 // In-app Google sign-in, ported from MyTube Boss (src/googleLogin.js + native MTBBrowser).
 // A private-ish WebView shows Google's normal login; we read its cookies from WebKit's store
 // (HttpOnly included) and hand the youtube.com session to the engine. Nothing leaves the phone.
-import CookieManager from '@react-native-cookies/cookies';
+import { cookies as CookieManager } from './cookies';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -21,8 +21,8 @@ const NO_PASSKEY = `(() => { try {
 } catch (e) {} })(); true;`;
 
 const setConsent = () => Promise.all(['https://www.youtube.com', 'https://accounts.google.com'].flatMap((url) => [
-  CookieManager.set(url, { name: 'SOCS', value: 'CAI', domain: url.includes('youtube') ? '.youtube.com' : '.google.com', path: '/' }, true),
-  CookieManager.set(url, { name: 'CONSENT', value: 'PENDING+987', domain: url.includes('youtube') ? '.youtube.com' : '.google.com', path: '/' }, true),
+  CookieManager.set(url, { name: 'SOCS', value: 'CAI', domain: url.includes('youtube') ? '.youtube.com' : '.google.com', path: '/' }),
+  CookieManager.set(url, { name: 'CONSENT', value: 'PENDING+987', domain: url.includes('youtube') ? '.youtube.com' : '.google.com', path: '/' }),
 ])).catch(() => {});
 
 type Props = { visible: boolean; onDone: (cookie: string) => void; onCancel: (err?: Error) => void };
@@ -39,7 +39,7 @@ export function GoogleLogin({ visible, onDone, onCancel }: Props) {
     if (!visible) return;
     state.current = { handoffs: 0, busy: false, done: false, current: '' };
     setUrl(START); setCover(null); setReady(false);
-    CookieManager.clearAll(true).catch(() => {}).then(setConsent).then(() => setReady(true));
+    CookieManager.clearAll().catch(() => {}).then(setConsent).then(() => setReady(true));
   }, [visible]);
 
   const finish = (cookie?: string, err?: Error) => {
@@ -54,9 +54,9 @@ export function GoogleLogin({ visible, onDone, onCancel }: Props) {
     s.busy = true;
     try {
       // Per-URL reads (getAll is keyed by name, so same-named cookies of other domains would collide).
-      const yt = await CookieManager.get('https://www.youtube.com/', true);
+      const yt = await CookieManager.get('https://www.youtube.com/');
       if (yt.SAPISID) return finish(Object.values(yt).map((c) => `${c.name}=${c.value}`).join('; '));
-      const g = await CookieManager.get('https://accounts.google.com/', true);
+      const g = await CookieManager.get('https://accounts.google.com/');
       const googleIn = !!(g.SAPISID || g.SID);
       let host = '', path = '';
       try { const u = new URL(s.current); host = u.host; path = u.pathname; } catch { /* about:blank */ }

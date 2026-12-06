@@ -24,6 +24,10 @@ declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   prepare?(uri: string): Promise<boolean>;
   diag(): Promise<{ cpu: number; wall: number; mem: number; battery: number; charging: boolean; thermal: number; lowPower: boolean; foreground: boolean }>;
   stopListening(): Promise<void>;
+  /** Android only: the WebView cookie jar (iOS uses @react-native-cookies). */
+  cookieGet?(url: string): Promise<string>;
+  cookieSet?(url: string, cookie: string): Promise<boolean>;
+  cookieClear?(): Promise<boolean>;
 }
 
 export default requireNativeModule<DripAudioModule>('DripAudio');
