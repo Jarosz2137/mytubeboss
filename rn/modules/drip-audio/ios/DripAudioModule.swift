@@ -250,7 +250,11 @@ public class DripAudioModule: Module {
 
   private func activateSession() throws {
     let s = AVAudioSession.sharedInstance()
-    if s.category != .playback { try s.setCategory(.playback, mode: .default, policy: .longFormAudio, options: []) }
+    // Other players in the app (expo-video) may have switched the shared session to mix with others
+    // or to movie mode; a mixable session loses the lock screen, so it is set back whenever it differs.
+    if s.category != .playback || s.mode != .default || !s.categoryOptions.isEmpty {
+      try s.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
+    }
     try s.setActive(true)
   }
 
@@ -435,7 +439,7 @@ public class DripAudioModule: Module {
     t.schedule(deadline: .now() + 5, repeating: 5, leeway: .seconds(1))
     t.setEventHandler { [weak self] in
       guard let self = self, self.file != nil else { return }
-      if self.node.isPlaying { self.writeNowPlayingTime(rate: 1) } else { self.stopLockTimer() }
+      if self.node.isPlaying { try? self.activateSession(); self.writeNowPlayingTime(rate: 1) } else { self.stopLockTimer() }
     }
     lockTimer = t
     t.resume()
@@ -448,6 +452,8 @@ public class DripAudioModule: Module {
   }
   private func writeNowPlayingTime(rate: Double) {
     var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? nowPlaying
+    // Someone else (expo-video on release) may have cleared the info: start again from our own copy.
+    if info[MPMediaItemPropertyTitle] == nil { info = nowPlaying }
     info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position
     info[MPMediaItemPropertyPlaybackDuration] = duration
     info[MPNowPlayingInfoPropertyPlaybackRate] = rate * Double(self.rate)
