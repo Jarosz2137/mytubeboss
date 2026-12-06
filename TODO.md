@@ -59,43 +59,51 @@ Kolejność dowolna, zapisane po sesji 26.11.2026.
 - [ ] Rzadki freeze całej apki przy zmianie utworu (WebKit: GC dużych buforów / dekodowanie audio w głównym wątku) — natywnie odtwarzanie i analiza poza UI, problem powinien zniknąć. Na teraz: kliknięcia z czasu freeze'u są odrzucane. Trop z logów 29.11: wszystkie 3 zawieszki ~1,1 s były 3–4 s po zamknięciu playera (view.close.*), bez żadnego aktywnego zadania (lag-trace: none) → nie audio. W kodzie apki nie ma żadnego timera 2–4 s po zamknięciu playera (sprawdzone), więc najpewniej WebKit sprząta warstwy/tekstury/bufory zamkniętego playera albo przerysowuje stronę pod nim. Natywnie (UIKit/SwiftUI) znika.
 
 - Szybkie budowanie IPA: własny Mac jako runner GitHub Actions z ciepłym DerivedData/Pods (cel: 2–4 min zamiast ~17) albo ccache + cache Pods w Actions.
-- Teledyski w Dripringu (RN): przełącznik Utwór/Teledysk jeszcze niepodpięty do odtwarzania — na przyszły tydzień.
+- [x] 6.12 Teledyski w Dripringu (RN): HLS z sesji konta z tokenem PO, potem anonim, potem MP4; utwory grają swój teledysk (counterpart). Do sprawdzenia na telefonie.
 - [x] ZROBIONE 1.12: Przewijanie długich tytułów i wykonawców jak w Bossie (marquee zamiast „…”), wszędzie. Tytuł i wykonawca startują razem: krótszy napis czeka, aż dłuższy skończy przejazd.
-- Ekran blokady: po otwarciu zakładki Teledysk expo-video przejmuje Now Playing i play/pauzę (pokazuje pauzę i 0:00, choć gra muzyka). Bez teledysku działa. Naprawić razem z teledyskami: player klipu tworzyć dopiero z adresem i zwalniać po wyjściu, bez przejmowania ekranu blokady.
+- [x] 6.12 (player klipu bez Now Playing, przywracanie info utworu po zamknięciu) Ekran blokady: po otwarciu zakładki Teledysk expo-video przejmuje Now Playing i play/pauzę (pokazuje pauzę i 0:00, choć gra muzyka). Bez teledysku działa. Naprawić razem z teledyskami: player klipu tworzyć dopiero z adresem i zwalniać po wyjściu, bez przejmowania ekranu blokady.
 
 ## Pobieranie seriami + skoki CPU w tle (log 2.12)
-- [ ] Przy normalnym słuchaniu (bez skipów) po wejściu do apki leci seria 4–11 pobrań w ~30 s (15:28, 15:37, 15:39 lokalnie). Ustalić, kto je zleca: extendRadio / prefetch kolejki / Dripcovery / sąsiednie okładki w playerze. Pobierać tylko bieżący + następny.
-- [ ] Po takiej serii, w tle przy `mq: 0`, CPU 100–164% przez >1 min (15:20–15:21, 15:38–15:39). Podejrzenie: analiza BEAT / przepakowanie dla całej serii albo anulowane pobranie, które dalej pracuje.
-- [ ] Pamięć audio 200–240 MB (zrzut 15:45: 723 MB = JS 64, grafika 207, audio 241); w tle spada do 0–10. Prawdopodobnie `prepare` trzyma otwarte pliki dla całej serii pobrań — trzymać przygotowany tylko następny utwór, resztę zwalniać.
-- [ ] Profiler: job `download` aktywny 12 min od anulowania (_mMJ64MQK_A 15:29) — anulowanie nie kończy joba, sprawdzić, czy strumień SABR faktycznie się zamyka.
+- [x] 6.12: to były fałszywe końce utworów (iOS woła callback przy zatrzymaniu silnika) → apka sama przeskakiwała kolejkę; obejście `false-end` w JS, poprawka natywna na `ipa-next` — Przy normalnym słuchaniu (bez skipów) po wejściu do apki leci seria 4–11 pobrań w ~30 s (15:28, 15:37, 15:39 lokalnie). Ustalić, kto je zleca: extendRadio / prefetch kolejki / Dripcovery / sąsiednie okładki w playerze. Pobierać tylko bieżący + następny.
+- [x] 6.12: skutek serii (analiza BEAT każdego przeskoczonego utworu), znika razem z nią — Po takiej serii, w tle przy `mq: 0`, CPU 100–164% przez >1 min (15:20–15:21, 15:38–15:39). Podejrzenie: analiza BEAT / przepakowanie dla całej serii albo anulowane pobranie, które dalej pracuje.
+- [x] 6.12: to licznik `media` systemu (ledger media footprint), rośnie na pierwszym planie także bez grania i spada w tle — nie trzymane pliki; prefetch następnego dopiero po 20 s grania — Pamięć audio 200–240 MB (zrzut 15:45: 723 MB = JS 64, grafika 207, audio 241); w tle spada do 0–10. Prawdopodobnie `prepare` trzyma otwarte pliki dla całej serii pobrań — trzymać przygotowany tylko następny utwór, resztę zwalniać.
+- [x] 6.12: job kończy się teraz też przy anulowaniu/błędzie (wcześniej licznik po prostu nie był zamykany) — Profiler: job `download` aktywny 12 min od anulowania (_mMJ64MQK_A 15:29) — anulowanie nie kończy joba, sprawdzić, czy strumień SABR faktycznie się zamyka.
 
 ## Grafika nie wraca po zamknięciu playera
-- [ ] Log 2.12 17:38–17:42 (świeży proces): z otwartym playerem każde wejście do apki +~25 MB grafiki (124→146→173→201), w tle spada tylko do 84→87→121→139. Coś z warstw Skii (tło/scena/fala) tworzy się przy powrocie i nie wszystko jest zwalniane w tle.
+- [x] 6.12: warstwy Skii zostają przy krótkich wyjściach, odmontowanie dopiero po 30 s w tle (obejście `skia-bg-delay`) — Log 2.12 17:38–17:42 (świeży proces): z otwartym playerem każde wejście do apki +~25 MB grafiki (124→146→173→201), w tle spada tylko do 84→87→121→139. Coś z warstw Skii (tło/scena/fala) tworzy się przy powrocie i nie wszystko jest zwalniane w tle.
 - [ ] (Log 2.12 15:45: w świeżej sesji player otwarty 266 → zamknięty 207, czyli player zwalnia swoje ~60 MB; 207 MB było już w pierwszym pomiarze przy starcie JS (js 12) — podłoga z poprzedniego uruchomienia w tym samym procesie natywnym? Sprawdzić po pełnym zabiciu apki.) Po zamknięciu playera grafika zostaje na 200–300 MB (log 2.12: player close 15:40 → 229 MB bez zmian; zrzut 15:46: 207 MB na ekranie Diagnostyki, audio już 0). Sprawdzone: NowPlaying po zamknięciu jest odmontowany (App.tsx → null). Podejrzenie: cache zasobów GPU Skii (GrDirectContext trzyma tekstury do ponownego użycia, budżet rzędu setek MB) albo globalny cache obrazów — szukać sposobu na purge przy zamknięciu playera (JS API Skii, inaczej natywnie w paczce IPA). Doliczyć ~30–50 MB warstw tekstu od 55 przewijanych tytułów.
 
 ## Ekran blokady (obejście przez OTA 2.12: odświeżanie co 10 s — sprawdzić, czy wystarcza)
-- [ ] Pauza i zamrożony czas na lock screenie, choć muzyka gra (2.12: NDA, lock 0:21 ▶ vs apka 1:14 ⏸). Jeśli Teledysk nie był otwierany w sesji, to nie expo-video: sprawdzić w drip-audio, czy po zmianie utworu / remuxie w tle `MPNowPlayingInfo` dostaje rate=1 i elapsed (przy starcie odtwarzania, nie tylko przy play/pause)
+- [x] 2.12 obejście `lock-sync`, 6.12 poprawka natywna na `ipa-next` — Pauza i zamrożony czas na lock screenie, choć muzyka gra (2.12: NDA, lock 0:21 ▶ vs apka 1:14 ⏸). Jeśli Teledysk nie był otwierany w sesji, to nie expo-video: sprawdzić w drip-audio, czy po zmianie utworu / remuxie w tle `MPNowPlayingInfo` dostaje rate=1 i elapsed (przy starcie odtwarzania, nie tylko przy play/pause)
 
 ## Pobrane ≠ cache
 - [x] ZROBIONE 2.12 (utwory; playlisty jeszcze nie): Kafel „Pobrane” pokazuje każdy odtworzony i z wyprzedzeniem pobrany utwór (store/downloads.ts: noteDownload przy każdym pobraniu) — 2.12: 164 „pobrane”, choć nic nie pobierał. Rozdzielić: Pobrane = tylko to, co użytkownik sam pobrał (akcja „Pobierz” na utworze/playliście, pliki trzymane na stałe); reszta = cache z limitem miejsca (np. 500 MB, usuwanie najstarszych), niewidoczny jako „Pobrane”.
 
-- [ ] Część okładek ucięta / nie w pełnym rozmiarze: sprawdzić URL miniatury (wybór największej z listy, parametry `=wNNN-hNNN` / `sddefault` vs `maxresdefault`, kadr 16:9 → kwadrat dla teledysków) i dopasowanie `resizeMode`
+- [x] 6.12: rozmiar podbijany też dla URL-i z zapytaniem / bez sufiksu, 16:9 zamiast 4:3 z pasami; jeśli dalej się zdarza — zrzut + tytuł — Część okładek ucięta / nie w pełnym rozmiarze: sprawdzić URL miniatury (wybór największej z listy, parametry `=wNNN-hNNN` / `sddefault` vs `maxresdefault`, kadr 16:9 → kwadrat dla teledysków) i dopasowanie `resizeMode`
 
 ## Nowe animacje (po odnowieniu limitu)
 Zasady: tylko transform/opacity, natywny driver albo Skia ≤30 fps, nic nie działa poza ekranem / w tle, każda nowa rzecz dostaje licznik w linii `[energy]` (jak `mq`).
-- [ ] Zmiana utworu: przenikanie okładki + płynne przejście kolorów tła (opacity dwóch warstw, ~400 ms)
-- [ ] Play/pauza: morph ikony zamiast podmiany
-- [ ] Mini player: puls okładki na BEAT (gotowe wartości `pulse`/`kick` z kick.ts)
-- [ ] Drop w utworze: krótki błysk sceny przy skoku energii (z obwiedni analizy BEAT, zero dodatkowego liczenia)
-- [ ] Statystyki: słupki/rankingi rosną raz przy wejściu
-- [ ] Kolejka: sprężyna przy przesuwaniu i usuwaniu
+- [x] 6.12 (tło) — Zmiana utworu: przenikanie okładki + płynne przejście kolorów tła (opacity dwóch warstw, ~400 ms)
+- [x] 6.12 — Play/pauza: morph ikony zamiast podmiany
+- [x] 6.12 — Mini player: puls okładki na BEAT (gotowe wartości `pulse`/`kick` z kick.ts)
+- [x] 6.12 — Drop w utworze: krótki błysk sceny przy skoku energii (z obwiedni analizy BEAT, zero dodatkowego liczenia)
+- [x] 6.12 (słupki godzin) — Statystyki: słupki/rankingi rosną raz przy wejściu
+- [x] 6.12 (dodawanie/tasowanie; usuwania i przesuwania w kolejce jeszcze nie ma) — Kolejka: sprężyna przy przesuwaniu i usuwaniu
 - [ ] Marquee tylko w widocznych wierszach (jeśli 54 naraz zacznie boleć)
 
 ## Do najbliższej IPA (natywne)
-- [ ] drip-audio: pozycja po zmianie trasy audio (AirPods/głośnik/CarPlay) — engine zatrzymuje się zanim `position` zostanie odczytane, `pauseInternal`/`AVAudioEngineConfigurationChange` biorą stary `pausedAt` (często 0). Trzymać ostatnią dobrą pozycję w module (np. przy każdym `getPosition` / co 0,5 s) i używać jej, gdy `lastRenderTime` jest nil. 6.12: obejście w JS (strażnik pozycji w player.ts).
-- [ ] Maska wygaszania krawędzi dla przewijanych tytułów (masked view).
+- [x] 6.12 na `ipa-next` — drip-audio: pozycja po zmianie trasy audio (AirPods/głośnik/CarPlay) — engine zatrzymuje się zanim `position` zostanie odczytane, `pauseInternal`/`AVAudioEngineConfigurationChange` biorą stary `pausedAt` (często 0). Trzymać ostatnią dobrą pozycję w module (np. przy każdym `getPosition` / co 0,5 s) i używać jej, gdy `lastRenderTime` jest nil. 6.12: obejście w JS (strażnik pozycji w player.ts).
+- [x] 6.12 na `ipa-next` — Maska wygaszania krawędzi dla przewijanych tytułów (masked view).
 
 ## Wykonawcy (6.12)
 - [x] Wybór wykonawcy, gdy w utworze jest kilku (ActionSheet), szukanie po nazwie, gdy brak id.
 - [x] Strona wykonawcy: zakładki Przegląd / Utwory (pełna lista) / Płyty / Single i EP.
 - [ ] Android: wybór wykonawcy ma tylko 2 pozycje (Alert) — zrobić własny arkusz.
+
+## 6.12 — zrobione przez OTA (do sprawdzenia na telefonie)
+- [x] Wyszukiwarka: tylko muzyka (bez półki Filmy, zwykłych filmów YouTube, podcastów, odcinków, profili).
+- [x] Pobieranie całej playlisty/albumu (przycisk Pobierz, postęp n/total, ponowne stuknięcie przerywa).
+- [x] Dripcovery: polecany + 5 bez przewijania.
+- [x] Listę obejść prowadzi docs/WORKAROUNDS.md; paczka natywna: docs/DRIPRING-IPA-NEXT.md (gałąź `ipa-next`).
+- [ ] Marquee tylko w widocznych wierszach — na razie niepotrzebne (procesor w normie).
+- [ ] Kolejka: usuwanie i przesuwanie utworów (nie istnieje jeszcze jako funkcja).
