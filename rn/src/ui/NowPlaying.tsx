@@ -314,9 +314,9 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
           {t && (
             <>
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
-                {panel === 'art' && (s.mode === 'video'
-                  ? <VideoPanel id={t.id} startAt={s.position} isVideo={t.kind === 'video'} />
-                  : <View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>)}
+                {/* The clip stays mounted (hidden, paused) under the queue and lyrics: unmounting would swap the clip's audio back to the song's. */}
+                {s.mode === 'video' && <View style={{ flex: 1, display: panel === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} startAt={s.position} isVideo={t.kind === 'video'} visible={panel === 'art'} /></View>}
+                {panel === 'art' && s.mode !== 'video' && <View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>}
                 {panel === 'lyrics' && <View style={{ flex: 1, paddingHorizontal: 24 }}><Lyrics t={t} position={s.position} accent={accent} /></View>}
                 {panel === 'queue' && (
                   <FlatList data={s.queue} keyExtractor={(q, i) => q.id + i} initialScrollIndex={Math.max(0, s.index - 1)} getItemLayout={(_, i) => ({ length: 64, offset: 64 * i, index: i })}
