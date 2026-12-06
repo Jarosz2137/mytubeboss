@@ -19,14 +19,14 @@ import { LibraryTiles } from './LibraryTiles';
 import { FeedSection } from './Shelves';
 import { nav } from './nav';
 import { ImportSheet } from './screens/ImportSheet';
-import { C } from './theme';
+import { C, sh } from './theme';
 import { newPlaylistPrompt } from './trackMenu';
 import { usePlayer } from './usePlayer';
 
 
 function Primary({ label, onPress, c1, c2, icon, disabled }: { label: string; onPress: () => void; c1: string; c2: string; icon?: React.ReactNode; disabled?: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} style={({ pressed }) => [{ borderRadius: 12, overflow: 'hidden', alignSelf: 'stretch', shadowColor: c1, shadowOpacity: .5, shadowRadius: 12, shadowOffset: { width: 0, height: 8 } }, pressed && { transform: [{ scale: .96 }] }, disabled && { opacity: .45 }]}>
+    <Pressable onPress={onPress} disabled={disabled} style={({ pressed }) => [{ borderRadius: 12, overflow: 'hidden', alignSelf: 'stretch', ...sh(c1, .5, 12, 8) }, pressed && { transform: [{ scale: .96 }] }, disabled && { opacity: .45 }]}>
       <LinearGradient colors={[c1, c2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingVertical: 13, paddingHorizontal: 22 }}>
         {icon}<Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>{label}</Text>
       </LinearGradient>

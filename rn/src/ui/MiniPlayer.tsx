@@ -11,7 +11,7 @@ import { usePalette } from './colors';
 import { NextIcon, PrevIcon } from './icons';
 import { pulse, useKick } from './kick';
 import { PlayPause } from './PlayPause';
-import { C } from './theme';
+import { C, sh } from './theme';
 import { usePlayer } from './usePlayer';
 
 export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
@@ -37,7 +37,7 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
   return (
     <Animated.View {...pan.panHandlers} style={{ transform: [{ translateY: y }] }}>
       <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Teraz gra ${t.title}`}
-        style={{ marginHorizontal: 8, marginBottom: 6, height: 64, borderRadius: 14, backgroundColor: 'rgba(36,36,42,.92)', overflow: 'hidden', shadowColor: '#000', shadowOpacity: .45, shadowRadius: 15, shadowOffset: { width: 0, height: 8 } }}>
+        style={{ marginHorizontal: 8, marginBottom: 6, height: 64, borderRadius: 14, backgroundColor: 'rgba(36,36,42,.92)', overflow: 'hidden', ...sh('#000', .45, 15, 8) }}>
         <Image source={{ uri: t.artworkUrl }} blurRadius={40} style={{ position: 'absolute', inset: 0, opacity: .35 }} contentFit="cover" />
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 }}>
           <Animated.View style={{ transform: [{ scale: pulse.interpolate({ inputRange: [1, 1.11], outputRange: [1, 1.07], extrapolate: 'clamp' }) }] }}>

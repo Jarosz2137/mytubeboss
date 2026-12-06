@@ -30,7 +30,7 @@ import { Reflection } from './Reflection';
 import { RouteButton } from './RouteButton';
 import { Scene } from './Scene';
 import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
-import { C, fmt } from './theme';
+import { C, fmt, sh } from './theme';
 import { openArtistOf } from './open';
 import { PlayPause } from './PlayPause';
 import { usePlayer } from './usePlayer';
@@ -122,7 +122,7 @@ function Scrubber({ position, duration, drop }: { position: number; duration: nu
       <View style={{ height: active ? 12 : 6, borderRadius: active ? 6 : 3, backgroundColor: 'rgba(255,255,255,.22)', overflow: 'hidden', marginTop: active ? -3 : 0 }}>
         <View style={{ height: '100%', width: `${(val / max) * 100}%`, backgroundColor: active ? '#fff' : 'rgba(255,255,255,.85)' }} />
       </View>
-      {!!drop && duration > 0 && <View style={{ position: 'absolute', top: 9, left: `${(drop / max) * 100}%`, width: 4, height: 12, marginLeft: -2, borderRadius: 2, backgroundColor: '#ffe08a', shadowColor: '#ffe08a', shadowOpacity: 1, shadowRadius: 4 }} />}
+      {!!drop && duration > 0 && <View style={{ position: 'absolute', top: 9, left: `${(drop / max) * 100}%`, width: 4, height: 12, marginLeft: -2, borderRadius: 2, backgroundColor: '#ffe08a', ...sh('#ffe08a', 1, 4) }} />}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
         <Text style={{ color: active ? '#fff' : 'rgba(255,255,255,.55)', fontSize: 12, fontVariant: ['tabular-nums'] }}>{fmt(val)}</Text>
         <Text style={{ color: active ? '#fff' : 'rgba(255,255,255,.55)', fontSize: 12, fontVariant: ['tabular-nums'] }}>-{fmt(Math.max(0, duration - val))}</Text>
@@ -190,7 +190,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   if (!t) return null;
   const side = width * .54;
   const sideCover = (tr: typeof t, left: boolean) => tr && (
-    <Reanimated.View style={[{ position: 'absolute', left: left ? -width * .32 : width * .74, width: side, shadowColor: '#000', shadowOpacity: .5, shadowRadius: 20, shadowOffset: { width: 0, height: 18 } }, left ? leftStyle : rightStyle]}>
+    <Reanimated.View style={[{ position: 'absolute', left: left ? -width * .32 : width * .74, width: side, ...sh('#000', .5, 20, 18) }, left ? leftStyle : rightStyle]}>
       <Animated.View style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }] }}>
         <Pressable onPress={() => go(left ? 1 : -1)}><Cover uri={tr.artworkUrl} size={side} radius={10} /></Pressable>
       </Animated.View>
@@ -207,8 +207,8 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
             { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
             { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
             { scale: isOff('art') ? 1 : pulse }] }}>
-            <View style={{ shadowColor: c1, shadowOpacity: .55, shadowRadius: 40, shadowOffset: { width: 0, height: 0 } }}>
-              <View style={{ shadowColor: '#000', shadowOpacity: .7, shadowRadius: 30, shadowOffset: { width: 0, height: 30 }, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
+            <View style={{ ...sh(c1, .55, 40, 0) }}>
+              <View style={{ ...sh('#000', .7, 30, 30), borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
                 <Cover uri={t.artworkUrl} size={base} radius={12} />
               </View>
             </View>

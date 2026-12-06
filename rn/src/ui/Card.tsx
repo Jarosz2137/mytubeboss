@@ -4,11 +4,12 @@ import { Marquee, MarqueeGroup } from './Marquee';
 import type { Track } from '../sources/MusicSource';
 import { Cover, st } from './bits';
 import { openItem } from './open';
+import { sh } from './theme';
 
 export function Card({ t, list }: { t: Track; list: Track[] }) {
   return (
     <Pressable onPress={() => openItem(t, list)} style={({ pressed }) => [{ width: 150 }, pressed && { transform: [{ scale: .94 }] }]} accessibilityRole="button" accessibilityLabel={t.title}>
-      <View style={{ shadowColor: '#000', shadowOpacity: .55, shadowRadius: 12, shadowOffset: { width: 0, height: 10 } }}>
+      <View style={{ ...sh('#000', .55, 12, 10) }}>
         <Cover uri={t.artworkUrl} size={150} radius={t.kind === 'artist' ? 75 : 16} />
       </View>
       <MarqueeGroup>
