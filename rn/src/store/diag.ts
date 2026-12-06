@@ -51,6 +51,9 @@ let lastPerf: { at: number; threads: Record<string, number>; frames: any; skia: 
 function perfLine(d: { threads?: Record<string, number>; frames?: any; thermal?: number; lowPower?: boolean }) {
   const at = Date.now() / 1000;
   const sk = { ...skiaStats.value };
+  // A sample right after coming back from the background (timers fire together) has a near-zero window:
+  // no line from it (it printed Infinity% and 600% CPU), just a fresh baseline.
+  if (lastPerf && at - lastPerf.at < 5) { lastPerf = { at, threads: d.threads || {}, frames: d.frames, skia: sk }; return; }
   if (lastPerf && d.threads) {
     const dt = at - lastPerf.at;
     const th = Object.entries(d.threads).map(([k, v]) => [k, ((v - (lastPerf!.threads[k] || 0)) / dt) * 100] as [string, number])

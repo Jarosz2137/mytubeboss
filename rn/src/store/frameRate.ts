@@ -16,6 +16,9 @@ import { record } from './log';
 import { onQuality, quality } from './quality';
 
 type Profile = 'high' | 'normal' | 'low';
+const profileSubs = new Set<() => void>();
+/** Notified when the render profile changes (the player's blobs stand still on 'low'). */
+export const onProfile = (f: () => void) => { profileSubs.add(f); return () => { profileSubs.delete(f); }; };
 const ORDER: Profile[] = ['low', 'normal', 'high'];
 let profile: Profile = 'normal', changedAt = 0, good = 0;
 
@@ -40,6 +43,7 @@ function apply(p: Profile, why: string) {
   profile = p; changedAt = Date.now(); good = 0;
   pushScreen();
   visualFrameMs.value = p === 'low' ? 33 : 16;
+  profileSubs.forEach((f) => f());
   record(`[fps] ${p} (${why}; screen ${lock60 ? 'locked 60 Hz' : 'system rate'})`, true);
 }
 // The graphics quality (device class or the user's choice) is the ceiling; measurements only go below it.
