@@ -87,6 +87,14 @@ object DripPlayer {
     return w
   }
 
+  /** Drops whatever the player holds (used when JS starts fresh). */
+  fun reset() {
+    val p = exo ?: return
+    p.stop()
+    p.clearMediaItems()
+    snapshot()
+  }
+
   fun snapshot() {
     val p = exo ?: return
     position = p.currentPosition.coerceAtLeast(0) / 1000.0

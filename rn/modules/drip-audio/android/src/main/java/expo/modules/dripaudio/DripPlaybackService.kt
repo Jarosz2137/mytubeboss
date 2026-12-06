@@ -26,10 +26,12 @@ class DripPlaybackService : MediaSessionService() {
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
-  // Swiped away from recents while paused: go. While playing, keep playing (like iOS).
+  // Swiped away from recents: playback stops and the notification goes, like the iOS app. Playing on
+  // without the app left a process the next start couldn't take over (stale "playing" notification,
+  // play refused) since the queue lives in JS.
   override fun onTaskRemoved(rootIntent: Intent?) {
-    val p = session?.player
-    if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+    session?.player?.let { it.pause(); it.stop() }
+    stopSelf()
   }
 
   override fun onDestroy() {

@@ -64,8 +64,13 @@ class DripAudioModule : Module() {
   // Binding a controller starts the MediaSessionService: notification + lock screen while playing.
   private fun ensureSession() {
     if (controller != null) return
-    val token = SessionToken(ctx, ComponentName(ctx, DripPlaybackService::class.java))
-    controller = MediaController.Builder(ctx, token).buildAsync()
+    // A failure here must not stop playback itself (only the notification would be missing).
+    try {
+      val token = SessionToken(ctx, ComponentName(ctx, DripPlaybackService::class.java))
+      controller = MediaController.Builder(ctx, token).buildAsync()
+    } catch (e: Exception) {
+      android.util.Log.w("DripAudio", "media session: ${e.message}")
+    }
   }
 
   private fun addListener() {
@@ -123,7 +128,14 @@ class DripAudioModule : Module() {
 
     Events("onState", "onRemote")
 
-    OnCreate { main.post { try { addListener() } catch (_: Exception) {} } }
+    OnCreate {
+      main.post {
+        // A new JS start (app reopened while the process lived on): the queue is JS's, so a player left
+        // over from the previous start is cleared instead of playing something JS doesn't know about.
+        try { DripPlayer.reset() } catch (_: Exception) {}
+        try { addListener() } catch (_: Exception) {}
+      }
+    }
 
     // OTA bookkeeping read by DripAudioPackage at start (the iOS AppDelegate part).
     Function("otaInfo") { DripOta.info(ctx) }
