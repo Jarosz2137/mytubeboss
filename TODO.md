@@ -107,3 +107,13 @@ Zasady: tylko transform/opacity, natywny driver albo Skia ≤30 fps, nic nie dzi
 - [x] Listę obejść prowadzi docs/WORKAROUNDS.md; paczka natywna: docs/DRIPRING-IPA-NEXT.md (gałąź `ipa-next`).
 - [ ] Marquee tylko w widocznych wierszach — na razie niepotrzebne (procesor w normie).
 - [ ] Kolejka: usuwanie i przesuwanie utworów (nie istnieje jeszcze jako funkcja).
+
+## Android: wydajność playera (plan z 6.12, nic jeszcze nie zrobione)
+Stan: renderowanie cofnięte do 20:53 (OTA 6.12 22:43), iOS sceny stałe 30 fps.
+1. OTA: zdjąć `renderToHardwareTextureAndroid` z widoków, w których coś animuje się w środku (`NowPlaying.tsx` bob/sway wokół okładki z pulsem i odbiciem Skii) — tekstura jest przerysowywana co klatkę (sync/draw).
+2. OTA: duże cienie okładki (`sh(..., 30-40)`) na Androidzie jako raz narysowany obrazek zamiast boxShadow.
+Sprawdzić 1+2 na S20. Jeśli za mało, jedna paczka:
+3. Jedno płótno Skii na tło + scenę + falę + odbicie (zamiast 4 powierzchni).
+4. Mniej commitów Reacta (postęp/czas/stan playera rzadziej i lokalnie).
+5. APK: Reanimated `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS`.
+6. APK: analiza BEAT (`BeatAnalyser.kt`) na wątku o niskim priorytecie.
