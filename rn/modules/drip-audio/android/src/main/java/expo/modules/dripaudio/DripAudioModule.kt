@@ -156,6 +156,22 @@ class DripAudioModule : Module() {
       appContext.currentActivity?.let { a -> a.runOnUiThread { DripFrameRate.apply(a); DripPerf.attach(a) } }
     }
 
+    // Hermes sampling profiler (diagnostics): "start" turns it on, "stop" turns it off and writes the
+    // samples (Chrome trace JSON) to the cache; returns the file path, or "" if this build has no profiler.
+    // Reflection, so a React Native without the class still compiles and the JS side just gets "".
+    Function("jsProfile") { cmd: String ->
+      try {
+        val c = Class.forName("com.facebook.hermes.instrumentation.HermesSamplingProfiler")
+        if (cmd == "start") { c.getMethod("enable").invoke(null); "on" }
+        else {
+          c.getMethod("disable").invoke(null)
+          val f = java.io.File(ctx.cacheDir, "jsprofile.json")
+          c.getMethod("dumpSampledTraceToFile", String::class.java).invoke(null, f.absolutePath)
+          f.absolutePath
+        }
+      } catch (_: Throwable) { "" }
+    }
+
     // Hardware for the graphics class (src/store/quality.ts): RAM, cores, fastest core clock, Android's
     // media performance class (0 when the maker didn't declare one), low-RAM flag, model.
     Function("deviceInfo") {
