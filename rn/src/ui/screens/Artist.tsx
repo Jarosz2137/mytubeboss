@@ -16,7 +16,7 @@ import { Chips } from './Stats';
 import { usePalette } from '../colors';
 import { PlayIcon } from '../icons';
 import { SectionBlock } from '../SectionBlock';
-import { C } from '../theme';
+import { C, sh } from '../theme';
 
 type ArtistData = { title: string; description?: string; thumb?: string; sections: Section[] };
 
@@ -67,7 +67,7 @@ export function Artist({ id }: { id: string }) {
             <Text style={{ flex: 1, color: '#fff', fontSize: 40, fontWeight: '900', letterSpacing: -1.2, lineHeight: 42 }} numberOfLines={2}>{a.title}</Text>
             {first && (
               <Pressable onPress={playAll} accessibilityLabel={`Odtwórz ${a.title}`}
-                style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 26, backgroundColor: pal?.accent || C.accent, alignItems: 'center', justifyContent: 'center', shadowColor: pal?.accent || C.accent, shadowOpacity: .45, shadowRadius: 9, shadowOffset: { width: 0, height: 6 }, transform: [{ scale: pressed ? .94 : 1 }] })}>
+                style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 26, backgroundColor: pal?.accent || C.accent, alignItems: 'center', justifyContent: 'center', ...sh(pal?.accent || C.accent, .45, 9, 6), transform: [{ scale: pressed ? .94 : 1 }] })}>
                 <View style={{ marginLeft: 3 }}><PlayIcon color="#fff" size={26} /></View>
               </Pressable>
             )}

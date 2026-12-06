@@ -11,7 +11,7 @@ import { choose, promptText } from './dialogs';
 import { Cover, ErrorNote, Loading, TrackRow, st } from './bits';
 import { openTrackMenu } from './sheets';
 import { nav } from './nav';
-import { C } from './theme';
+import { C, sh } from './theme';
 import { usePlayer } from './usePlayer';
 
 export function Collection({ id, title }: { id: string; title: string }) {
@@ -50,7 +50,7 @@ export function Collection({ id, title }: { id: string; title: string }) {
         <FlatList data={data.tracks} keyExtractor={(t, i) => t.id + i} contentContainerStyle={{ paddingBottom: 160 }}
           ListHeaderComponent={
             <View style={{ alignItems: 'center', padding: 16, gap: 10 }}>
-              <View style={{ shadowColor: '#000', shadowOpacity: .55, shadowRadius: 18, shadowOffset: { width: 0, height: 12 } }}><Cover uri={data.artworkUrl} size={230} radius={16} /></View>
+              <View style={{ ...sh('#000', .55, 18, 12) }}><Cover uri={data.artworkUrl} size={230} radius={16} /></View>
               <Text style={{ color: C.text, fontSize: 24, fontWeight: '800', textAlign: 'center' }}>{data.title || title}</Text>
               {!!data.subtitle && <Text style={{ color: C.sub, textAlign: 'center' }}>{data.subtitle}</Text>}
               <View style={{ flexDirection: 'row', gap: 10 }}>

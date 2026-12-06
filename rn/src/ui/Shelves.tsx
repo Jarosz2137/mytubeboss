@@ -9,7 +9,7 @@ import type { Section, Track } from '../sources/MusicSource';
 import { Cover, SectionTitle, TrackRow, st } from './bits';
 import { PlayIcon } from './icons';
 import { openItem } from './open';
-import { C } from './theme';
+import { C, sh } from './theme';
 
 const W = Dimensions.get('window').width;
 const PAGE_W = Math.round(W * .86);
@@ -54,7 +54,7 @@ export function ListenAgain({ s, c1, c2 }: { s: Section; c1?: string; c2?: strin
           <View style={{ gap: 14 }}>
             {item.map((it, j) => (
               <Pressable key={it.id + j} onPress={() => openItem(it, tracks)} style={({ pressed }) => ({ width: 132, transform: [{ scale: pressed ? .94 : 1 }] })}>
-                <View style={{ shadowColor: '#000', shadowOpacity: .55, shadowRadius: 12, shadowOffset: { width: 0, height: 10 } }}>
+                <View style={{ ...sh('#000', .55, 12, 10) }}>
                   <Cover uri={it.artworkUrl} size={132} radius={it.kind === 'artist' ? 66 : 16} />
                 </View>
                 <Marquee style={{ color: C.text, fontSize: 13 }} containerStyle={{ marginTop: 8 }}>{it.title}</Marquee>
@@ -80,7 +80,7 @@ export function CoverFlow({ s, c1, c2 }: { s: Section; c1?: string; c2?: string 
           const d = x.interpolate({ inputRange: [center - W * 1.6, center, center + W * 1.6], outputRange: [1.6, 0, -1.6], extrapolate: 'clamp' });
           return (
             <Pressable onPress={() => openItem(item, playable(item) ? [item] : s.items)} style={{ width: CARD }} accessibilityRole="button" accessibilityLabel={item.title}>
-              <Animated.View style={{ shadowColor: '#000', shadowOpacity: .55, shadowRadius: 12, shadowOffset: { width: 0, height: 10 },
+              <Animated.View style={{ ...sh('#000', .55, 12, 10),
                 opacity: d.interpolate({ inputRange: [-1.6, 0, 1.6], outputRange: [.52, 1, .52] }),
                 transform: [{ perspective: 600 }, { rotateY: d.interpolate({ inputRange: [-1.6, 1.6], outputRange: ['22.4deg', '-22.4deg'] }) },
                   { scale: d.interpolate({ inputRange: [-1.6, 0, 1.6], outputRange: [.84, 1, .84] }) }] }}>

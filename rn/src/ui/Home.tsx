@@ -11,7 +11,7 @@ import { usePalette } from './colors';
 import { Emblem } from './Emblem';
 import { Eq } from './Eq';
 import { Wordmark } from './Wordmark';
-import { C } from './theme';
+import { C, sh } from './theme';
 import { usePlayer } from './usePlayer';
 
 
@@ -68,7 +68,7 @@ export function Home({ ready, onLoaded, active = true }: { ready: boolean; onLoa
             const on = chip === c;
             return (
               <Pressable key={c || 'all'} onPress={() => { if (c !== chip) { setSections(null); setChip(on ? null : c); } }} accessibilityState={{ selected: on }}
-                style={({ pressed }) => ({ paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: .5, borderColor: on ? 'transparent' : 'rgba(255,255,255,.1)', backgroundColor: on ? '#fff' : 'rgba(255,255,255,.07)', transform: [{ scale: pressed ? .94 : 1 }], shadowColor: pal?.c1 || C.c1, shadowOpacity: on ? .6 : 0, shadowRadius: 9, shadowOffset: { width: 0, height: 6 } })}>
+                style={({ pressed }) => ({ paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: .5, borderColor: on ? 'transparent' : 'rgba(255,255,255,.1)', backgroundColor: on ? '#fff' : 'rgba(255,255,255,.07)', transform: [{ scale: pressed ? .94 : 1 }], ...sh(pal?.c1 || C.c1, on ? .6 : 0, 9, 6) })}>
                 <Text style={{ color: on ? '#0a0a0c' : C.text, fontSize: 14, fontWeight: '600' }}>{c || 'Wszystko'}</Text>
               </Pressable>
             );

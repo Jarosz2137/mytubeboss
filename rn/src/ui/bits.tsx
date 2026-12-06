@@ -11,7 +11,7 @@ import { Eq } from './Eq';
 import { DownloadIcon, PlusIcon } from './icons';
 import { openTrackMenu } from './sheets';
 import { usePlayer } from './usePlayer';
-import { C, fmt } from './theme';
+import { C, fmt, sh } from './theme';
 
 export function Cover({ uri, size, radius = 8 }: { uri?: string; size: number; radius?: number }) {
   return (
@@ -55,7 +55,7 @@ export function TrackRow({ t, onPress, active, glass, onLongPress, right }: { t:
 export function SectionTitle({ children, c1 = C.c1, c2 = C.c2, right }: { children: string; c1?: string; c2?: string; right?: React.ReactNode }) {
   return (
     <View style={st.secHead}>
-      <View style={{ shadowColor: c1, shadowOpacity: .9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } }}>
+      <View style={{ ...sh(c1, .9, 6, 0) }}>
         <LinearGradient colors={['#ffe08a', c1, c2]} style={{ width: 4, height: 18, borderRadius: 2 }} />
       </View>
       <Text style={[st.section, { flex: 1 }]} numberOfLines={1}>{children}</Text>
@@ -79,7 +79,7 @@ export const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9, minHeight: 64 },
   rowText: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line, paddingBottom: 9, marginBottom: -9 },
   qpRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, paddingHorizontal: 4, borderRadius: 12, minHeight: 60 },
-  coverShadow: { shadowColor: '#000', shadowOpacity: .4, shadowRadius: 8, shadowOffset: { width: 0, height: 6 } },
+  coverShadow: { ...sh('#000', .4, 8, 6) },
   title: { color: C.text, fontSize: 15.5 },
   sub: { color: C.sub, fontSize: 13, marginTop: 2 },
   dur: { color: C.dim, fontSize: 13, fontVariant: ['tabular-nums'] },

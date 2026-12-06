@@ -2,6 +2,7 @@
 // edge to go back, like iOS. Movement is transform-only on the native driver.
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { Animated, BackHandler, Dimensions, PanResponder, type ViewStyle } from 'react-native';
+import { sh } from './theme';
 
 // Lets buttons inside (e.g. the player's chevron) close with the same slide.
 const CloseCtx = createContext<() => void>(() => {});
@@ -67,7 +68,7 @@ export function SwipeBack({ onBack, children }: { onBack: () => void; children: 
     return () => sub.remove();
   }, [onBack]);
   return (
-    <Animated.View {...pan.panHandlers} style={{ position: 'absolute', inset: 0, transform: [{ translateX: x }], shadowColor: '#000', shadowOpacity: .5, shadowRadius: 16 }}>
+    <Animated.View {...pan.panHandlers} style={{ position: 'absolute', inset: 0, transform: [{ translateX: x }], ...sh('#000', .5, 16) }}>
       {children}
     </Animated.View>
   );

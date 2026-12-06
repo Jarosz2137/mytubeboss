@@ -9,7 +9,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useDownloads } from '../store/downloads';
 import { useLocalLists } from '../store/local';
 import { DownloadIcon, PlusIcon } from './icons';
-import { C } from './theme';
+import { C, sh } from './theme';
 
 type TileProps = { title: string; sub: string; icon: React.ReactNode; colors?: string[]; dashed?: boolean; wide?: boolean; onPress: () => void; big?: boolean; children?: React.ReactNode };
 
@@ -17,7 +17,7 @@ function Tile({ title, sub, icon, colors, dashed, wide, onPress, big, children }
   const scale = useRef(new Animated.Value(1)).current;
   const press = (v: number) => Animated.spring(scale, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 8 }).start();
   return (
-    <Animated.View style={{ width: wide ? '100%' : '48.3%', transform: [{ scale }], shadowColor: '#000', shadowOpacity: .7, shadowRadius: 15, shadowOffset: { width: 0, height: 14 } }}>
+    <Animated.View style={{ width: wide ? '100%' : '48.3%', transform: [{ scale }], ...sh('#000', .7, 15, 14) }}>
       <Pressable onPress={onPress} onPressIn={() => press(.96)} onPressOut={() => press(1)} accessibilityRole="button" accessibilityLabel={`${title}, ${sub}`}
         style={{ minHeight: big ? 132 : 112, borderRadius: 22, overflow: 'hidden', borderWidth: .5, borderColor: dashed ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.1)', borderStyle: dashed ? 'dashed' : 'solid', backgroundColor: 'rgba(255,255,255,.06)', justifyContent: 'flex-end', paddingVertical: 14, paddingHorizontal: 16 }}>
         {colors && <LinearGradient colors={colors as [string, string, ...string[]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 }} />}
