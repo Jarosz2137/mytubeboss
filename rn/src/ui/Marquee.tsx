@@ -25,6 +25,20 @@ function useForeground() {
   return fg;
 }
 
+// The full player covers the screen: rows under it (home shelves, lists, mini player) stop scrolling.
+// Groups inside the player say so with <OnTop>.
+let covered = false;
+const coverSubs = new Set<(c: boolean) => void>();
+export function setCovered(c: boolean) { covered = c; coverSubs.forEach((f) => f(c)); }
+const TopCtx = createContext(false);
+export const OnTop = ({ children }: { children: ReactNode }) => <TopCtx.Provider value>{children}</TopCtx.Provider>;
+function useVisible() {
+  const top = useContext(TopCtx);
+  const [c, setC] = useState(covered);
+  useEffect(() => { if (top) return; coverSubs.add(setC); setC(covered); return () => { coverSubs.delete(setC); }; }, [top]);
+  return top || !c;
+}
+
 export function MarqueeGroup({ children }: { children: ReactNode }) {
   const [runs, setRuns] = useState<Record<number, number>>({});
   const clock = useRef(new Animated.Value(0)).current;
@@ -34,7 +48,9 @@ export function MarqueeGroup({ children }: { children: ReactNode }) {
     if (run) n[key] = run; else delete n[key];
     return n;
   }), []);
-  const fg = useForeground();
+  const front = useForeground();
+  const seen = useVisible();
+  const fg = front && seen;
   useProf();
   const anim = !isOff('anim');
   const maxRun = Math.max(0, ...Object.values(runs));
