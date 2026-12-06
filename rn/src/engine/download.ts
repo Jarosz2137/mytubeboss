@@ -111,7 +111,7 @@ export function downloadVideo(id: string, onProgress?: (bytes: number) => void):
         if ((part.size ?? 0) < 100000) throw new Error(`za mały plik (${part.size} B)`);
         if (f.exists) f.delete();
         part.move(f);
-        console.info('[video]', id, f.size, 'B', `${r?.height || '?'}p`, 'SABR', client, Date.now() - t0, 'ms');
+        console.info('[video]', id, part.size, 'B', `${r?.height || '?'}p`, 'SABR', client, Date.now() - t0, 'ms');
         try {
           const old = new Directory(Paths.cache).list().filter((x): x is File => x instanceof File && /^video-.*\.mp4$/.test(x.name) && x.name !== f.name);
           old.sort((a, b) => (b.modificationTime || 0) - (a.modificationTime || 0)).slice(2).forEach((x) => x.delete());
