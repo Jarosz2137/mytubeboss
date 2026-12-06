@@ -39,7 +39,8 @@ function apply(p: Profile, why: string) {
   if (p === profile) return;
   profile = p; changedAt = Date.now(); good = 0;
   pushScreen();
-  visualFrameMs.value = p === 'low' ? 33 : 16;
+  // iOS keeps the old fixed 30 fps for the visualisations (the iPhone heat fix); only Android follows the profile.
+  visualFrameMs.value = Platform.OS === 'ios' || p === 'low' ? 33 : 16;
   record(`[fps] ${p} (${why}; screen ${lock60 ? 'locked 60 Hz' : 'system rate'})`, true);
 }
 // The graphics quality (device class or the user's choice) is the ceiling; measurements only go below it.
