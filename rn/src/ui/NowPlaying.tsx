@@ -15,7 +15,6 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg'
 
 import * as player from '../player/player';
 import { motionAt, useBeat } from '../store/beat';
-import { onProfile, renderProfile } from '../store/frameRate';
 import { countRender, isOff, loopOn, useProf } from '../store/prof';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
@@ -77,11 +76,9 @@ function ConsoleKey({ d, label, on, onPress, a11y, disabled }: { d: string; labe
 // Slow drifting colour blob (Boss .np-blobs i, @keyframes float).
 function Blob({ color, size, style, dur, delay }: { color: string; size: number; style: object; dur: number; delay: number }) {
   const t = useRef(new Animated.Value(0)).current;
-  // On the 'low' render profile the blobs stand still: three large layers moving on the native driver
-  // kept the whole window redrawing at the full display rate under a 30 fps scene.
-  const [low, setLow] = useState(renderProfile() === 'low');
-  useEffect(() => onProfile(() => setLow(renderProfile() === 'low')), []);
-  const animOff = isOff('anim') || low;
+  // (Freezing the blobs on the 'low' profile was tried on 6.12 and reverted: every evening session with it
+  // had 90-117 ms player frames on the S20 as soon as the profile went low, none without it.)
+  const animOff = isOff('anim');
   useEffect(() => {
     if (animOff) return;
     const a = Animated.loop(Animated.timing(t, { toValue: 1, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }));
