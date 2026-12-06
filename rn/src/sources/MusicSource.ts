@@ -15,6 +15,8 @@ export type Track = {
   kind?: ItemKind;
   /** Artist page id, when the source knows it. */
   artistId?: string;
+  /** Every credited artist (feats included), with page ids when known. */
+  artists?: { name: string; id?: string }[];
 };
 
 export type ItemKind = 'song' | 'video' | 'playlist' | 'album' | 'artist';

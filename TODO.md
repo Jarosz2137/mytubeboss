@@ -90,3 +90,12 @@ Zasady: tylko transform/opacity, natywny driver albo Skia ≤30 fps, nic nie dzi
 - [ ] Statystyki: słupki/rankingi rosną raz przy wejściu
 - [ ] Kolejka: sprężyna przy przesuwaniu i usuwaniu
 - [ ] Marquee tylko w widocznych wierszach (jeśli 54 naraz zacznie boleć)
+
+## Do najbliższej IPA (natywne)
+- [ ] drip-audio: pozycja po zmianie trasy audio (AirPods/głośnik/CarPlay) — engine zatrzymuje się zanim `position` zostanie odczytane, `pauseInternal`/`AVAudioEngineConfigurationChange` biorą stary `pausedAt` (często 0). Trzymać ostatnią dobrą pozycję w module (np. przy każdym `getPosition` / co 0,5 s) i używać jej, gdy `lastRenderTime` jest nil. 6.12: obejście w JS (strażnik pozycji w player.ts).
+- [ ] Maska wygaszania krawędzi dla przewijanych tytułów (masked view).
+
+## Wykonawcy (6.12)
+- [x] Wybór wykonawcy, gdy w utworze jest kilku (ActionSheet), szukanie po nazwie, gdy brak id.
+- [x] Strona wykonawcy: zakładki Przegląd / Utwory (pełna lista) / Płyty / Single i EP.
+- [ ] Android: wybór wykonawcy ma tylko 2 pozycje (Alert) — zrobić własny arkusz.

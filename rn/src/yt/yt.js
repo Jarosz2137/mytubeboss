@@ -483,8 +483,7 @@ export async function suggestions(q) {
 }
 
 export async function artist(id) {
-  const yt = await getYT();
-  const a = await yt.music.getArtist(id);
+  const a = await artistPage(id);
   const h = a.header || {};
   return {
     title: txt(h.title),
@@ -492,6 +491,87 @@ export async function artist(id) {
     thumb: bestThumb(h, 1600),
     sections: toSections(a.sections),
   };
+}
+
+// One artist page fetch shared by the overview, the song list and the releases (2 min).
+const artistPages = new Map();
+async function artistPage(id) {
+  const c = artistPages.get(id);
+  if (c && Date.now() - c.at < 120000) return c.page;
+  const yt = await getYT();
+  const page = yt.music.getArtist(id);
+  artistPages.set(id, { at: Date.now(), page });
+  page.catch(() => artistPages.delete(id));
+  return page;
+}
+
+// Every song of the artist: the "Songs" shelf opens a full playlist (YouTube's own list).
+export async function artistSongs(id) {
+  const yt = await getYT();
+  const a = await artistPage(id);
+  const shelves = Array.from(a.sections || []).filter((s) => s.type === 'MusicShelf');
+  const shelf = shelves.find((s) => s.endpoint);
+  const top = shelves.flatMap((s) => sectionItems(s)).filter(isPlayable);
+  const browseId = shelf?.endpoint?.payload?.browseId || '';
+  try {
+    if (browseId.startsWith('VL')) { const p = await playlist(browseId.slice(2), 12); if (p.tracks.length) return p.tracks; }
+    else if (shelf) {
+      const page = await shelf.endpoint.call(yt.actions, { client: 'YTMUSIC', parse: true });
+      const ps = page.contents_memo?.get('MusicPlaylistShelf')?.[0];
+      const list = Array.from(ps?.contents || []).map((t) => norm(t, { type: 'song' })).filter(isPlayable);
+      if (list.length) return list;
+    }
+  } catch (e) { console.warn('[artist] songs', e?.message || e); }
+  return top;
+}
+
+// Every release from the album and single shelves (their "more" pages hold the full lists),
+// marked album / single / EP with the year.
+export async function artistReleases(id) {
+  const yt = await getYT();
+  const a = await artistPage(id);
+  const out = [], seen = new Set();
+  for (const s of Array.from(a.sections || [])) {
+    if (s.type !== 'MusicCarouselShelf') continue;
+    let items = Array.from(s.contents || []);
+    const isRelease = (it) => String(it?.id || it?.endpoint?.payload?.browseId || '').startsWith('MPRE');
+    if (!items.some(isRelease)) continue;
+    let title = '';
+    try { title = txt(s.header?.title); } catch { /* */ }
+    const shelfSingles = /singl|\bep\b/i.test(title);
+    const more = s.header?.more_content?.endpoint;
+    if (more) {
+      try {
+        const page = await more.call(yt.actions, { client: 'YTMUSIC', parse: true });
+        const all = page.contents_memo?.get('MusicTwoRowItem');
+        if (all?.length) items = Array.from(all);
+      } catch (e) { console.warn('[artist] releases more', e?.message || e); }
+    }
+    for (const it of items) {
+      if (!isRelease(it)) continue;
+      const n = norm(it, { type: 'album' });
+      if (!n?.id || seen.has(n.id)) continue;
+      seen.add(n.id);
+      let sub = '';
+      try { sub = txt(it.subtitle); } catch { /* */ }
+      const ep = /\bep\b/i.test(sub);
+      const single = ep || /singiel|single/i.test(sub) || (shelfSingles && !/album/i.test(sub));
+      const year = (sub.match(/\b(19|20)\d\d\b/) || [])[0] || '';
+      out.push({ ...n, type: 'album', subtitle: [ep ? 'EP' : single ? 'Singiel' : 'Album', year].filter(Boolean).join(' · '), single, year });
+    }
+  }
+  return out.sort((x, y) => (Number(y.year) || 0) - (Number(x.year) || 0));
+}
+
+// Artist page id for a name (tracks saved before artist ids were kept, or names without a link).
+export async function findArtist(name) {
+  const yt = await getYT();
+  const r = await yt.music.search(name, { type: 'artist' });
+  const items = Array.from(r.contents || []).flatMap((s) => Array.from(s.contents || []));
+  const want = String(name).toLowerCase();
+  const found = items.map((i) => norm(i, { type: 'artist' })).filter((x) => x?.id?.startsWith('UC'));
+  const best = found.find((x) => x.title.toLowerCase() === want) || found[0];
+  return best ? { id: best.id, name: best.title } : null;
 }
 
 export async function album(id) {

@@ -27,11 +27,11 @@ import { pulse, useKick } from './kick';
 import { Lyrics } from './Lyrics';
 import { Grain, NpBackdrop } from './NpBackdrop';
 import { Reflection } from './Reflection';
-import { nav } from './nav';
 import { RouteButton } from './RouteButton';
 import { Scene } from './Scene';
 import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
 import { C, fmt } from './theme';
+import { openArtistOf } from './open';
 import { usePlayer } from './usePlayer';
 import { VideoPanel, videoTime } from './VideoPanel';
 import { Wave } from './Wave';
@@ -254,7 +254,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   const drop = beatInfo?.drop ?? null;
   const c1 = pal?.c1 || '#ff5e8a', c2 = pal?.c2 || '#b44dff', c3 = pal?.c3 || '#3a2a6a', accent = pal?.accent || C.accent;
   const sleepLabel = s.sleep === 'track' ? 'Do końca' : s.sleep ? `${Math.max(1, Math.round((s.sleep - Date.now()) / 60000))} min` : 'Timer';
-  const toArtist = () => { if (t?.artistId) { onClose(); nav.open({ type: 'artist', id: t.artistId, title: t.artist }); } };
+  const toArtist = () => { if (t) openArtistOf(t, onClose); };
   const navLabel = { color: mixHex(c1, '#ffffff', .55), fontSize: 10.5, fontWeight: '800' as const, letterSpacing: 1.3 };
   const W = Math.min(width, 560) - 48;
   return (
@@ -318,7 +318,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <MarqueeGroup>
                   <Marquee style={{ color: '#fff', fontSize: 23, fontWeight: '800', letterSpacing: -.2 }}>{t.title}</Marquee>
-                  <Marquee onPress={t.artistId ? toArtist : undefined} style={{ color: 'rgba(255,255,255,.65)', fontSize: 19 }}>{t.artist}</Marquee>
+                  <Marquee onPress={t.artist ? toArtist : undefined} style={{ color: 'rgba(255,255,255,.65)', fontSize: 19 }}>{t.artist}</Marquee>
                   </MarqueeGroup>
                 </View>
                 <Pressable onPress={() => { tap(); openTrackMenu(t, { fromPlayer: true }); }} hitSlop={6} accessibilityLabel="Więcej opcji" style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}>

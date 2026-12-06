@@ -7,10 +7,12 @@ import { Animated, Pressable, Text, View, useWindowDimensions } from 'react-nati
 
 import { engine } from '../../engine/engine';
 import * as player from '../../player/player';
-import type { Section } from '../../sources/MusicSource';
+import type { Section, Track } from '../../sources/MusicSource';
 import { toTrack } from '../../sources/YouTubeSource';
 import { BackBar } from '../BackBar';
-import { ErrorNote, Loading } from '../bits';
+import { ErrorNote, Loading, TrackRow } from '../bits';
+import { nav } from '../nav';
+import { Chips } from './Stats';
 import { usePalette } from '../colors';
 import { PlayIcon } from '../icons';
 import { SectionBlock } from '../SectionBlock';
@@ -21,6 +23,18 @@ type ArtistData = { title: string; description?: string; thumb?: string; section
 export function Artist({ id }: { id: string }) {
   const [a, setA] = useState<ArtistData | null>(null);
   const [err, setErr] = useState('');
+  // Tabs: overview (YouTube's artist page), every song, albums, singles/EPs. Lists load on first open.
+  const [tab, setTab] = useState(0);
+  const [songs, setSongs] = useState<Track[] | null>(null);
+  const [rel, setRel] = useState<(Track & { single?: boolean })[] | null>(null);
+  const [subErr, setSubErr] = useState('');
+  const [shown, setShown] = useState(100);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    setSubErr('');
+    if (tab === 1 && !songs) engine.call<any[]>('artistSongs', id).then((r) => setSongs((r || []).map(toTrack))).catch((e) => setSubErr(e?.message || String(e)));
+    if ((tab === 2 || tab === 3) && !rel) engine.call<any[]>('artistReleases', id).then((r) => setRel((r || []).map((x) => ({ ...toTrack(x), kind: 'album' as const, artist: x.subtitle || '', single: !!x.single })))).catch((e) => setSubErr(e?.message || String(e)));
+  }, [tab, id, retry]);
   const { height, width } = useWindowDimensions();
   const y = useRef(new Animated.Value(0)).current;
   const load = async () => {
@@ -58,8 +72,32 @@ export function Artist({ id }: { id: string }) {
               </Pressable>
             )}
           </Animated.View>
-          {a.sections.map((s, i) => <SectionBlock key={i} s={s} c1={pal?.c1} c2={pal?.c2} />)}
-          {!!a.description && <Text style={{ color: C.sub, lineHeight: 21, fontSize: 14, padding: 16, marginTop: 10 }}>{a.description}</Text>}
+          <View style={{ paddingHorizontal: 16, marginTop: 4 }}>
+            <Chips items={[[0, 'Przegląd'], [1, 'Utwory'], [2, 'Płyty'], [3, 'Single i EP']]} value={tab} onChange={(v) => { setTab(v); setShown(100); }} />
+          </View>
+          {tab === 0 && <>
+            {a.sections.map((s, i) => <SectionBlock key={i} s={s} c1={pal?.c1} c2={pal?.c2} />)}
+            {!!a.description && <Text style={{ color: C.sub, lineHeight: 21, fontSize: 14, padding: 16, marginTop: 10 }}>{a.description}</Text>}
+          </>}
+          {tab !== 0 && !!subErr && <ErrorNote msg={subErr} onRetry={() => { setSongs(null); setRel(null); setRetry((x) => x + 1); }} />}
+          {tab === 1 && !subErr && (!songs ? <Loading /> : (
+            <View style={{ paddingHorizontal: 8, marginTop: 6 }}>
+              <Text style={{ color: C.sub, fontSize: 12, paddingHorizontal: 8, marginBottom: 6 }}>{songs.length} utworów</Text>
+              {songs.slice(0, shown).map((t, i) => <TrackRow key={t.id + i} t={t} onPress={() => void player.playQueue(songs, i)} />)}
+              {songs.length > shown && (
+                <Pressable onPress={() => setShown(shown + 100)} style={{ padding: 16, alignItems: 'center' }}><Text style={{ color: C.text, fontWeight: '600' }}>Pokaż więcej ({songs.length - shown})</Text></Pressable>
+              )}
+            </View>
+          ))}
+          {(tab === 2 || tab === 3) && !subErr && (!rel ? <Loading /> : (() => {
+            const list = rel.filter((r) => (tab === 3) === !!r.single);
+            return (
+              <View style={{ paddingHorizontal: 8, marginTop: 6 }}>
+                {!list.length && <Text style={{ color: C.sub, fontSize: 14, textAlign: 'center', padding: 20 }}>{tab === 2 ? 'Brak płyt.' : 'Brak singli i EP.'}</Text>}
+                {list.map((t) => <TrackRow key={t.id} t={t} onPress={() => nav.open({ type: 'collection', id: t.id, title: t.title })} />)}
+              </View>
+            );
+          })())}
         </Animated.ScrollView>
       )}
       {a && <View style={{ position: 'absolute', top: 0, left: 0 }}><BackBar /></View>}
