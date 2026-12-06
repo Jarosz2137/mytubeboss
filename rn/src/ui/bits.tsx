@@ -1,7 +1,7 @@
 import type React from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, PixelRatio, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Marquee, MarqueeGroup } from './Marquee';
 
 import type { Track } from '../sources/MusicSource';
@@ -17,7 +17,19 @@ import { C, fmt, sh } from './theme';
 // faces at the sides. Big covers show the whole frame over a blurred fill of itself; small list
 // thumbnails stay cropped (cheap, and the crop reads fine at that size).
 export const isVideoFrame = (uri?: string) => !!uri && /i\.ytimg\.com\/vi(_webp)?\//.test(uri);
-export function Cover({ uri, size, radius = 8 }: { uri?: string; size: number; radius?: number }) {
+// Covers come as 1200 px URLs (the player needs them big). A 48-180 pt tile asks Google's image server
+// for just its own pixel size instead: a fraction of the download and of the decode, which on Android
+// was decoded while scrolling and dropped frames. Video frames (i.ytimg) have fixed sizes and stay.
+export function sized(uri: string | undefined, size: number) {
+  if (!uri || !/googleusercontent\.com|ggpht\.com/.test(uri)) return uri;
+  const px = Math.min(1200, Math.ceil((size * PixelRatio.get()) / 60) * 60);
+  if (/=w\d+-h\d+/.test(uri)) return uri.replace(/=w\d+-h\d+/, `=w${px}-h${px}`);
+  if (/=s\d+/.test(uri)) return uri.replace(/=s\d+/, `=s${px}`);
+  return uri;
+}
+
+export function Cover({ uri: full, size, radius = 8 }: { uri?: string; size: number; radius?: number }) {
+  const uri = sized(full, size);
   if (size >= 120 && isVideoFrame(uri)) {
     return (
       <View style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: C.card }}>

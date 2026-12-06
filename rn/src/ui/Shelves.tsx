@@ -80,7 +80,9 @@ export function CoverFlow({ s, c1, c2 }: { s: Section; c1?: string; c2?: string 
           const d = x.interpolate({ inputRange: [center - W * 1.6, center, center + W * 1.6], outputRange: [1.6, 0, -1.6], extrapolate: 'clamp' });
           return (
             <Pressable onPress={() => openItem(item, playable(item) ? [item] : s.items)} style={{ width: CARD }} accessibilityRole="button" accessibilityLabel={item.title}>
-              <Animated.View style={{ ...sh('#000', .55, 12, 10),
+              {/* Android: drawn once into a GPU texture, then only moved/rotated/faded while scrolling
+                  (without it every card with its shadow was redrawn in every frame). */}
+              <Animated.View renderToHardwareTextureAndroid style={{ ...sh('#000', .55, 12, 10),
                 opacity: d.interpolate({ inputRange: [-1.6, 0, 1.6], outputRange: [.52, 1, .52] }),
                 transform: [{ perspective: 600 }, { rotateY: d.interpolate({ inputRange: [-1.6, 1.6], outputRange: ['22.4deg', '-22.4deg'] }) },
                   { scale: d.interpolate({ inputRange: [-1.6, 0, 1.6], outputRange: [.84, 1, .84] }) }] }}>

@@ -152,7 +152,7 @@ function Run({ text, style, run, g, onPress }: { text: string; style?: StyleProp
   // Same curve as Boss: still for `hold`, then left at v px/s until the copy lines up, then wait.
   const tx = useMemo(() => g.clock.interpolate({ inputRange: [0, g.hold, g.hold + d / g.v], outputRange: [0, 0, -d], extrapolate: 'clamp' }), [g, d]);
   return (
-    <Animated.View style={{ flexDirection: 'row', width: d * 2, transform: [{ translateX: tx }] }}>
+    <Animated.View renderToHardwareTextureAndroid style={{ flexDirection: 'row', width: d * 2, transform: [{ translateX: tx }] }}>
       <Text style={[style, { width: d, paddingRight: GAP }]} numberOfLines={1} onPress={onPress}>{text}</Text>
       <Text style={[style, { width: d, paddingRight: GAP }]} numberOfLines={1} onPress={onPress} accessibilityElementsHidden importantForAccessibility="no">{text}</Text>
     </Animated.View>
