@@ -73,7 +73,11 @@ function perfLine(d: { threads?: Record<string, number>; frames?: any; thermal?:
   }
   if (lastPerf) {
     const f = d.frames, pf = lastPerf.frames, n = f && pf ? f.n - pf.n : 0;
-    adaptFrameRate({ thermal: d.thermal || 0, lowPower: !!d.lowPower, frames: n, slow: n ? f.slow - pf.slow : 0, meanMs: n ? (f.totalMs - pf.totalMs) / n : 0, hz: f?.hz || 0 });
+    // Cost of a frame = the work in it (UI thread + RenderThread stages), not its total duration: the total
+    // also counts the wait for the next vsync and buffer, so at 60 Hz even a light frame read ~17 ms and
+    // the budget wrongly kept the player on the 30 fps profile.
+    const work = f?.stages && pf?.stages && n ? Object.keys(f.stages).filter((k) => k !== 'delay').reduce((a, k) => a + (f.stages[k] - (pf.stages[k] || 0)), 0) / n : 0;
+    adaptFrameRate({ thermal: d.thermal || 0, lowPower: !!d.lowPower, frames: n, slow: n ? f.slow - pf.slow : 0, meanMs: work || (n ? (f.totalMs - pf.totalMs) / n : 0), hz: f?.hz || 0 });
   }
   for (const k of Object.keys(renders)) renders[k] = 0;
   lastPerf = { at, threads: d.threads || {}, frames: d.frames, skia: sk };

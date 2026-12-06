@@ -9,6 +9,7 @@ import { useEffect } from 'react';
 import { AppState, StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { skiaStats, visualFrameMs } from './skiaStats';
+import { beatLevels } from './beatClock';
 import { loopOn } from '../store/prof';
 
 import { levels, useKick } from './kick';
@@ -171,9 +172,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   useEffect(() => {
     if (!beat || !playing) { lv.value = [0, 0, 0, 0, 0, 0, 0, 0]; return; }
     const k = useKickRef; k.start();
-    const i = setInterval(() => { if (AppState.currentState === 'active') lv.value = levels.slice(); }, 33);
-    const off = loopOn('scene.levels30Hz');
-    return () => { clearInterval(i); k.stop(); off(); };
+        return () => { k.stop(); };
   }, [beat, playing]);
   useEffect(() => loopOn('scene.frameCallback'), []);
 
@@ -198,7 +197,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
       if (!play && !winding && s.drawn) return s;
       if (play || winding) s.elapsed += dtMs / 1000 * (beatSV.value ? motionSV.value : 1);
       const reactive = beatSV.value && play;
-      const L = lv.value;
+      const L = beatLevels.value;
       const b = reactive ? (L[0] + L[1]) / 2 : 0, m = reactive ? (L[2] + L[3] + L[4]) / 3 : 0, hi = reactive ? (L[5] + L[6] + L[7]) / 3 : 0;
       s.kick = Math.max(b, s.kick * .82); s.bass += (b - s.bass) * .35; s.mid += (m - s.mid) * .35;
       const t0 = Date.now();

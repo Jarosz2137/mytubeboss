@@ -24,7 +24,8 @@ import { DiscoveryLink } from './Discovery';
 import { CardSheet } from './CardSheet';
 import { tap } from './haptics';
 import { NextIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
-import { dropFlash, pulse, useKick } from './kick';
+import { dropFlash, useKick } from './kick';
+import { beatPulse } from './beatClock';
 import { Lyrics } from './Lyrics';
 import { Grain, NpBackdrop } from './NpBackdrop';
 import { Reflection } from './Reflection';
@@ -149,6 +150,9 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   const bob = useRef(new Animated.Value(0)).current;
   const k = useKick();
   useEffect(() => { k.start(); return k.stop; }, []);
+  // Bass pulse from the UI-thread beat clock (every display frame, no JS in the loop).
+  const artOff = isOff('art');
+  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: artOff ? 1 : beatPulse.value }] }), [artOff]);
   useEffect(() => { Animated.spring(big, { toValue: s.playing ? 1 : 0, useNativeDriver: true, damping: 14, stiffness: 120 }).start(); }, [s.playing]);
   // Sway back and forth without end (Boss @keyframes sway); on pause it freezes where it is.
   const animOff = isOff('anim');
@@ -212,8 +216,8 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
           <Animated.View renderToHardwareTextureAndroid style={{ alignItems: 'center', transform: [
             { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
             { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
-            { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
-            { scale: isOff('art') ? 1 : pulse }] }}>
+            { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) }] }}>
+            <Reanimated.View style={[{ alignItems: 'center' }, pulseStyle]}>
             <View style={{ ...sh(c1, .55, 40, 0) }}>
               <View style={{ ...sh('#000', .7, 30, 30), borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
                 <Cover uri={t.artworkUrl} size={base} radius={12} />
@@ -222,6 +226,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
             {/* -webkit-box-reflect takes no layout space in Boss: the cover itself is centred, the
                 reflection hangs below it */}
             <View style={{ position: 'absolute', top: base, left: 0 }} pointerEvents="none"><Reflection uri={t.artworkUrl} size={base} /></View>
+            </Reanimated.View>
           </Animated.View>
         </Reanimated.View>
       </View>

@@ -7,12 +7,15 @@ import { Animated, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 
 import { WAVE_BITS, WAVE_LAYERS } from './emblemWave';
-import { kick, useKick } from './kick';
+import { useKick } from './kick';
+import Reanimated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
+import { beatKick } from './beatClock';
 
 const ASPECT = 541 / 640;
 
 export function Emblem({ size = 112, c1, c2, c3, beat = false }: { size?: number; c1?: string; c2?: string; c3?: string; beat?: boolean }) {
   const k = useKick();
+  const kickStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: beat ? interpolate(beatKick.value, [0, 1], [1, 1.6]) : 1 }] }), [beat]);
   useEffect(() => { if (!beat) return; k.start(); return k.stop; }, [beat]);
   const art = size * .88, artH = art * ASPECT;
   const waveW = art * 1.18, waveH = artH * .5;
@@ -30,8 +33,7 @@ export function Emblem({ size = 112, c1, c2, c3, beat = false }: { size?: number
       </Svg>
       <View style={{ width: art, height: artH }}>
         <Image source={require('../../assets/brand/dr-letters.webp')} style={{ width: art, height: artH }} contentFit="contain" />
-        <Animated.View renderToHardwareTextureAndroid style={{ position: 'absolute', left: -art * .09, top: artH * .44 - waveH / 2, width: waveW, height: waveH,
-          transform: [{ scaleY: beat ? kick.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) : 1 }] }}>
+        <Reanimated.View style={[{ position: 'absolute', left: -art * .09, top: artH * .44 - waveH / 2, width: waveW, height: waveH }, kickStyle]}>
         <Svg width={waveW} height={waveH} viewBox="0 0 400 100" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="embFade" x1="0" y1="0" x2="1" y2="0">
@@ -49,7 +51,7 @@ export function Emblem({ size = 112, c1, c2, c3, beat = false }: { size?: number
             ))}
           </G>
         </Svg>
-        </Animated.View>
+        </Reanimated.View>
       </View>
     </View>
   );

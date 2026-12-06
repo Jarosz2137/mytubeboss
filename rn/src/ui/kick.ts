@@ -8,12 +8,13 @@ import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
 import { curves } from '../store/beat';
 import { loopOn } from '../store/prof';
+import { beatCurves, beatFlags, beatLive, beatPos, runBeatClock } from './beatClock';
 
 export const pulse = new Animated.Value(1);   // cover scale, 1..~1.11
 export const kick = new Animated.Value(0);    // fast flash on each bass hit, 0..1
 // Short flash of the whole scene when the music drops (energy jumps well above the last few seconds).
 export const dropFlash = new Animated.Value(0);
-let fastE = 0, slowE = 0, lastDrop = 0;
+let fastE = 0, slowE = 0, lastDrop = 0, sentCurves: unknown = undefined, sentPos = 0;
 export const levels: number[] = [0, 0, 0, 0, 0, 0, 0, 0]; // bands now, for scenes
 
 let kickOff: (() => void) | null = null;
@@ -26,6 +27,14 @@ function tick() {
   let pos = 0;
   try { pos = DripAudio.getPosition().position + .03; } catch { return; }
   const c = curves(t?.id);
+  // Hand the UI-thread clock the curves once per track and the position every 250 ms.
+  if (c !== sentCurves) { sentCurves = c; beatCurves.value = c ? { env: Array.from(c.env), bands: c.bands.map((b) => Array.from(b)) } : null; }
+  const st = player.getState();
+  if (now - sentPos > 250 || st.beat !== beatFlags.value.beat) {
+    sentPos = now;
+    beatPos.value = { pos: pos - .03, at: now, rate: st.playing ? (st.rate || 1) : 0 };
+    if (st.beat !== beatFlags.value.beat) beatFlags.value = { ...beatFlags.value, beat: st.beat };
+  }
   let v = 0;
   if (c) {
     const x = pos * 50;
@@ -39,6 +48,7 @@ function tick() {
       const bass = (L[0] + L[1]) / 2;
       bassAvg = bassAvg < 0 ? bass : bassAvg + (bass - bassAvg) * Math.min(1, .02 * fk);
       v = Math.max(0, Math.min(1, (bass - bassAvg - .02) * 7));
+      beatLive.value = { v, levels: levels.slice() };
     } catch { /* */ }
   }
   fastE += (v - fastE) * Math.min(1, .25 * fk);
@@ -51,16 +61,15 @@ function tick() {
   cur = Math.max(1 + v * .11, 1 + (cur - 1) * Math.pow(.86, fk));
   k = Math.max(v, k * Math.pow(.82, fk));
   // Like Boss: covers pulse only with Beat on; the levels above still feed the wave and scenes.
-  const on = player.getState().beat;
-  pulse.setValue(on ? cur : 1);
-  kick.setValue(on ? k : 0);
+  // The covers' pulse and the scenes' levels are computed on the UI thread now (beatClock.tsx).
 }
 function sync() {
   const on = users > 0 && player.getState().playing && AppState.currentState === 'active';
-  if (on && !timer) { last = 0; bassAvg = -1; fastE = 0; slowE = 0; timer = setInterval(tick, 33); kickOff = loopOn('kick.30Hz'); }
+  if (on && !timer) { last = 0; bassAvg = -1; fastE = 0; slowE = 0; sentPos = 0; sentCurves = undefined; timer = setInterval(tick, 33); kickOff = loopOn('kick.30Hz'); runBeatClock(true); }
   if (!on && timer) {
     clearInterval(timer); timer = null; kickOff?.(); kickOff = null; cur = 1; k = 0; levels.fill(0);
-    Animated.spring(pulse, { toValue: 1, useNativeDriver: true }).start(); kick.setValue(0);
+    beatPos.value = { ...beatPos.value, rate: 0 };
+    setTimeout(() => { if (!timer) runBeatClock(false); }, 600); // let the pulse settle to rest first
   }
 }
 player.subscribe(sync);
