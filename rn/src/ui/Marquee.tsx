@@ -11,6 +11,7 @@ import { counters, isOff, useProf } from '../store/prof';
 
 const GAP = 48, SPEED = 32, MIN_LOOP = 8, HOLD = .12, FIRST_DELAY = 1800;
 
+// WORKAROUND(marquee-nomask) — no fade mask until the next IPA, docs/WORKAROUNDS.md
 // Driven by the native animation driver (a loop sent to the UI side once, no JS and no per-frame
 // shadow-tree commits like the Reanimated version, which burned ~50% CPU with a few dozen rows).
 // Everything stops while the app isn't in the foreground or when Animacje is off in the profiler.

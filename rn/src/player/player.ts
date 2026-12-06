@@ -197,6 +197,7 @@ export function shuffleRest() {
   prefetch(state.index + 1);
 }
 
+// WORKAROUND(position-guard) — docs/WORKAROUNDS.md
 // Position guard. When the audio route changes (AirPods out/in, CarPlay, speaker) iOS stops the
 // engine before the native side reads the position, so it pauses/resumes from a stale spot, often
 // 0:00. JS keeps the last good position and puts the track back there. Real seeks are marked.
@@ -224,6 +225,7 @@ DripAudio.addListener('onState', (e) => {
   if (e.state === 'playing') { const pos = guard(e.position); note(pos, true); set({ playing: true, position: pos, duration: e.duration || state.duration }); setTimeout(syncLock, 400); }
   else if (e.state === 'paused' || e.state === 'stopped') { const pos = guard(e.position); note(pos, false); set({ playing: false, position: pos }); }
   else if (e.state === 'ended') {
+    // WORKAROUND(false-end) — docs/WORKAROUNDS.md
     // A real end is near the track's end. iOS also fires the "played back" callback when it stops the
     // engine (route change, session reset, app coming back): treated as an end, that skipped through
     // the queue on its own (bursts of downloads, BEAT analyses and CPU) and restarted tracks at 0:00.
@@ -248,6 +250,7 @@ DripAudio.addListener('onRemote', (e) => {
 
 // Position ticks for the UI (cheap sync call, only while playing).
 let bgCount = 0, lockCount = 0;
+// WORKAROUND(lock-sync) — docs/WORKAROUNDS.md
 function syncLock() { try { DripAudio.setRate?.(state.rate)?.catch?.(() => {}); } catch { /* module missing */ } }
 AppState.addEventListener('change', (st) => { if (st !== 'active' && state.playing) syncLock(); });
 setInterval(() => {

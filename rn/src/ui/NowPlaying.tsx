@@ -227,6 +227,7 @@ export function NowPlaying(props: { visible: boolean; onClose: () => void; onCar
   return props.visible && has ? <OpenPlayer {...props} /> : null;
 }
 
+// WORKAROUND(skia-bg-delay) — docs/WORKAROUNDS.md
 // False once the app has been in the background for a while. Full-screen Skia layers (backdrop, grain,
 // scene) are unmounted then, so their GPU textures can go. Each remount builds new surfaces and Skia
 // keeps the old ones cached (+~25 MB per trip in the logs), so short trips (lock/unlock, Control
