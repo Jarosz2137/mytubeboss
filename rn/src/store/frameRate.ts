@@ -13,6 +13,7 @@ import { Platform } from 'react-native';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { visualFrameMs } from '../ui/skiaStats';
 import { record } from './log';
+import { onQuality, quality } from './quality';
 
 type Profile = 'high' | 'normal' | 'low';
 const ORDER: Profile[] = ['low', 'normal', 'high'];
@@ -25,7 +26,10 @@ function apply(p: Profile, why: string) {
   visualFrameMs.value = p === 'low' ? 33 : 16;
   record(`[fps] ${p} (${why})`, true);
 }
-apply('high', 'start'); // first window decides; on weak or hot phones it steps down within a minute
+// The graphics quality (device class or the user's choice) is the ceiling; measurements only go below it.
+const ceiling = (): Profile => ({ high: 'high', medium: 'normal', low: 'low' } as const)[quality()];
+apply(ceiling(), 'start');
+onQuality(() => apply(ceiling(), 'graphics setting'));
 
 /** Called with each 30 s [perf] window. frames/slow/meanMs/hz are 0 where the platform has no metrics. */
 export function adaptFrameRate(o: { thermal: number; lowPower: boolean; frames: number; slow: number; meanMs: number; hz: number }) {
@@ -35,7 +39,8 @@ export function adaptFrameRate(o: { thermal: number; lowPower: boolean; frames: 
   const late = metrics ? o.slow / o.frames : 0;
   const tight = metrics && (late > .15 || o.meanMs > budget * .85);
   const easy = (!metrics || (late < .03 && o.meanMs < budget * .5)) && o.thermal === 0 && !o.lowPower;
-  const canHigh = Platform.OS === 'android' && o.hz > 75 || profile === 'high';
+  const canHigh = (Platform.OS === 'android' && o.hz > 75) || profile === 'high';
+  const top = ORDER.indexOf(ceiling());
   const idx = ORDER.indexOf(profile);
   const sinceChange = now - changedAt;
 
@@ -43,7 +48,8 @@ export function adaptFrameRate(o: { thermal: number; lowPower: boolean; frames: 
   if ((o.thermal === 1 || o.lowPower) && profile === 'high') return apply('normal', o.lowPower ? 'battery saver' : 'warm');
   if (tight && idx > 0 && sinceChange > 60000) return apply(ORDER[idx - 1], `${Math.round(late * 100)}% late, ${o.meanMs.toFixed(1)}/${budget.toFixed(1)} ms`);
   good = easy ? good + 1 : 0;
-  if (good >= 4 && sinceChange > 120000 && idx < 2) {
+  if (idx > top) return apply(ceiling(), 'graphics setting');
+  if (good >= 4 && sinceChange > 120000 && idx < top) {
     const up = ORDER[idx + 1];
     if (up === 'high' && !canHigh) return;
     apply(up, 'headroom back');

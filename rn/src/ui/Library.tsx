@@ -22,6 +22,8 @@ import { ImportSheet } from './screens/ImportSheet';
 import { C, sh } from './theme';
 import { newPlaylistPrompt } from './trackMenu';
 import { usePlayer } from './usePlayer';
+import { choose } from './dialogs';
+import { setQuality, useQuality, type QualitySetting } from '../store/quality';
 
 
 function Primary({ label, onPress, c1, c2, icon, disabled }: { label: string; onPress: () => void; c1: string; c2: string; icon?: React.ReactNode; disabled?: boolean }) {
@@ -37,6 +39,8 @@ const GoogleG = () => (
   <Svg width={18} height={18} viewBox="0 0 24 24"><Path fill="#fff" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3ZM12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22Zm-5.6-8a6 6 0 0 1 0-3.9V7.5H3.1a10 10 0 0 0 0 9.1L6.4 14Zm5.6-8c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.5L6.4 10C7.2 7.7 9.4 6 12 6Z" /></Svg>
 );
 
+const QNAME = { high: 'wysoka', medium: 'średnia', low: 'niska' } as const;
+
 export function Library({ ready, active = true }: { ready: boolean; active?: boolean }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [sections, setSections] = useState<Section[] | null>(null);
@@ -48,6 +52,7 @@ export function Library({ ready, active = true }: { ready: boolean; active?: boo
   const [smart, setSmart] = useState(smartAccentOn);
   const lists = useLocalLists();
   const ota = useOta();
+  const q = useQuality();
   const art = usePlayer((s) => s.queue[s.index]?.artworkUrl);
   const pal = usePalette(art);
   const c1 = pal?.c1 || C.c1, c2 = pal?.c2 || C.c2;
@@ -122,6 +127,14 @@ export function Library({ ready, active = true }: { ready: boolean; active?: boo
           {ghost('Wyloguj', () => void signOut())}
         </View>
       )}
+      <Pressable onPress={() => {
+        const opts: [QualitySetting, string][] = [['auto', 'Automatyczna'], ['high', 'Wysoka'], ['medium', 'Średnia'], ['low', 'Niska']];
+        choose('Jakość grafiki', opts.map(([, l]) => ({ label: l })), (i) => setQuality(opts[i][0]),
+          `Automatyczna dobiera ją do telefonu (ten: ${QNAME[q.device]}) i obniża przy grzaniu lub przycinaniu.`);
+      }} style={({ pressed }) => ({ marginHorizontal: 16, marginTop: 24, padding: 14, borderRadius: 16, backgroundColor: pressed ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.04)', borderWidth: .5, borderColor: 'rgba(255,255,255,.1)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' })}>
+        <View><Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>Jakość grafiki</Text><Text style={{ color: C.sub, fontSize: 12.5, marginTop: 2 }}>{q.setting === 'auto' ? `Automatyczna · ${QNAME[q.effective]}` : QNAME[q.effective]}</Text></View>
+        <Text style={{ color: C.sub, fontSize: 20 }}>›</Text>
+      </Pressable>
       <Pressable onPress={() => nav.open({ type: 'diag', id: 'diag', title: 'Diagnostyka' })} style={({ pressed }) => ({ marginHorizontal: 16, marginTop: 24, padding: 14, borderRadius: 16, backgroundColor: pressed ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.04)', borderWidth: .5, borderColor: 'rgba(255,255,255,.1)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' })}>
         <View><Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>Diagnostyka zasilania</Text><Text style={{ color: C.sub, fontSize: 12.5, marginTop: 2 }}>CPU, bateria na godzinę, temperatura</Text></View>
         <Text style={{ color: C.sub, fontSize: 20 }}>›</Text>

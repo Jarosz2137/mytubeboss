@@ -39,7 +39,10 @@ export const profStats = () => [...stats].map(([name, s]) => ({ name, ...s }));
 // Effect switches (Boss: Rozmycie, Scena, Okładka BEAT, Ambient, Animacje CSS).
 export const EFFECTS: [string, string][] = [['blur', 'Rozmycie tła'], ['scene', 'Scena'], ['art', 'Okładka BEAT'], ['wave', 'Fala'], ['ambient', 'Ambient (plamy)'], ['anim', 'Animacje']];
 const off = new Set<string>();
-export const isOff = (k: string) => off.has(k) || (k === 'scene' && level >= 3) || ((k === 'ambient' || k === 'wave') && level >= 2);
+// Low graphics quality drops the ambient blobs (set by src/store/quality.ts, read here without importing it).
+let lowQuality = false;
+export const setLowQuality = (v: boolean) => { if (v !== lowQuality) { lowQuality = v; emit(); } };
+export const isOff = (k: string) => off.has(k) || (k === 'scene' && level >= 3) || ((k === 'ambient' || k === 'wave') && level >= 2) || (k === 'ambient' && lowQuality);
 export function toggleEffect(k: string) { if (off.has(k)) off.delete(k); else off.add(k); emit(); }
 export function restoreEffects() { off.clear(); emit(); }
 

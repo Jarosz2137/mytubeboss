@@ -156,6 +156,26 @@ class DripAudioModule : Module() {
       appContext.currentActivity?.let { a -> a.runOnUiThread { DripFrameRate.apply(a); DripPerf.attach(a) } }
     }
 
+    // Hardware for the graphics class (src/store/quality.ts): RAM, cores, fastest core clock, Android's
+    // media performance class (0 when the maker didn't declare one), low-RAM flag, model.
+    Function("deviceInfo") {
+      val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+      val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+      var maxKhz = 0L
+      java.io.File("/sys/devices/system/cpu").listFiles()?.filter { it.name.matches(Regex("cpu\\d+")) }?.forEach { c ->
+        try { maxKhz = maxOf(maxKhz, java.io.File(c, "cpufreq/cpuinfo_max_freq").readText().trim().toLong()) } catch (_: Exception) { }
+      }
+      mapOf(
+        "ramGB" to mem.totalMem / 1073741824.0,
+        "cores" to Runtime.getRuntime().availableProcessors(),
+        "maxGHz" to maxKhz / 1e6,
+        "perfClass" to (if (Build.VERSION.SDK_INT >= 31) Build.VERSION.MEDIA_PERFORMANCE_CLASS else 0),
+        "lowRam" to am.isLowRamDevice,
+        "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
+        "sdk" to Build.VERSION.SDK_INT
+      )
+    }
+
     Function("info") {
       val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
       val rate = am?.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toDoubleOrNull() ?: 0.0
