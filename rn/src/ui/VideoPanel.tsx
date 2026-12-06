@@ -1,11 +1,12 @@
 // Teledysk tab. The music video's picture comes over SABR on the signed-in session (the old IOS HLS path
-// is refused now), downloaded to a file and played MUTED; the sound stays with the audio engine, so the
+// is refused now), downloaded to a file and played silent; the sound stays with the audio engine, so the
 // lock screen, background playback and BEAT keep working. A song (audio track) shows its music video:
 // while the clip is on, the engine plays the clip's own audio (videos often have intros and skits, so
 // the song's audio would not line up), and the song's file comes back where the clip was when you leave.
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
+import { Image } from 'expo-image';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
@@ -47,12 +48,6 @@ export function VideoPanel({ id, isVideo, visible = true }: { id: string; startA
 }
 
 function Clip({ src, trackId, visible }: { src: Src; trackId: string; visible: boolean }) {
-  const p = useVideoPlayer(src.uri, (pl) => {
-    pl.muted = true;
-    pl.showNowPlayingNotification = false;
-    pl.staysActiveInBackground = false;
-    pl.timeUpdateEventInterval = 0.5;
-  });
   const swapped = useRef(false);
 
   // Clip's own audio into the engine at the same second (and the song's back on the way out).
@@ -90,30 +85,63 @@ function Clip({ src, trackId, visible }: { src: Src; trackId: string; visible: b
     };
   }, []);
 
-  // The picture follows the engine: same play/pause, re-aligned when it drifts more than 0.25 s.
-  // Asleep when nobody sees it (app in background, queue/lyrics on top): the picture pauses and the loop stops.
+  // WORKAROUND(video-session) — docs/WORKAROUNDS.md
+  // expo-video shares the app's audio session: whenever one of its players stops or pauses while not
+  // making sound, it switches the session to "mix with others", and iOS then drops the app from the lock
+  // screen; releasing a player also wipes the lock-screen info. So the picture only exists while it plays
+  // (a still frame otherwise), it plays unmuted at volume 0 (counts as sound → no mixing), it is released
+  // instead of paused (release doesn't touch the session), and the engine's info is written back after.
   const [active, setActive] = useState(AppState.currentState === 'active');
   useEffect(() => { const sub = AppState.addEventListener('change', (st) => setActive(st === 'active')); return () => sub.remove(); }, []);
   const awake = active && visible;
+  const [live, setLive] = useState(false);
   useEffect(() => {
-    if (!awake) { try { p.pause(); } catch { /* */ } return; }
+    if (!awake) { setLive(false); return; }
+    const i = setInterval(() => { try { setLive(!!DripAudio.getPosition().playing); } catch { /* */ } }, 500);
+    try { setLive(!!DripAudio.getPosition().playing); } catch { /* */ }
+    return () => clearInterval(i);
+  }, [awake]);
+
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 12 }}>
+      <View style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' }}>
+        <Image source={{ uri: `https://i.ytimg.com/vi/${src.vid}/hqdefault.jpg` }} style={{ position: 'absolute', inset: 0 }} contentFit="contain" cachePolicy="memory-disk" />
+        {live && <Picture uri={src.uri} />}
+      </View>
+    </View>
+  );
+}
+
+function restoreLockScreen() {
+  const t = player.current();
+  if (!t) return;
+  DripAudio.setNowPlaying({ title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl })
+    .then(() => DripAudio.setRate(player.getState().rate || 1)).catch(() => {});
+}
+
+/** The playing picture: created at the engine's second, kept in line with it, released (never paused). */
+function Picture({ uri }: { uri: string }) {
+  const p = useVideoPlayer(uri, (pl) => {
+    pl.volume = 0;
+    pl.audioMixingMode = 'doNotMix';
+    try { pl.currentTime = DripAudio.getPosition().position; } catch { /* */ }
+    pl.play();
+  });
+  useEffect(() => {
     const i = setInterval(() => {
       try {
         const a = DripAudio.getPosition();
-        if (a.playing && !p.playing) p.play();
-        else if (!a.playing && p.playing) p.pause();
         if (Math.abs(p.currentTime - a.position) > .25) p.currentTime = a.position;
         lastVideoTime = a.position;
       } catch { /* player released */ }
     }, 500);
-    return () => clearInterval(i);
-  }, [p, awake]);
+    return () => { clearInterval(i); setTimeout(restoreLockScreen, 400); setTimeout(restoreLockScreen, 1500); };
+  }, [p]);
   const status = useEvent(p, 'statusChange', { status: p.status });
   return (
-    <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 12 }}>
-      <VideoView player={p} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' }}
-        nativeControls={false} allowsPictureInPicture={false} contentFit="contain" />
-      {status?.status === 'error' && <Text style={{ color: 'rgba(255,255,255,.7)', textAlign: 'center', marginTop: 10 }}>Nie udało się odtworzyć teledysku.</Text>}
-    </View>
+    <>
+      <VideoView player={p} style={{ position: 'absolute', inset: 0 }} nativeControls={false} contentFit="contain" />
+      {status?.status === 'error' && <Text style={{ position: 'absolute', bottom: 8, alignSelf: 'center', color: 'rgba(255,255,255,.7)' }}>Nie udało się odtworzyć teledysku.</Text>}
+    </>
   );
 }
