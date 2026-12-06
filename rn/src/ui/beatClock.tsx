@@ -7,6 +7,8 @@
 import { useEffect } from 'react';
 import { makeMutable, useFrameCallback } from 'react-native-reanimated';
 
+import { visualFrameMs } from './skiaStats';
+
 /** Playback clock from JS: position (s) at wall time `at` (ms), advancing at `rate` (0 = paused). */
 export const beatPos = makeMutable({ pos: 0, at: 0, rate: 0 });
 /** The current track's BEAT curves (50 Hz): bass-hit envelope and 8 bands, 0..255. */
@@ -28,6 +30,9 @@ export function BeatClock() {
   const cb = useFrameCallback(() => {
     'worklet';
     const now = Date.now();
+    // Same budget as the scenes (src/store/frameRate.ts): 60 updates a second normally, 30-40 when hot
+    // or overloaded. That 30 Hz cap was the iPhone heat fix; it now follows the measured profile.
+    if (state.value.last && now - state.value.last < visualFrameMs.value - 1) return;
     const dt = state.value.last ? Math.min(250, now - state.value.last) : 16;
     const fk = dt / 33;
     const p = beatPos.value;
