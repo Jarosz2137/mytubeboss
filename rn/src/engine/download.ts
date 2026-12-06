@@ -30,8 +30,11 @@ export function downloadTrack(id: string, onProgress?: (bytes: number) => void):
   if (running) { if (onProgress) running.progress.add(onProgress); return running.promise; }
   const ctrl = new AbortController();
   const progress = new Set<(b: number) => void>(onProgress ? [onProgress] : []);
+  let done = (_b = 0) => {};
   const promise = (async () => {
-    const done = profJob('download');
+    const end = profJob('download');
+    let ended = false;
+    done = (b = 0) => { if (!ended) { ended = true; end(b); } };
     const t0 = Date.now();
     const part = new File(Paths.cache, `audio-${id}.part`);
     let last = 0, how = '', mime = 'audio/mp4';
@@ -69,7 +72,7 @@ export function downloadTrack(id: string, onProgress?: (bytes: number) => void):
     done(size);
     console.info('[download]', id, size, 'B', how, Date.now() - t0, 'ms');
     return { file: file.uri, mime, bytes: size };
-  })().finally(() => { if (inflight.get(id)?.ctrl === ctrl) inflight.delete(id); });
+  })().finally(() => { done(); if (inflight.get(id)?.ctrl === ctrl) inflight.delete(id); });
   inflight.set(id, { ctrl, promise, progress });
   return promise;
 }

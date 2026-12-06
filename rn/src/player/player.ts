@@ -82,9 +82,8 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean) {
     if (seq !== loadSeq) return;
     set({ duration, loading: false });
     if (autoplay) await DripAudio.play();
-    // Prefetch the next one only once this track really plays.
-    // next track as soon as this one plays (it downloads in 1-3 s), so skipping to it is instant
-    setTimeout(() => { if (seq === loadSeq) prefetch(i + 1); }, 1500);
+    // The next track downloads once this one has really played for a while (20 s, or near its end),
+    // not on every track that's only skipped past.
   } catch (e: any) {
     if (seq === loadSeq) set({ loading: false, error: e?.message || String(e) });
   }
@@ -100,6 +99,12 @@ function fillArtist(t: Track) {
 }
 
 // Download the next track in the background so the switch is instant.
+let prefetchedAfter = '';
+function maybePrefetch(pos: number) {
+  const t = current();
+  if (!t || prefetchedAfter === t.id || state.loading) return;
+  if (pos >= 20 || (state.duration > 0 && state.duration - pos < 25)) { prefetchedAfter = t.id; prefetch(state.index + 1); }
+}
 function prefetch(i: number) {
   const t = state.queue[i];
   if (!t) return;
@@ -219,6 +224,17 @@ DripAudio.addListener('onState', (e) => {
   if (e.state === 'playing') { const pos = guard(e.position); note(pos, true); set({ playing: true, position: pos, duration: e.duration || state.duration }); setTimeout(syncLock, 400); }
   else if (e.state === 'paused' || e.state === 'stopped') { const pos = guard(e.position); note(pos, false); set({ playing: false, position: pos }); }
   else if (e.state === 'ended') {
+    // A real end is near the track's end. iOS also fires the "played back" callback when it stops the
+    // engine (route change, session reset, app coming back): treated as an end, that skipped through
+    // the queue on its own (bursts of downloads, BEAT analyses and CPU) and restarted tracks at 0:00.
+    const exp = expected(), dur = e.duration || state.duration;
+    if (exp >= 0 && dur > 0 && exp < dur - 5) {
+      record(`[player] false end at ${exp.toFixed(1)}/${dur.toFixed(0)} s, resuming`);
+      const wasPlaying = !!known?.playing;
+      void DripAudio.seek(exp).then(() => (wasPlaying ? DripAudio.play() : undefined)).catch(() => {});
+      set({ position: exp });
+      return;
+    }
     if (state.sleep === 'track') { set({ sleep: 0, playing: false }); return; }
     if (state.repeat === 'one') { markSeek(0); void DripAudio.seek(0).then(() => DripAudio.play()); return; }
     set({ playing: false, position: e.duration }); void next(true);
@@ -238,10 +254,10 @@ setInterval(() => {
   if (!state.playing) return;
   // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update,
   // but read the position every 5 s for the listening history (it used to miss all background listening).
-  if (AppState.currentState === 'active') { try { const p = guard(DripAudio.getPosition().position); note(p, true); set({ position: p }); } catch { /* module missing */ } }
+  if (AppState.currentState === 'active') { try { const p = guard(DripAudio.getPosition().position); note(p, true); set({ position: p }); maybePrefetch(p); } catch { /* module missing */ } }
   else if (++bgCount % 4 === 0) {
     try {
-      const p = guard(DripAudio.getPosition().position); note(p, true);
+      const p = guard(DripAudio.getPosition().position); note(p, true); maybePrefetch(p);
       if (bgCount % 10 === 0) bgSubs.forEach((f) => f(p));
     } catch { /* module missing */ }
   }
