@@ -1,7 +1,8 @@
 // Release builds load the downloaded OTA bundle (Documents/ota/<build>/main.jsbundle) when it was
 // built for this exact native runtime; after two launches that never reached otaGood() it falls back
 // to the bundle inside the IPA and remembers that build as bad.
-const { withAppDelegate } = require('expo/config-plugins');
+const { withAppDelegate, withAndroidManifest, AndroidConfig } = require('expo/config-plugins');
+const { runtime } = require('../scripts/runtime');
 
 const SWIFT = `
 // Dripring OTA (plugins/withDripOta.js)
@@ -25,7 +26,19 @@ enum DripOTA {
 }
 `;
 
+// Android: the APK's runtime and build stamp as manifest meta-data, read by DripAudioPackage (which
+// picks the OTA bundle through Expo's host handlers, so MainApplication stays untouched).
+function withDripOtaAndroid(config) {
+  return withAndroidManifest(config, (c) => {
+    const app = AndroidConfig.Manifest.getMainApplicationOrThrow(c.modResults);
+    AndroidConfig.Manifest.addMetaDataItemToMainApplication(app, 'DripRuntime', runtime('android'));
+    AndroidConfig.Manifest.addMetaDataItemToMainApplication(app, 'DripBuild', process.env.DRIP_BUILD || '0');
+    return c;
+  });
+}
+
 module.exports = function withDripOta(config) {
+  config = withDripOtaAndroid(config);
   return withAppDelegate(config, (c) => {
     let src = c.modResults.contents;
     const from = 'return Bundle.main.url(forResource: "main", withExtension: "jsbundle")';

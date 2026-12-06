@@ -5,7 +5,7 @@ module.exports = ({ config }) => ({
   ...config,
   ios: {
     ...config.ios,
-    infoPlist: { ...config.ios.infoPlist, DripRuntime: runtime(), DripBuild: process.env.DRIP_BUILD || '0' },
+    infoPlist: { ...config.ios.infoPlist, DripRuntime: runtime('ios'), DripBuild: process.env.DRIP_BUILD || '0' },
   },
   plugins: [...(config.plugins || []), './plugins/withDripOta'],
 });

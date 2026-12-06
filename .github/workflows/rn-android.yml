@@ -1,5 +1,8 @@
-# Dripring (React Native, rn/) - release APK signed with the debug key (fine for sideloading).
+# Dripring (React Native, rn/) - Android APK, installable from the file.
 # Manual only: Actions -> "Dripring Android (APK)" -> Run workflow.
+# Signing: secrets ANDROID_KEYSTORE_B64 (base64 of a .jks), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+# ANDROID_KEY_PASSWORD. Without them the APK is signed with the template's debug key: it installs fine,
+# but an APK signed with a different key can't update it in place (uninstall first).
 name: Dripring Android (APK)
 on:
   workflow_dispatch:
@@ -20,15 +23,50 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
+      - name: Build stamp (OTA only replaces this APK's bundle with newer builds)
+        run: |
+          echo "DRIP_BUILD=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_ENV"
+          echo "Native runtime (android): $(node scripts/runtime.js android)"
       - name: Generate native Android project
-        run: npx expo prebuild --platform android --clean
+        run: npx expo prebuild --platform android --clean --no-install
         env:
           CI: 1
-      - name: Build APK
+      - name: Release signing (optional)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS" ]; then echo "No keystore secret: debug key signing."; exit 0; fi
+          echo "$KS" | base64 -d > android/app/release.jks
+          cat >> android/app/build.gradle <<'GRADLE'
+          android {
+            signingConfigs {
+              dripRelease {
+                storeFile file('release.jks')
+                storePassword System.getenv('KS_PASS')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASS')
+              }
+            }
+            buildTypes { release { signingConfig signingConfigs.dripRelease } }
+          }
+          GRADLE
+          echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+      - name: Build release APK
         working-directory: rn/android
-        run: ./gradlew assembleRelease --no-daemon
-      - run: cp android/app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Dripring.apk"
+        run: |
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" > "$RUNNER_TEMP/build.log" 2>&1 || {
+              grep -E "^e: |error:|FAILURE|What went wrong" -A3 "$RUNNER_TEMP/build.log" | head -80; tail -n 40 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -n 15 "$RUNNER_TEMP/build.log"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Dripring.apk"
+          ls -lh "$GITHUB_WORKSPACE/Dripring.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Dripring-apk

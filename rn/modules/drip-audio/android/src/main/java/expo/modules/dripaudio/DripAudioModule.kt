@@ -1,53 +1,285 @@
 package expo.modules.dripaudio
 
-import android.media.AudioManager
+import android.Manifest
+import android.app.ActivityManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.javascriptengine.JavaScriptSandbox
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import expo.modules.interfaces.permissions.PermissionsStatus
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
-// Dripring native audio engine (Android).
-// Step 1 of docs/NATIVE-PLAN.md: the module exists and loads. Playback (Media3 + MediaSessionService,
-// EQ, Automix) arrives with the Android audio step.
+// Dripring native audio engine (Android): the same API as the iOS module (AVAudioEngine there,
+// Media3 ExoPlayer here). Plays the downloaded local files, background playback with the media
+// notification and lock screen (DripPlaybackService), speed with the key kept, 8 band levels for
+// the visuals, BEAT analysis, power diagnostics, OTA bookkeeping and car-mode voice commands.
+@OptIn(UnstableApi::class)
 class DripAudioModule : Module() {
+  private val main = Handler(Looper.getMainLooper())
+  private val ctx: Context get() = appContext.reactContext?.applicationContext ?: throw IllegalStateException("no context")
+  private var controller: ListenableFuture<MediaController>? = null
+  private var pendingLoad: Promise? = null
+  private var loadTimeout: Runnable? = null
+  private var voice: VoiceSession? = null
+  private var listenerAdded = false
+
+  private fun player() = DripPlayer.get(ctx)
+
+  private fun emit(state: String) {
+    DripPlayer.snapshot()
+    sendEvent("onState", mapOf("state" to state, "position" to DripPlayer.position, "duration" to DripPlayer.duration))
+  }
+
+  // Binding a controller starts the MediaSessionService: notification + lock screen while playing.
+  private fun ensureSession() {
+    if (controller != null) return
+    val token = SessionToken(ctx, ComponentName(ctx, DripPlaybackService::class.java))
+    controller = MediaController.Builder(ctx, token).buildAsync()
+  }
+
+  private fun addListener() {
+    if (listenerAdded) return
+    listenerAdded = true
+    DripPlayer.onNext = { sendEvent("onRemote", mapOf("command" to "next")) }
+    DripPlayer.onPrevious = { sendEvent("onRemote", mapOf("command" to "previous")) }
+    DripPlayer.onSeek = { s -> sendEvent("onRemote", mapOf("command" to "seek", "position" to s)) }
+    player().addListener(object : Player.Listener {
+      override fun onPlaybackStateChanged(state: Int) {
+        when (state) {
+          Player.STATE_READY -> pendingLoad?.let { p ->
+            pendingLoad = null
+            loadTimeout?.let { main.removeCallbacks(it) }
+            DripPlayer.snapshot()
+            emit("ready")
+            p.resolve(DripPlayer.duration)
+          }
+          Player.STATE_ENDED -> {
+            DripPlayer.snapshot()
+            DripPlayer.position = DripPlayer.duration
+            sendEvent("onState", mapOf("state" to "ended", "position" to DripPlayer.duration, "duration" to DripPlayer.duration))
+          }
+          else -> {}
+        }
+      }
+      override fun onIsPlayingChanged(isPlaying: Boolean) {
+        val p = player()
+        // Buffering keeps playWhenReady: only report a real pause.
+        if (isPlaying) emit("playing") else if (!p.playWhenReady && p.playbackState != Player.STATE_ENDED) emit("paused")
+      }
+      override fun onPlayerError(error: PlaybackException) {
+        pendingLoad?.let { p ->
+          pendingLoad = null
+          loadTimeout?.let { main.removeCallbacks(it) }
+          p.reject("E_LOAD", error.message ?: "playback error", error)
+          return
+        }
+        emit("paused")
+      }
+    })
+  }
+
+  private fun meta(m: Map<String, Any?>?): MediaMetadata {
+    val b = MediaMetadata.Builder()
+    (m?.get("title") as? String)?.let { b.setTitle(it) }
+    (m?.get("artist") as? String)?.let { b.setArtist(it) }
+    (m?.get("album") as? String)?.let { b.setAlbumTitle(it) }
+    (m?.get("artwork") as? String)?.takeIf { it.isNotBlank() }?.let { b.setArtworkUri(Uri.parse(it)) }
+    return b.build()
+  }
+
   override fun definition() = ModuleDefinition {
     Name("DripAudio")
 
     Events("onState", "onRemote")
 
-    // OTA is iOS-only for now.
-    Function("otaInfo") { mapOf("current" to "", "bad" to "", "runtime" to "", "build" to "", "boots" to 0) }
-    Function("otaSet") { _: String, _: String -> }
-    Function("otaGood") { }
-    AsyncFunction("setRate") { _: Double -> }
-    Function("getLevels") { List(8) { 0.0 } }
-    AsyncFunction("listen") { mapOf("status" to "unavailable") }
-    AsyncFunction("stopListening") { }
-    AsyncFunction("diag") { mapOf("cpu" to 0.0, "wall" to 0.0, "mem" to 0.0, "battery" to -1.0, "charging" to false, "thermal" to 0, "lowPower" to false, "foreground" to true) }
+    OnCreate { main.post { try { addListener() } catch (_: Exception) {} } }
+
+    // OTA bookkeeping read by DripAudioPackage at start (the iOS AppDelegate part).
+    Function("otaInfo") { DripOta.info(ctx) }
+    Function("otaSet") { build: String, runtime: String -> DripOta.set(ctx, build, runtime) }
+    Function("otaGood") { DripOta.good(ctx) }
 
     Function("info") {
-      val am = appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+      val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
       val rate = am?.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toDoubleOrNull() ?: 0.0
-      mapOf(
-        "engine" to "Media3",
-        "platform" to "android",
-        "moduleVersion" to 1,
-        "sampleRate" to rate
-      )
+      mapOf("engine" to "Media3", "platform" to "android", "moduleVersion" to 2, "sampleRate" to rate)
     }
 
     AsyncFunction("prepareSession") {
-      sendEvent("onState", mapOf("state" to "sessionReady"))
+      addListener()
+      emit("sessionReady")
       true
+    }.runOnQueue(Queues.MAIN)
+
+    // Loads a local file:// track (SABR's fragmented MP4 plays as is, no re-wrap). Resolves with its duration.
+    AsyncFunction("load") { uri: String, m: Map<String, Any?>?, promise: Promise ->
+      addListener()
+      ensureSession()
+      pendingLoad?.reject("E_REPLACED", "another track was loaded", null)
+      loadTimeout?.let { main.removeCallbacks(it) }
+      pendingLoad = promise
+      val p = player()
+      p.playWhenReady = false
+      p.setMediaItem(MediaItem.Builder().setUri(uri).setMediaMetadata(meta(m)).build())
+      p.prepare()
+      val t = Runnable { pendingLoad?.let { pendingLoad = null; it.reject("E_LOAD", "track did not get ready in 20 s", null) } }
+      loadTimeout = t
+      main.postDelayed(t, 20_000)
+    }.runOnQueue(Queues.MAIN)
+
+    // Nothing to prepare on Android: ExoPlayer opens fragmented MP4 directly.
+    AsyncFunction("prepare") { _: String -> true }
+
+    AsyncFunction("play") {
+      ensureSession()
+      val p = player()
+      if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
+      p.play()
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("pause") { player().pause() }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("seek") { seconds: Double ->
+      val p = player()
+      p.seekTo((seconds.coerceAtLeast(0.0) * 1000).toLong())
+      DripPlayer.position = seconds
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("stop") {
+      player().stop()
+      player().clearMediaItems()
+      emit("stopped")
+    }.runOnQueue(Queues.MAIN)
+
+    Function("getPosition") {
+      mapOf("position" to DripPlayer.position, "duration" to DripPlayer.duration, "playing" to if (DripPlayer.playing) 1.0 else 0.0)
     }
 
-    // Playback API mirrors iOS; Media3 + MediaSessionService come with the Android audio step.
-    val notYet = "Android playback: coming with the Media3 step"
-    AsyncFunction("load") { _: String, _: Map<String, Any?>? -> throw Exception(notYet) }
-    AsyncFunction("play") { throw Exception(notYet) }
-    AsyncFunction("pause") { throw Exception(notYet) }
-    AsyncFunction("seek") { _: Double -> throw Exception(notYet) }
-    AsyncFunction("stop") { }
-    Function("getPosition") { mapOf("position" to 0.0, "duration" to 0.0, "playing" to 0.0) }
-    AsyncFunction("setNowPlaying") { _: Map<String, Any?> -> }
+    // Playback speed 0.5..2, key kept (Sonic time stretch).
+    AsyncFunction("setRate") { r: Double ->
+      player().playbackParameters = PlaybackParameters(r.coerceIn(0.5, 2.0).toFloat(), 1f)
+    }.runOnQueue(Queues.MAIN)
+
+    Function("getLevels") { DripPlayer.levels.read(DripPlayer.playing) }
+
+    AsyncFunction("listen") { promise: Promise ->
+      val perms = appContext.permissions
+      val start = {
+        val v = voice ?: VoiceSession(ctx).also { voice = it }
+        v.listen { status, phrase ->
+          val r = mutableMapOf<String, Any>("status" to status)
+          if (phrase != null) r["phrase"] = phrase
+          promise.resolve(r)
+        }
+      }
+      if (perms == null) { promise.resolve(mapOf("status" to "unavailable")); return@AsyncFunction }
+      if (perms.hasGrantedPermissions(Manifest.permission.RECORD_AUDIO)) start()
+      else perms.askForPermissions({ res ->
+        main.post {
+          if (res[Manifest.permission.RECORD_AUDIO]?.status == PermissionsStatus.GRANTED) start()
+          else promise.resolve(mapOf("status" to "mic-denied"))
+        }
+      }, Manifest.permission.RECORD_AUDIO)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("stopListening") { voice?.finish("cancelled") }.runOnQueue(Queues.MAIN)
+
+    // BEAT like Boss, natively, off the main thread.
+    AsyncFunction("analyseBeat") { path: String -> BeatAnalyser.analyse(path) }
+
+    // YouTube player analysis in a throwaway isolate (WebView's V8, separate process, memory gone with
+    // it) instead of a multi-MB parse inside the app's Hermes heap. Not supported: null, and youtubei.js
+    // does it itself as before.
+    AsyncFunction("extractPlayer") { playerUrl: String, extractor: String, promise: Promise ->
+      thread(name = "drip-extract") {
+        try {
+          if (!JavaScriptSandbox.isSupported()) { promise.resolve(null); return@thread }
+          val conn = URL(playerUrl).openConnection() as HttpURLConnection
+          conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15")
+          conn.connectTimeout = 15_000; conn.readTimeout = 30_000
+          val js = conn.inputStream.bufferedReader().use { it.readText() }
+          conn.disconnect()
+          val sandbox = JavaScriptSandbox.createConnectedInstanceAsync(ctx).get(15, TimeUnit.SECONDS)
+          try {
+            val big = sandbox.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_EVALUATE_WITHOUT_TRANSACTION_LIMIT)
+            val code = "globalThis.structuredClone=globalThis.structuredClone||(v=>JSON.parse(JSON.stringify(v)));\n" +
+              extractor + "\n;String(__extract(" + JSONObject.quote(js) + "))"
+            if (!big && code.length > 900_000) { promise.resolve(null); return@thread }
+            val iso = sandbox.createIsolate()
+            try { promise.resolve(iso.evaluateJavaScriptAsync(code).get(45, TimeUnit.SECONDS)) } finally { iso.close() }
+          } finally { sandbox.close() }
+        } catch (e: Exception) {
+          promise.reject("E_EXTRACT", e.message ?: "extract failed", e)
+        }
+      }
+    }
+
+    // Power diagnostics, the same fields as iOS: process CPU seconds, wall clock, memory (PSS) with its
+    // graphics part, battery, charging, thermal state (0..3 like iOS), battery saver, foreground.
+    AsyncFunction("diag") {
+      val mi = Debug.MemoryInfo()
+      Debug.getMemoryInfo(mi)
+      val gfx = (mi.getMemoryStat("summary.graphics")?.toDoubleOrNull() ?: 0.0) / 1024
+      val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+      val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+      val status = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+      val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+      val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) when (pm.currentThermalStatus) {
+        PowerManager.THERMAL_STATUS_NONE -> 0
+        PowerManager.THERMAL_STATUS_LIGHT -> 1
+        PowerManager.THERMAL_STATUS_MODERATE -> 2
+        else -> 3
+      } else 0
+      val state = ActivityManager.RunningAppProcessInfo()
+      ActivityManager.getMyMemoryState(state)
+      mapOf(
+        "cpu" to Process.getElapsedCpuTime() / 1000.0,
+        "wall" to SystemClock.elapsedRealtime() / 1000.0,
+        "mem" to mi.totalPss / 1024.0,
+        "gfx" to gfx,
+        "media" to 0.0,
+        "battery" to if (level in 0..100) level / 100.0 else -1.0,
+        "charging" to (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL),
+        "thermal" to thermal,
+        "lowPower" to pm.isPowerSaveMode,
+        "foreground" to (state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+      )
+    }
+
+    AsyncFunction("setNowPlaying") { m: Map<String, Any?> ->
+      val p = player()
+      val cur = p.currentMediaItem ?: return@AsyncFunction
+      p.replaceMediaItem(p.currentMediaItemIndex, cur.buildUpon().setMediaMetadata(meta(m)).build())
+    }.runOnQueue(Queues.MAIN)
   }
 }

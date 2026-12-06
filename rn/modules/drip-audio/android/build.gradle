@@ -4,15 +4,26 @@ plugins {
 }
 
 group = 'expo.modules.dripaudio'
-version = '0.1.0'
+version = '0.2.0'
 
 android {
   namespace "expo.modules.dripaudio"
   defaultConfig {
-    versionCode 1
-    versionName "0.1.0"
+    versionCode 2
+    versionName "0.2.0"
   }
   lintOptions {
     abortOnError false
   }
+}
+
+dependencies {
+  // Same Media3 as expo-video (one copy of ExoPlayer in the app).
+  def media3 = "1.9.1"
+  implementation "androidx.media3:media3-exoplayer:${media3}"
+  implementation "androidx.media3:media3-session:${media3}"
+  // YouTube player analysis in a throwaway isolate (WebView's V8 in its own process), the Android
+  // counterpart of the iOS JavaScriptCore context.
+  implementation "androidx.javascriptengine:javascriptengine:1.0.0"
+  implementation "androidx.concurrent:concurrent-futures:1.2.0"
 }

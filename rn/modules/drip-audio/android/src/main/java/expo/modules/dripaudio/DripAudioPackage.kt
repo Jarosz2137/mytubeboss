@@ -1,0 +1,61 @@
+package expo.modules.dripaudio
+
+import android.content.Context
+import android.content.pm.PackageManager
+import expo.modules.core.interfaces.Package
+import expo.modules.core.interfaces.ReactNativeHostHandler
+import java.io.File
+
+// Dripring OTA on Android (the iOS DripOTA in AppDelegate): release builds load the downloaded bundle
+// (filesDir/ota/<build>/main.jsbundle) when it was built for this exact native runtime and is newer than
+// the APK's own bundle; otherwise the bundle inside the APK. Hooked in through Expo's host handlers,
+// so MainApplication stays as Expo generates it.
+object DripOta {
+  private fun prefs(ctx: Context) = ctx.getSharedPreferences("dripOta", Context.MODE_PRIVATE)
+
+  fun meta(ctx: Context, key: String): String = try {
+    val ai = ctx.packageManager.getApplicationInfo(ctx.packageName, PackageManager.GET_META_DATA)
+    ai.metaData?.get(key)?.toString() ?: ""
+  } catch (e: Exception) { "" }
+
+  fun info(ctx: Context): Map<String, Any> {
+    val p = prefs(ctx)
+    return mapOf(
+      "current" to (p.getString("current", "") ?: ""),
+      "bad" to (p.getString("bad", "") ?: ""),
+      "runtime" to meta(ctx, "DripRuntime"),
+      "build" to meta(ctx, "DripBuild"),
+      "boots" to p.getInt("boots", 0)
+    )
+  }
+
+  fun set(ctx: Context, build: String, runtime: String) {
+    prefs(ctx).edit().putString("current", build).putString("runtime", runtime).putInt("boots", 0).apply()
+  }
+
+  fun good(ctx: Context) { prefs(ctx).edit().putInt("boots", 0).apply() }
+
+  fun bundleFile(ctx: Context): String? {
+    val p = prefs(ctx)
+    val build = p.getString("current", "") ?: ""
+    if (build.isEmpty()) return null
+    val file = File(ctx.filesDir, "ota/$build/main.jsbundle")
+    val apkBuild = meta(ctx, "DripBuild").ifEmpty { "0" }
+    val older = (build.toBigIntegerOrNull() ?: 0.toBigInteger()) <= (apkBuild.toBigIntegerOrNull() ?: 0.toBigInteger())
+    // No crash rollback: an update stays until a newer one or a new APK replaces it (as iOS).
+    if (older || p.getString("runtime", "") != meta(ctx, "DripRuntime") || !file.exists()) {
+      p.edit().remove("current").apply()
+      return null
+    }
+    return file.absolutePath
+  }
+}
+
+class DripAudioPackage : Package {
+  override fun createReactNativeHostHandlers(context: Context): List<ReactNativeHostHandler> = listOf(
+    object : ReactNativeHostHandler {
+      override fun getJSBundleFile(useDeveloperSupport: Boolean): String? =
+        if (useDeveloperSupport) null else DripOta.bundleFile(context)
+    }
+  )
+}

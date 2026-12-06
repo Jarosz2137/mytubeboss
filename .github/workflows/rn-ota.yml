@@ -15,6 +15,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
+    # One channel per platform: prerelease rn-ios / rn-android, each with a manifest per native runtime.
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, android]
     runs-on: ubuntu-latest
     env:
       OTA_REPO: ${{ vars.OTA_REPO || 'Jarosz2137/mytubeboss-ota' }}
@@ -33,30 +38,31 @@ jobs:
       - name: Build bundle
         run: |
           BUILD=$(date -u +%Y%m%d%H%M%S)
-          RUNTIME=$(node scripts/runtime.js)
+          RUNTIME=$(node scripts/runtime.js ${{ matrix.platform }})
           echo "Native runtime: $RUNTIME"
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
           # Hermes bytecode, compiled by the same hermes-compiler the IPA build uses (same lockfile).
           # Plain JS made Hermes compile ~4 MB of source on the phone at every start: seconds of CPU and
           # hundreds of MB of memory. A mismatch would crash twice and fall back to the IPA's bundle.
-          npx expo export:embed --platform ios --dev false --entry-file index.ts \
+          npx expo export:embed --platform ${{ matrix.platform }} --dev false --entry-file index.ts \
             --bundle-output "$RUNNER_TEMP/exp/main.js" --assets-dest "$RUNNER_TEMP/exp"
           node_modules/hermes-compiler/hermesc/linux64-bin/hermesc -emit-binary -max-diagnostic-width=80 -O -w \
             -out "$RUNNER_TEMP/exp/main.jsbundle" "$RUNNER_TEMP/exp/main.js"
           rm "$RUNNER_TEMP/exp/main.js"
           node scripts/ota-pack.js "$RUNNER_TEMP/exp" "$RUNNER_TEMP/pub" "$BUILD" "$RUNTIME"
-      - name: Publish to the rn-ios prerelease
+      - name: Publish to the rn-${{ matrix.platform }} prerelease
         run: |
-          gh release view rn-ios --repo "$OTA_REPO" >/dev/null 2>&1 || \
-            gh release create rn-ios --repo "$OTA_REPO" --prerelease --latest=false \
-              --title "Dripring iOS OTA" --notes "Rolling OTA channel for the Dripring app. Do not delete."
+          REL=rn-${{ matrix.platform }}
+          gh release view $REL --repo "$OTA_REPO" >/dev/null 2>&1 || \
+            gh release create $REL --repo "$OTA_REPO" --prerelease --latest=false \
+              --title "Dripring ${{ matrix.platform }} OTA" --notes "Rolling OTA channel for the Dripring app. Do not delete."
           cd "$RUNNER_TEMP/pub"
           # Files first, manifest last, so the manifest never points at something missing.
-          for i in 1 2 3; do ls | grep -v '^manifest.json$' | xargs gh release upload rn-ios --repo "$OTA_REPO" --clobber && break; sleep 5; done
+          for i in 1 2 3; do ls | grep -v '^manifest.json$' | xargs gh release upload $REL --repo "$OTA_REPO" --clobber && break; sleep 5; done
           RT=$(node -p "require('./manifest.json').runtime")
           cp manifest.json "manifest-$RT.json"
-          gh release upload rn-ios "manifest-$RT.json" manifest.json --repo "$OTA_REPO" --clobber
-          for a in $(gh release view rn-ios --repo "$OTA_REPO" --json assets --jq '.assets[].name' | grep '^main-' | grep -v "^main-$BUILD.js$" | grep -v -F -f <(gh api "repos/$OTA_REPO/releases/tags/rn-ios" --jq '.assets[].name' | grep '^manifest-' | while read f; do gh release download rn-ios -R "$OTA_REPO" -p "$f" -O - | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{JSON.parse(s).files.forEach(f=>console.log(f.name))}catch{}})"; done)); do
-            gh release delete-asset rn-ios "$a" --repo "$OTA_REPO" --yes || true
+          gh release upload $REL "manifest-$RT.json" manifest.json --repo "$OTA_REPO" --clobber
+          for a in $(gh release view $REL --repo "$OTA_REPO" --json assets --jq '.assets[].name' | grep '^main-' | grep -v "^main-$BUILD.js$" | grep -v -F -f <(gh api "repos/$OTA_REPO/releases/tags/$REL" --jq '.assets[].name' | grep '^manifest-' | while read f; do gh release download $REL -R "$OTA_REPO" -p "$f" -O - | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{JSON.parse(s).files.forEach(f=>console.log(f.name))}catch{}})"; done)); do
+            gh release delete-asset $REL "$a" --repo "$OTA_REPO" --yes || true
           done
           cat manifest.json | head -c 400
