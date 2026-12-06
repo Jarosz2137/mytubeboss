@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { ActivityIndicator, Animated, PanResponder, Pressable, Text, View } from 'react-native';
 import { Marquee, MarqueeGroup } from './Marquee';
 
+import { countRender } from '../store/prof';
 import * as player from '../player/player';
 import { Cover } from './bits';
 import { usePalette } from './colors';
@@ -15,6 +16,7 @@ import { C, sh } from './theme';
 import { usePlayer } from './usePlayer';
 
 export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
+  countRender('MiniPlayer');
   const s = usePlayer();
   const t = s.queue[s.index];
   const pct = s.duration ? Math.min(1, s.position / s.duration) : 0;

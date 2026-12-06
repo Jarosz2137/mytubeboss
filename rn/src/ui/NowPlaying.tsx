@@ -15,7 +15,7 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg'
 
 import * as player from '../player/player';
 import { motionAt, useBeat } from '../store/beat';
-import { isOff, useProf } from '../store/prof';
+import { countRender, isOff, loopOn, useProf } from '../store/prof';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
 import { shiftHex, usePalette } from './colors';
@@ -80,7 +80,8 @@ function Blob({ color, size, style, dur, delay }: { color: string; size: number;
     if (animOff) return;
     const a = Animated.loop(Animated.timing(t, { toValue: 1, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }));
     const timer = setTimeout(() => a.start(), delay);
-    return () => { clearTimeout(timer); a.stop(); };
+    const off = loopOn('blob');
+    return () => { clearTimeout(timer); a.stop(); off(); };
   }, [animOff]);
   return (
     <Animated.View pointerEvents="none" renderToHardwareTextureAndroid style={[{ position: 'absolute', width: size, height: size, opacity: .55, transform: [
@@ -134,6 +135,7 @@ function Scrubber({ position, duration, drop }: { position: number; duration: nu
 // Boss .np-strip: centre cover with reflection, neighbours tilted in 3D, sway while playing. The sideways
 // swipe runs on the native UI thread (gesture handler + Reanimated) like the card drag.
 function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: string }) {
+  countRender('ArtStrip');
   const s = usePlayer();
   const t = s.queue[s.index], prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
   const x = useSharedValue(0);
@@ -266,6 +268,7 @@ function useForeground() {
 }
 
 function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: () => void; onCar?: () => void }) {
+  countRender('NowPlaying');
   const s = usePlayer();
   const fg = useForeground();
   // In the black box, so graphics memory samples can be read against the player being open or not.

@@ -1,6 +1,7 @@
 // Boss .eq: three bars bouncing while playing (scale only, native driver), flat when paused.
 import { useEffect, useRef } from 'react';
 import { Animated, View } from 'react-native';
+import { loopOn } from '../store/prof';
 
 export function Eq({ on, color, size = 14 }: { on: boolean; color: string; size?: number }) {
   const bars = useRef([0, 1, 2].map(() => new Animated.Value(.3))).current;
@@ -10,7 +11,8 @@ export function Eq({ on, color, size = 14 }: { on: boolean; color: string; size?
       Animated.timing(b, { toValue: 1, duration: 380 + i * 90, useNativeDriver: true }),
       Animated.timing(b, { toValue: .25, duration: 380 + i * 70, useNativeDriver: true })])));
     loops.forEach((l) => l.start());
-    return () => loops.forEach((l) => l.stop());
+    const off = loopOn('eq');
+    return () => { loops.forEach((l) => l.stop()); off(); };
   }, [on, bars]);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: size }}>

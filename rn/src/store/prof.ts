@@ -11,6 +11,12 @@ const jobs = new Map<object, { name: string; start: number }>();
 export const profEnabled = () => enabled;
 /** Live counts of things that run every frame, for the [energy] line. */
 export const counters = { marquee: 0 };
+/** React renders per component since the last [perf] line (does an animation re-render React?). */
+export const renders: Record<string, number> = {};
+export const countRender = (name: string) => { renders[name] = (renders[name] || 0) + 1; };
+/** Active JS timers and frame callbacks by owner (are several loops doing the same work?). */
+export const loops: Record<string, number> = {};
+export const loopOn = (name: string) => { loops[name] = (loops[name] || 0) + 1; return () => { loops[name] = Math.max(0, (loops[name] || 1) - 1); }; };
 export function profJob(name: string) {
   if (!enabled) return (_bytes = 0) => {};
   const token = {}, start = Date.now();

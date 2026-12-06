@@ -13,6 +13,7 @@ import { Eq } from './Eq';
 import { Wordmark } from './Wordmark';
 import { C, sh } from './theme';
 import { usePlayer } from './usePlayer';
+import { countRender } from '../store/prof';
 
 
 const mixHex = (a: string, b: string, k: number) => {
@@ -39,6 +40,7 @@ export function Home({ ready, onLoaded, active = true }: { ready: boolean; onLoa
     } catch (e: any) { setErr(e?.message || String(e)); onLoaded?.(); }
   }, [chip]);
   useEffect(() => { if (ready) void load(); }, [ready, load]);
+  countRender('Home');
   const p = usePlayer((s) => ({ t: s.queue[s.index], playing: s.playing }));
   const pal = usePalette(p.t?.artworkUrl);
 

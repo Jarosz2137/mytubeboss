@@ -8,7 +8,8 @@ import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
 import { jsonFile } from './jsonFile';
 import { record } from './log';
-import { applyEnergy, counters } from './prof';
+import { applyEnergy, counters, loops, renders } from './prof';
+import { skiaStats } from '../ui/skiaStats';
 
 export type Sample = { at: number; cpu: number; battery: number; charging: boolean; thermal: number; mem: number; playing: boolean; fg: boolean };
 export type Session = { id: string; start: number; samples: Sample[] };
@@ -36,12 +37,37 @@ async function sample(save: boolean) {
   applyEnergy(d.thermal, d.lowPower);
   if (save) {
     record(`[energy] ${JSON.stringify({ cpu: Math.round(live.cpuPct * 10) / 10, battery: d.battery, charging: d.charging, thermal: d.thermal, lowPower: d.lowPower, mem: Math.round(d.mem), js: Math.round(js), gfx: Math.round((d as any).gfx || 0), media: Math.round((d as any).media || 0), play: player.getState().playing, mq: counters.marquee })}`);
+    perfLine(d as any);
     session.samples.push({ at: Date.now(), cpu: d.cpu, battery: d.battery, charging: d.charging, thermal: d.thermal, mem: d.mem, playing: player.getState().playing, fg: d.foreground });
     const all = store.get().filter((s) => s.id !== session.id);
     store.set([...all, { ...session, samples: [...session.samples] }].slice(-20));
   }
   subs.forEach((f) => f());
 }
+// [perf]: where the CPU goes per thread, how many frames the window drew and how long they took,
+// which components re-rendered and which loops/frame callbacks are alive. Android fills threads/frames.
+let lastPerf: { at: number; threads: Record<string, number>; frames: any; skia: { frames: number; ms: number } } | null = null;
+function perfLine(d: { threads?: Record<string, number>; frames?: any }) {
+  const at = Date.now() / 1000;
+  const sk = { ...skiaStats.value };
+  if (lastPerf && d.threads) {
+    const dt = at - lastPerf.at;
+    const th = Object.entries(d.threads).map(([k, v]) => [k, ((v - (lastPerf!.threads[k] || 0)) / dt) * 100] as [string, number])
+      .filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => `${k} ${v.toFixed(0)}%`).join(', ');
+    const f = d.frames, pf = lastPerf.frames;
+    const n = f && pf ? f.n - pf.n : 0;
+    const fr = f && pf ? `${(n / dt).toFixed(0)} fps @${Math.round(f.hz)} Hz, ${n ? ((f.totalMs - pf.totalMs) / n).toFixed(1) : 0} ms/frame, gpu ${n ? ((f.gpuMs - pf.gpuMs) / n).toFixed(1) : 0} ms, slow ${f.slow - pf.slow}` : '';
+    const skn = sk.frames - lastPerf.skia.frames;
+    const skia = skn ? `skia ${(skn / dt).toFixed(0)}/s ${((sk.ms - lastPerf.skia.ms) / skn).toFixed(1)} ms` : 'skia 0';
+    const rr = Object.entries(renders).filter(([, v]) => v).map(([k, v]) => `${k} ${(v / dt).toFixed(1)}/s`).join(', ');
+    const lp = Object.entries(loops).filter(([, v]) => v).map(([k, v]) => `${k}×${v}`).join(', ');
+    record(`[perf] threads: ${th}`);
+    record(`[perf] ${fr}; ${skia}; renders: ${rr || '-'}; loops: ${lp || '-'}`);
+  }
+  for (const k of Object.keys(renders)) renders[k] = 0;
+  if (d.threads) lastPerf = { at, threads: d.threads, frames: d.frames, skia: sk };
+}
+
 void sample(true);
 setInterval(() => void sample(true), 30000);
 

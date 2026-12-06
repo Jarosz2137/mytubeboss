@@ -8,6 +8,8 @@ import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
 import { AppState, StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
+import { skiaStats } from './skiaStats';
+import { loopOn } from '../store/prof';
 
 import { levels, useKick } from './kick';
 
@@ -170,8 +172,10 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
     if (!beat || !playing) { lv.value = [0, 0, 0, 0, 0, 0, 0, 0]; return; }
     const k = useKickRef; k.start();
     const i = setInterval(() => { if (AppState.currentState === 'active') lv.value = levels.slice(); }, 33);
-    return () => { clearInterval(i); k.stop(); };
+    const off = loopOn('scene.levels30Hz');
+    return () => { clearInterval(i); k.stop(); off(); };
   }, [beat, playing]);
+  useEffect(() => loopOn('scene.frameCallback'), []);
 
   const lastT = useSharedValue(0);
   const prevPic = useSharedValue<SkPicture | null>(null);
@@ -195,6 +199,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
       const L = lv.value;
       const b = reactive ? (L[0] + L[1]) / 2 : 0, m = reactive ? (L[2] + L[3] + L[4]) / 3 : 0, hi = reactive ? (L[5] + L[6] + L[7]) / 3 : 0;
       s.kick = Math.max(b, s.kick * .82); s.bass += (b - s.bass) * .35; s.mid += (m - s.mid) * .35;
+      const t0 = Date.now();
       const rec = Skia.PictureRecorder();
       const c = rec.beginRecording(Skia.XYWHRect(0, 0, width, height));
       const bin: { dispose?: () => void }[] = [];
@@ -207,6 +212,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
       if (prevPic.value && prevPic.value !== empty) prevPic.value.dispose?.();
       prevPic.value = old;
       s.drawn = true;
+      skiaStats.value = { frames: skiaStats.value.frames + 1, ms: skiaStats.value.ms + (Date.now() - t0) };
       return s;
     });
   }, true);

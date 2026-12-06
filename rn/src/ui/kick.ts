@@ -7,6 +7,7 @@ import { Animated, AppState } from 'react-native';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
 import { curves } from '../store/beat';
+import { loopOn } from '../store/prof';
 
 export const pulse = new Animated.Value(1);   // cover scale, 1..~1.11
 export const kick = new Animated.Value(0);    // fast flash on each bass hit, 0..1
@@ -15,6 +16,7 @@ export const dropFlash = new Animated.Value(0);
 let fastE = 0, slowE = 0, lastDrop = 0;
 export const levels: number[] = [0, 0, 0, 0, 0, 0, 0, 0]; // bands now, for scenes
 
+let kickOff: (() => void) | null = null;
 let users = 0, timer: ReturnType<typeof setInterval> | null = null, cur = 1, k = 0, last = 0, bassAvg = -1;
 const at = (a: Uint8Array, x: number) => { const i = Math.floor(x), f = x - i; return ((a[i] || 0) * (1 - f) + (a[i + 1] || 0) * f) / 255; };
 
@@ -55,9 +57,9 @@ function tick() {
 }
 function sync() {
   const on = users > 0 && player.getState().playing && AppState.currentState === 'active';
-  if (on && !timer) { last = 0; bassAvg = -1; fastE = 0; slowE = 0; timer = setInterval(tick, 33); }
+  if (on && !timer) { last = 0; bassAvg = -1; fastE = 0; slowE = 0; timer = setInterval(tick, 33); kickOff = loopOn('kick.30Hz'); }
   if (!on && timer) {
-    clearInterval(timer); timer = null; cur = 1; k = 0; levels.fill(0);
+    clearInterval(timer); timer = null; kickOff?.(); kickOff = null; cur = 1; k = 0; levels.fill(0);
     Animated.spring(pulse, { toValue: 1, useNativeDriver: true }).start(); kick.setValue(0);
   }
 }

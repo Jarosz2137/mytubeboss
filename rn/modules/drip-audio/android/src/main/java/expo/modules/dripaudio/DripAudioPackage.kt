@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.FrameMetrics
+import android.view.Window
 import expo.modules.core.interfaces.Package
 import expo.modules.core.interfaces.ReactActivityLifecycleListener
 import expo.modules.core.interfaces.ReactNativeHostHandler
@@ -77,11 +81,52 @@ object DripFrameRate {
   }
 }
 
+// Profiling for the diagnostics log: every frame the app window draws (count, total / GPU time, slow
+// frames), the display rate actually in use, and CPU time per thread (JS, UI, RenderThread, Skia,
+// audio...) read from /proc. Frames counted while "nothing happens" show what keeps redrawing.
+object DripPerf {
+  @Volatile var frames = 0L
+  @Volatile var totalNs = 0L
+  @Volatile var gpuNs = 0L
+  @Volatile var slow = 0L
+  @Volatile var hz = 0f
+  private var window: Window? = null
+  private val thread by lazy { HandlerThread("dripPerf").apply { start() } }
+  private val listener = Window.OnFrameMetricsAvailableListener { _, m, _ ->
+    val t = m.getMetric(FrameMetrics.TOTAL_DURATION)
+    frames++; totalNs += t
+    if (Build.VERSION.SDK_INT >= 31) gpuNs += m.getMetric(FrameMetrics.GPU_DURATION)
+    if (t > 16_700_000L) slow++
+  }
+  fun attach(activity: Activity) {
+    try {
+      hz = activity.windowManager.defaultDisplay.refreshRate
+      val w = activity.window ?: return
+      if (w === window) return
+      try { window?.removeOnFrameMetricsAvailableListener(listener) } catch (_: Exception) { }
+      w.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
+      window = w
+    } catch (_: Throwable) { }
+  }
+  fun threads(): Map<String, Double> {
+    val out = HashMap<String, Double>()
+    java.io.File("/proc/self/task").listFiles()?.forEach { d ->
+      try {
+        val st = java.io.File(d, "stat").readText()
+        val name = st.substring(st.indexOf('(') + 1, st.lastIndexOf(')')).replace(Regex("[-_#: ]?\\d+$"), "")
+        val f = st.substring(st.lastIndexOf(')') + 2).split(' ')
+        out[name] = (out[name] ?: 0.0) + (f[11].toLong() + f[12].toLong()) / 100.0
+      } catch (_: Exception) { }
+    }
+    return out
+  }
+}
+
 class DripAudioPackage : Package {
   override fun createReactActivityLifecycleListeners(activityContext: Context?): List<ReactActivityLifecycleListener> = listOf(
     object : ReactActivityLifecycleListener {
       override fun onCreate(activity: Activity, savedInstanceState: Bundle?) { DripFrameRate.apply(activity) }
-      override fun onResume(activity: Activity) { DripFrameRate.apply(activity) }
+      override fun onResume(activity: Activity) { DripFrameRate.apply(activity); DripPerf.attach(activity) }
     }
   )
 

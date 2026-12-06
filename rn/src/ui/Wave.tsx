@@ -7,6 +7,8 @@ import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
+import { skiaStats } from './skiaStats';
+import { loopOn } from '../store/prof';
 
 import { levels, useKick } from './kick';
 
@@ -26,8 +28,10 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     if (!playing) return;
     k.start();
     const i = setInterval(() => { if (AppState.currentState === 'active') lv.value = levels.slice(); }, 33);
-    return () => { clearInterval(i); k.stop(); };
+    const off = loopOn('wave.levels30Hz');
+    return () => { clearInterval(i); k.stop(); off(); };
   }, [playing]);
+  useEffect(() => loopOn('wave.frameCallback'), []);
   const lastT = useSharedValue(0);
   const prevPic = useSharedValue<SkPicture | null>(null);
   useFrameCallback((f) => {
@@ -48,6 +52,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     }
     if (!moving && !p) return;
     lvl.value = next;
+    const t0 = Date.now();
     const rec = Skia.PictureRecorder();
     const c = rec.beginRecording(Skia.XYWHRect(0, 0, width, H));
     const paint = Skia.Paint(); paint.setAntiAlias(true);
@@ -63,6 +68,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     paint.dispose?.(); shader.dispose?.(); rec.dispose?.();
     if (prevPic.value && prevPic.value !== empty) prevPic.value.dispose?.();
     prevPic.value = old;
+    skiaStats.value = { frames: skiaStats.value.frames + 1, ms: skiaStats.value.ms + (Date.now() - t0) };
   }, true);
   return <Canvas style={{ width, height: H, marginTop: 14 }}><Picture picture={pic} /></Canvas>;
 }

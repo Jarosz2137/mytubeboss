@@ -295,7 +295,9 @@ class DripAudioModule : Module() {
         "charging" to (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL),
         "thermal" to thermal,
         "lowPower" to pm.isPowerSaveMode,
-        "foreground" to (state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+        "foreground" to (state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND),
+        "threads" to DripPerf.threads(),
+        "frames" to mapOf("n" to DripPerf.frames.toDouble(), "totalMs" to DripPerf.totalNs / 1e6, "gpuMs" to DripPerf.gpuNs / 1e6, "slow" to DripPerf.slow.toDouble(), "hz" to DripPerf.hz.toDouble())
       )
     }
 
