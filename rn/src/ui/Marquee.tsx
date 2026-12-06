@@ -5,7 +5,7 @@
 // Only text that really overflows animates (transform only, native driver); text that fits is a
 // plain <Text>.
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, AppState, Easing, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Animated, AppState, Easing, Platform, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 import MaskedViewRaw from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -106,7 +106,11 @@ function Line({ children, style, containerStyle, onPress }: Props) {
       <View style={{ position: 'absolute', left: 0, top: 0, width: 5000, opacity: 0 }} pointerEvents="none">
         <Text style={[style, { alignSelf: 'flex-start' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{children}</Text>
       </View>
-      {run ? (
+      {run && Platform.OS === 'android' ? (
+        // Android's masked view re-renders its content into a bitmap on every frame (software path), so with
+        // dozens of scrolling rows the home screen stuttered. No edge fade there; the text clips at the edge.
+        <Run text={children} style={style} run={run} g={g} onPress={onPress} />
+      ) : run ? (
         // Boss .mq.run: solid, fading out over the last 24 px on the right.
         <MaskedView maskElement={<View style={{ flex: 1, flexDirection: 'row' }}><View style={{ flex: 1, backgroundColor: '#000' }} /><LinearGradient colors={['#000', 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: 24 }} /></View>}>
           <Run text={children} style={style} run={run} g={g} onPress={onPress} />
