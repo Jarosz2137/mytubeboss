@@ -1,8 +1,9 @@
-import { ActionSheetIOS, Alert, Platform } from 'react-native';
+import { Alert } from 'react-native';
 
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
 import { isPlayableKind, type Track } from '../sources/MusicSource';
+import { choose } from './dialogs';
 import { nav } from './nav';
 
 /** Tap on any item: songs play with the playable items around them as the queue; collections open. */
@@ -46,12 +47,5 @@ export function openArtistOf(t: Track, before?: () => void) {
   if (!list.length) return;
   const go = (a: { name: string; id?: string }) => { before?.(); void goArtist(a); };
   if (list.length === 1) { go(list[0]); return; }
-  if (Platform.OS === 'ios') {
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: 'Który wykonawca?', options: [...list.map((a) => a.name), 'Anuluj'], cancelButtonIndex: list.length, userInterfaceStyle: 'dark' },
-      (i) => { if (i < list.length) go(list[i]); },
-    );
-  } else {
-    Alert.alert('Który wykonawca?', undefined, [...list.slice(0, 2).map((a) => ({ text: a.name, onPress: () => go(a) })), { text: 'Anuluj', style: 'cancel' as const }]);
-  }
+  choose('Który wykonawca?', list.map((a) => ({ label: a.name })), (i) => go(list[i]));
 }

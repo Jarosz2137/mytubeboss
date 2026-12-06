@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActionSheetIOS, Alert, FlatList, Pressable, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, Text, View } from 'react-native';
 
 import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
@@ -7,6 +7,7 @@ import { YouTubeSource } from '../sources/YouTubeSource';
 import { cancelDownloadAll, downloadAll, isDownloaded, useDownloadQueue, useDownloads } from '../store/downloads';
 import { deleteLocal, getLocal, isLocalId, renameLocal, useLocalLists } from '../store/local';
 import { BackBar } from './BackBar';
+import { choose, promptText } from './dialogs';
 import { Cover, ErrorNote, Loading, TrackRow, st } from './bits';
 import { openTrackMenu } from './sheets';
 import { nav } from './nav';
@@ -36,8 +37,8 @@ export function Collection({ id, title }: { id: string; title: string }) {
     try { setData(await YouTubeSource.playlist(id)); } catch (e: any) { setErr(e?.message || String(e)); }
   };
   useEffect(() => { void load(); }, [id, local ? lists : null]);
-  const menu = () => ActionSheetIOS.showActionSheetWithOptions({ options: ['Zmień nazwę', 'Usuń playlistę', 'Anuluj'], destructiveButtonIndex: 1, cancelButtonIndex: 2 }, (i) => {
-    if (i === 0) Alert.prompt('Nazwa playlisty', undefined, (t) => renameLocal(id, t), 'plain-text', data?.title);
+  const menu = () => choose(undefined, [{ label: 'Zmień nazwę' }, { label: 'Usuń playlistę', destructive: true }], (i) => {
+    if (i === 0) promptText('Nazwa playlisty', (t) => renameLocal(id, t), data?.title || '');
     if (i === 1) Alert.alert('Usunąć playlistę?', data?.title, [{ text: 'Anuluj', style: 'cancel' }, { text: 'Usuń', style: 'destructive', onPress: () => { deleteLocal(id); nav.back(); } }]);
   });
   return (

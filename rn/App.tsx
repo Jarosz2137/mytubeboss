@@ -21,6 +21,7 @@ import './src/store/beat';
 import './src/store/diag';
 import { SwipeBack } from './src/ui/gestures';
 import { SheetHost } from './src/ui/sheets';
+import { DialogHost } from './src/ui/dialogs';
 import { Splash } from './src/ui/Splash';
 import { Car } from './src/ui/Car';
 import { Artist } from './src/ui/screens/Artist';
@@ -88,6 +89,7 @@ function Shell() {
       <NowPlaying visible={np} onClose={() => setNp(false)} onCar={() => { setNp(false); setTimeout(() => setCar(true), 450); }} />
       <Car visible={car} onClose={() => setCar(false)} />
       <SheetHost />
+      <DialogHost />
       <Splash ready={homeReady} />
       <StatusBar style="light" />
     </View>

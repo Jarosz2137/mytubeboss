@@ -9,7 +9,8 @@ import { Platform } from 'react-native';
 
 import DripAudio from '../modules/drip-audio/src/DripAudioModule';
 
-const BASE = 'https://github.com/Jarosz2137/mytubeboss-ota/releases/download/rn-ios';
+// Each platform has its own prerelease channel (rn-ios / rn-android) and, inside it, a manifest per native runtime.
+const BASE = `https://github.com/Jarosz2137/mytubeboss-ota/releases/download/${Platform.OS === 'android' ? 'rn-android' : 'rn-ios'}`;
 type Manifest = { build: string; runtime: string; files: { path: string; name: string; size: number; sha256: string }[] };
 
 export type OtaStatus = { running: string; ready?: string; error?: string; checking?: boolean; upToDate?: boolean };
@@ -34,9 +35,10 @@ export function checkOta() {
 }
 
 async function doCheck() {
-  if (Platform.OS !== 'ios' || __DEV__) return;
+  if (__DEV__) return;
   let info;
   try { info = DripAudio.otaInfo(); } catch { return; }
+  if (!info.runtime) return; // a native build without OTA support (the first Android stub)
   if (!started) {
     started = true;
     runningBuild = info.current;
