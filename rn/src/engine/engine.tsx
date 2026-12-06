@@ -37,6 +37,12 @@ const methods: Record<string, (...a: any[]) => unknown> = {
   related: (id: string) => yt.related(id),
   warmup: () => { yt.initPlaybackWarmup(); return true; },
   coverColors: (url: string) => coverColors(url),
+  // The Teledysk tab: a song (ATV, a still image as video) plays its music video counterpart when it has one.
+  videoSource: async (id: string, isVideo?: boolean) => {
+    const cid = isVideo ? null : await yt.counterpartId(id).catch(() => null);
+    if (cid) { try { return await yt.videoSource(cid); } catch { /* the song's own video below */ } }
+    return yt.videoSource(id);
+  },
   hlsUrl: async (id: string) => { try { return await yt.hlsUrl(id); } catch (e) { const cid = await yt.counterpartId(id).catch(() => null); if (cid) return yt.hlsUrl(cid); throw e; } },
   logs: () => '',
   lyrics: (t: unknown) => getLyrics(t),

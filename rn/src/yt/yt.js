@@ -971,6 +971,39 @@ export async function streamUrl(id, mode, client) {
   return f?.url || null;
 }
 
+// Music video for the Teledysk tab, on the same signed-in session as the audio. Tried in order:
+// 1) HLS from the IOS client of the account session with its PO token on the manifest path (without
+//    it YouTube answered 400), 2) the same from the anonymous session, 3) a progressive MP4 with
+//    audio (lower quality, but plays everywhere). Returns what expo-video needs.
+export async function videoSource(id) {
+  const errs = [];
+  for (const [label, get] of [['konto', getPlayYT], ['anonim', getAnonYT]]) {
+    try {
+      const yt = await get();
+      const info = await yt.getBasicInfo(id, { client: 'IOS' });
+      let u = info.streaming_data?.hls_manifest_url;
+      if (!u) throw new Error('brak HLS (' + (info.playability_status?.status || '?') + ')');
+      const pot = label === 'konto' ? playPo?.po_token : null;
+      if (pot && !u.includes('/pot/')) u = u.replace(/\/$/, '') + '/pot/' + pot;
+      console.info('[video]', id, 'HLS', label);
+      return { url: u, headers: {}, kind: 'hls' };
+    } catch (e) { errs.push('HLS ' + label + ': ' + String(e?.message || e).slice(0, 80)); }
+  }
+  for (const [client, account] of SIGNED_CLIENTS.map((c) => [c, true]).concat(ANON_CLIENTS.map((c) => [c, false]))) {
+    try {
+      const yt = account ? await getPlayYT() : await getAnonYT();
+      const f = await yt.getStreamingData(id, { type: 'video+audio', quality: 'best', format: 'mp4', client });
+      if (!f?.url) throw new Error('brak URL');
+      const headers = {};
+      const ua = uaFor(client);
+      if (ua) headers['User-Agent'] = ua;
+      console.info('[video]', id, 'MP4', client, f.quality_label || f.itag);
+      return { url: f.url, headers, kind: 'mp4' };
+    } catch (e) { errs.push(client + ': ' + String(e?.message || e).slice(0, 60)); }
+  }
+  throw new Error('teledysk: ' + errs.join(' | '));
+}
+
 export async function hlsUrl(id) {
   const yt = await getPlayYT();
   const info = await yt.getBasicInfo(id, { client: 'IOS' });

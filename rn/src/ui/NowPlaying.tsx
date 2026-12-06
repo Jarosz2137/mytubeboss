@@ -295,7 +295,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
             <>
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
                 {panel === 'art' && (s.mode === 'video'
-                  ? <VideoPanel id={t.id} startAt={s.position} />
+                  ? <VideoPanel id={t.id} startAt={s.position} isVideo={t.kind === 'video'} />
                   : <View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>)}
                 {panel === 'lyrics' && <View style={{ flex: 1, paddingHorizontal: 24 }}><Lyrics t={t} position={s.position} accent={accent} /></View>}
                 {panel === 'queue' && (
