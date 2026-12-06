@@ -808,7 +808,7 @@ const b64urlToBytes = (t) => {
 const SABR_CLIENTS = { MWEB: { id: 2, version: '2.20260205.04.01' }, WEB: { id: 1, version: null } };
 export const sabrAudioChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChunks(id, cbs, client, signal, false);
 // The music video's picture for the Teledysk tab: the same signed-in SABR session as the audio (IOS HLS
-// and the direct-URL clients are refused now), video track only, H.264 MP4 up to 720p. The sound stays
+// and the direct-URL clients are refused now), the video track kept (H.264 MP4 up to 720p). The sound stays
 // with the audio engine.
 export const sabrVideoChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChunks(id, cbs, client, signal, true);
 const pickVideo = (formats) => {
@@ -904,7 +904,8 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     try { sabr.on('error', (e) => { sabrErr = e; }); } catch { /* */ }
     const { audioStream, videoStream, selectedFormats } = sabr.start({
       ...(video
-        ? { enabledTrackTypes: EnabledTrackTypes.VIDEO_ONLY, videoFormat: pickVideo }
+        // SABR no longer serves video alone: video + the smallest audio, the audio part is thrown away.
+        ? { enabledTrackTypes: EnabledTrackTypes.VIDEO_AND_AUDIO, videoFormat: pickVideo, audioPreferences: { container: 'mp4', quality: 'AUDIO_QUALITY_LOW' } }
         : { enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY, audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' } }),
       isPostLiveDvr: false,
       ...(snapshot ? { snapshot } : { startTimeMs }),
