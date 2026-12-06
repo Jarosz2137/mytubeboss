@@ -16,6 +16,8 @@ declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   otaInfo(): { current: string; bad: string; runtime: string; build: string; boots: number };
   otaSet(build: string, runtime: string): void;
   otaGood(): void;
+  /** Android: cap the app window's display rate (0 = the phone's maximum). Not on iOS. */
+  setFrameRate?(hz: number): void;
   setRate(rate: number): Promise<void>;
   getLevels(): number[];
   listen(): Promise<{ status: string; phrase?: string }>;

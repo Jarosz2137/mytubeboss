@@ -59,23 +59,30 @@ object DripOta {
   }
 }
 
-// The app asks for 60 Hz. Every continuous animation (scrolling titles, cover pulse, scene, wave) costs a
-// frame of work at the display rate; on 120 Hz phones that doubled the CPU for no visible gain in a music
-// app (an Exynos S20 sat at 150-230% of a core). Only this app's window; the system UI keeps its rate.
+// Display rate for the app window, chosen by JS (src/store/frameRate.ts): 0 = no preference (the phone's
+// own maximum, 120 Hz on strong phones), or a cap like 60 when frames measurably miss their budget, the
+// phone is hot or in battery saver. Only this app's window; the system UI keeps its rate.
 object DripFrameRate {
+  @Volatile var wanted = 0f
+  private var last: Activity? = null
+  fun set(hz: Float) {
+    wanted = hz
+    val a = last ?: return
+    a.runOnUiThread { apply(a) }
+  }
   fun apply(activity: Activity) {
+    last = activity
     try {
       val w = activity.window ?: return
       val lp = w.attributes
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
         val d = activity.windowManager.defaultDisplay
         val cur = d.mode
-        val m60 = d.supportedModes
+        lp.preferredDisplayModeId = if (wanted <= 0f) 0 else d.supportedModes
           .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
-          .minByOrNull { Math.abs(it.refreshRate - 60f) }
-        if (m60 != null) lp.preferredDisplayModeId = m60.modeId
+          .minByOrNull { Math.abs(it.refreshRate - wanted) }?.modeId ?: 0
       }
-      lp.preferredRefreshRate = 60f
+      lp.preferredRefreshRate = if (wanted <= 0f) 0f else wanted
       w.attributes = lp
     } catch (_: Throwable) { }
   }
@@ -96,12 +103,15 @@ object DripPerf {
     val t = m.getMetric(FrameMetrics.TOTAL_DURATION)
     frames++; totalNs += t
     if (Build.VERSION.SDK_INT >= 31) gpuNs += m.getMetric(FrameMetrics.GPU_DURATION)
-    if (t > 16_700_000L) slow++
+    val budget = if (hz > 0f) (1e9 / hz).toLong() else 16_700_000L
+    if (t > budget) slow++
   }
   fun attach(activity: Activity) {
     try {
       hz = activity.windowManager.defaultDisplay.refreshRate
       val w = activity.window ?: return
+      // The rate the display actually runs at follows our preference with a short delay.
+      w.decorView.postDelayed({ try { hz = activity.windowManager.defaultDisplay.refreshRate } catch (_: Throwable) { } }, 500)
       if (w === window) return
       try { window?.removeOnFrameMetricsAvailableListener(listener) } catch (_: Exception) { }
       w.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))

@@ -10,6 +10,7 @@ import { jsonFile } from './jsonFile';
 import { record } from './log';
 import { applyEnergy, counters, loops, renders } from './prof';
 import { skiaStats } from '../ui/skiaStats';
+import { adaptFrameRate } from './frameRate';
 
 export type Sample = { at: number; cpu: number; battery: number; charging: boolean; thermal: number; mem: number; playing: boolean; fg: boolean };
 export type Session = { id: string; start: number; samples: Sample[] };
@@ -47,7 +48,7 @@ async function sample(save: boolean) {
 // [perf]: where the CPU goes per thread, how many frames the window drew and how long they took,
 // which components re-rendered and which loops/frame callbacks are alive. Android fills threads/frames.
 let lastPerf: { at: number; threads: Record<string, number>; frames: any; skia: { frames: number; ms: number } } | null = null;
-function perfLine(d: { threads?: Record<string, number>; frames?: any }) {
+function perfLine(d: { threads?: Record<string, number>; frames?: any; thermal?: number; lowPower?: boolean }) {
   const at = Date.now() / 1000;
   const sk = { ...skiaStats.value };
   if (lastPerf && d.threads) {
@@ -63,6 +64,7 @@ function perfLine(d: { threads?: Record<string, number>; frames?: any }) {
     const lp = Object.entries(loops).filter(([, v]) => v).map(([k, v]) => `${k}×${v}`).join(', ');
     record(`[perf] threads: ${th}`);
     record(`[perf] ${fr}; ${skia}; renders: ${rr || '-'}; loops: ${lp || '-'}`);
+    if (f && pf) adaptFrameRate({ thermal: d.thermal || 0, lowPower: !!d.lowPower, frames: n, slow: f.slow - pf.slow, hz: f.hz });
   }
   for (const k of Object.keys(renders)) renders[k] = 0;
   if (d.threads) lastPerf = { at, threads: d.threads, frames: d.frames, skia: sk };

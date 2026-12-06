@@ -151,6 +151,10 @@ class DripAudioModule : Module() {
     Function("otaInfo") { DripOta.info(ctx) }
     Function("otaSet") { build: String, runtime: String -> DripOta.set(ctx, build, runtime) }
     Function("otaGood") { DripOta.good(ctx) }
+    Function("setFrameRate") { hz: Double ->
+      DripFrameRate.set(hz.toFloat())
+      appContext.currentActivity?.let { a -> a.runOnUiThread { DripFrameRate.apply(a); DripPerf.attach(a) } }
+    }
 
     Function("info") {
       val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
