@@ -5,7 +5,7 @@
 // Only text that really overflows animates (transform only, native driver); text that fits is a
 // plain <Text>.
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, AppState, Easing, Platform, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Animated, AppState, Dimensions, Easing, Platform, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 import MaskedViewRaw from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -91,17 +91,43 @@ export function Marquee(props: Props) {
   return <Line {...props} />;
 }
 
+// Only rows that are on screen scroll. A long home page or a hidden tab can hold 60+ long titles; each
+// scrolling one costs a transform update per frame (on a 120 Hz Android that was ~90% of a core).
+// One shared check every 1.5 s measures the rows that would scroll; off-screen ones (scrolled away,
+// other tab, under a layer) report nothing, so their group's clock stops when none of its rows show.
+type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+type Probe = { view: Measurable | null; set: (v: boolean) => void };
+const probes = new Set<Probe>();
+let probeTimer: ReturnType<typeof setInterval> | null = null;
+function probeAll() {
+  if (AppState.currentState !== 'active') return;
+  const { width: W, height: H } = Dimensions.get('window');
+  probes.forEach((p) => {
+    try { p.view?.measureInWindow((x: number, y: number, w: number, h: number) => p.set(w > 0 && h > 0 && x < W && x + w > 0 && y < H && y + h > 0)); } catch { /* */ }
+  });
+}
+function addProbe(p: Probe) {
+  probes.add(p);
+  if (!probeTimer) probeTimer = setInterval(probeAll, 1500);
+  setTimeout(probeAll, 300);
+  return () => { probes.delete(p); if (!probes.size && probeTimer) { clearInterval(probeTimer); probeTimer = null; } };
+}
+
 function Line({ children, style, containerStyle, onPress }: Props) {
   const g = useContext(Ctx)!;
   const key = useRef(0);
   if (!key.current) key.current = nextKey++;
   const [box, setBox] = useState(0);
   const [w, setW] = useState(0);
-  const run = box && w - box > 2 ? Math.ceil(w) : 0;
+  const fits = box && w - box > 2 ? Math.ceil(w) : 0;
+  const ref = useRef<any>(null);
+  const [onScreen, setOnScreen] = useState(false);
+  useEffect(() => { if (!fits) { setOnScreen(false); return; } return addProbe({ get view() { return ref.current; }, set: setOnScreen }); }, [fits]);
+  const run = onScreen ? fits : 0;
   useEffect(() => { g.report(key.current, run); }, [run]);
   useEffect(() => () => g.report(key.current, 0), []);
   return (
-    <View style={[{ overflow: 'hidden', alignSelf: 'stretch' }, containerStyle]} onLayout={(e) => setBox(e.nativeEvent.layout.width)}>
+    <View ref={ref} style={[{ overflow: 'hidden', alignSelf: 'stretch' }, containerStyle]} onLayout={(e) => setBox(e.nativeEvent.layout.width)}>
       {/* natural width of the text, measured off screen */}
       <View style={{ position: 'absolute', left: 0, top: 0, width: 5000, opacity: 0 }} pointerEvents="none">
         <Text style={[style, { alignSelf: 'flex-start' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{children}</Text>
