@@ -7,6 +7,7 @@ import { cancelOthers, downloadTrack } from '../engine/download';
 import { engine } from '../engine/engine';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
 import { noteDownload } from '../store/downloads';
+import { record } from '../store/log';
 import { authorOf } from '../yt/yt.js';
 import type { Track } from '../sources/MusicSource';
 
@@ -59,6 +60,7 @@ function loadIndex(i: number, autoplay = true, natural = false): Promise<void> {
   if (!t) return Promise.resolve();
   const seq = ++loadSeq;
   const delay = switchDelay(natural);
+  known = null;
   set({ mode: 'audio', index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
   void DripAudio.pause().catch(() => {});
   if (loadTimer) clearTimeout(loadTimer);
@@ -121,10 +123,10 @@ export const next = async (natural = false) => {
 };
 export const jump = (i: number) => loadIndex(i);
 export const previous = () => {
-  if (state.position > 3 || state.index <= 0) return DripAudio.seek(0);
+  if (state.position > 3 || state.index <= 0) { markSeek(0); return DripAudio.seek(0); }
   return loadIndex(state.index - 1);
 };
-export const seek = (s: number) => DripAudio.seek(s);
+export const seek = (s: number) => { markSeek(s); return DripAudio.seek(s); };
 export const toggleRepeat = () => set({ repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' });
 /** Play this right after the current track. */
 export function addNext(t: Track) {
@@ -190,18 +192,42 @@ export function shuffleRest() {
   prefetch(state.index + 1);
 }
 
+// Position guard. When the audio route changes (AirPods out/in, CarPlay, speaker) iOS stops the
+// engine before the native side reads the position, so it pauses/resumes from a stale spot, often
+// 0:00. JS keeps the last good position and puts the track back there. Real seeks are marked.
+let known: { id: string; pos: number; at: number; playing: boolean } | null = null;
+let seekAt = 0;
+function markSeek(pos: number) { seekAt = Date.now(); const t = current(); if (t) known = { id: t.id, pos, at: Date.now(), playing: state.playing }; }
+function expected() {
+  const t = current();
+  if (!known || !t || known.id !== t.id) return -1;
+  return known.pos + (known.playing ? ((Date.now() - known.at) / 1000) * (state.rate || 1) : 0);
+}
+function note(pos: number, playing: boolean) { const t = current(); if (t) known = { id: t.id, pos, at: Date.now(), playing }; }
+/** Returns the position to use: the native one, or the remembered one if the native side lost it. */
+function guard(pos: number): number {
+  const exp = expected();
+  if (exp > 5 && pos < exp - 4 && Date.now() - seekAt > 2000 && !state.loading) {
+    record(`[player] position lost ${pos.toFixed(1)} s, back to ${exp.toFixed(1)} s`);
+    void DripAudio.seek(exp).catch(() => {});
+    return exp;
+  }
+  return pos;
+}
+
 DripAudio.addListener('onState', (e) => {
-  if (e.state === 'playing') { set({ playing: true, position: e.position, duration: e.duration || state.duration }); setTimeout(syncLock, 400); }
-  else if (e.state === 'paused' || e.state === 'stopped') set({ playing: false, position: e.position });
+  if (e.state === 'playing') { const pos = guard(e.position); note(pos, true); set({ playing: true, position: pos, duration: e.duration || state.duration }); setTimeout(syncLock, 400); }
+  else if (e.state === 'paused' || e.state === 'stopped') { const pos = guard(e.position); note(pos, false); set({ playing: false, position: pos }); }
   else if (e.state === 'ended') {
     if (state.sleep === 'track') { set({ sleep: 0, playing: false }); return; }
-    if (state.repeat === 'one') { void DripAudio.seek(0).then(() => DripAudio.play()); return; }
+    if (state.repeat === 'one') { markSeek(0); void DripAudio.seek(0).then(() => DripAudio.play()); return; }
     set({ playing: false, position: e.duration }); void next(true);
   }
 });
 DripAudio.addListener('onRemote', (e) => {
   if (e.command === 'next') void next();
   else if (e.command === 'previous') void previous();
+  else if (e.command === 'seek' && typeof e.position === 'number') markSeek(e.position);
 });
 
 // Position ticks for the UI (cheap sync call, only while playing).
@@ -212,8 +238,13 @@ setInterval(() => {
   if (!state.playing) return;
   // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update,
   // but read the position every 5 s for the listening history (it used to miss all background listening).
-  if (AppState.currentState === 'active') { try { const p = DripAudio.getPosition(); set({ position: p.position }); } catch { /* module missing */ } }
-  else if (++bgCount % 10 === 0 && bgSubs.size) { try { const p = DripAudio.getPosition().position; bgSubs.forEach((f) => f(p)); } catch { /* module missing */ } }
+  if (AppState.currentState === 'active') { try { const p = guard(DripAudio.getPosition().position); note(p, true); set({ position: p }); } catch { /* module missing */ } }
+  else if (++bgCount % 4 === 0) {
+    try {
+      const p = guard(DripAudio.getPosition().position); note(p, true);
+      if (bgCount % 10 === 0) bgSubs.forEach((f) => f(p));
+    } catch { /* module missing */ }
+  }
   // Lock screen guard: something resets Now Playing to paused at a stale time while audio plays.
   // setRate with the same rate makes the native side rewrite elapsed time and rate (no audible change).
   if (++lockCount % 20 === 0) syncLock();
