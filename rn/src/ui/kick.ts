@@ -2,7 +2,7 @@
 // band curves) is read at the exact playback position, so covers hit on the beat. Light: 30 reads
 // a second, only while music plays and a cover/emblem/scene is on screen; motion is transform-only
 // on the native driver. Without an analysis it falls back to the live engine levels.
-import { Animated, AppState } from 'react-native';
+import { Animated, AppState, Platform } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
@@ -62,12 +62,18 @@ function tick() {
   k = Math.max(v, k * Math.pow(.82, fk));
   // Like Boss: covers pulse only with Beat on; the levels above still feed the wave and scenes.
   // The covers' pulse and the scenes' levels are computed on the UI thread now (beatClock.tsx).
+  // WORKAROUND(android-pulse-js): on Android the covers still pulse from here (native-driver Animated,
+  // 30/s). Reanimated 4 without ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS commits every frame to the
+  // shadow tree: the cover was re-laid out each frame (lost its rounded corners, looked like resizing).
+  if (ANDROID) { const on = st.beat; pulse.setValue(on ? cur : 1); kick.setValue(on ? k : 0); }
 }
+const ANDROID = Platform.OS === 'android';
 function sync() {
   const on = users > 0 && player.getState().playing && AppState.currentState === 'active';
   if (on && !timer) { last = 0; bassAvg = -1; fastE = 0; slowE = 0; sentPos = 0; sentCurves = undefined; timer = setInterval(tick, 33); kickOff = loopOn('kick.30Hz'); runBeatClock(true); }
   if (!on && timer) {
     clearInterval(timer); timer = null; kickOff?.(); kickOff = null; cur = 1; k = 0; levels.fill(0);
+    if (ANDROID) { Animated.spring(pulse, { toValue: 1, useNativeDriver: true }).start(); kick.setValue(0); }
     beatPos.value = { ...beatPos.value, rate: 0 };
     setTimeout(() => { if (!timer) runBeatClock(false); }, 600); // let the pulse settle to rest first
   }

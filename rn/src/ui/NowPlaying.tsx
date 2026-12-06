@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { record } from '../store/log';
 import { ActivityIndicator, Animated, Easing, FlatList, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Marquee, MarqueeGroup, OnTop, setCovered } from './Marquee';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,7 +23,8 @@ import { DiscoveryLink } from './Discovery';
 import { CardSheet } from './CardSheet';
 import { tap } from './haptics';
 import { NextIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
-import { dropFlash, useKick } from './kick';
+import { dropFlash, pulse, useKick } from './kick';
+const ANDROID = Platform.OS === 'android';
 import { beatPulse } from './beatClock';
 import { Lyrics } from './Lyrics';
 import { Grain, NpBackdrop } from './NpBackdrop';
@@ -149,7 +150,8 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   useEffect(() => { k.start(); return k.stop; }, []);
   // Bass pulse from the UI-thread beat clock (every display frame, no JS in the loop).
   const artOff = isOff('art');
-  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: artOff ? 1 : beatPulse.value }] }), [artOff]);
+  // WORKAROUND(android-pulse-js): Android pulses from JS (src/ui/kick.ts) in the sway view below.
+  const pulseStyle = useAnimatedStyle(() => (ANDROID ? {} : { transform: [{ scale: artOff ? 1 : beatPulse.value }] }), [artOff]);
   useEffect(() => { Animated.spring(big, { toValue: s.playing ? 1 : 0, useNativeDriver: true, damping: 14, stiffness: 120 }).start(); }, [s.playing]);
   // Sway back and forth without end (Boss @keyframes sway); on pause it freezes where it is.
   const animOff = isOff('anim');
@@ -213,7 +215,8 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
           <Animated.View renderToHardwareTextureAndroid style={{ alignItems: 'center', transform: [
             { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
             { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
-            { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) }] }}>
+            { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
+            { scale: ANDROID && !artOff ? pulse : 1 }] }}>
             <Reanimated.View style={[{ alignItems: 'center' }, pulseStyle]}>
             <View style={{ ...sh(c1, .55, 40, 0) }}>
               <View style={{ ...sh('#000', .7, 30, 30), borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>

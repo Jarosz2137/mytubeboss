@@ -2,7 +2,7 @@
 // swipe up (or tap) opens the player.
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef } from 'react';
-import { ActivityIndicator, Animated, PanResponder, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, PanResponder, Platform, Pressable, Text, View } from 'react-native';
 import { Marquee, MarqueeGroup } from './Marquee';
 
 import { countRender } from '../store/prof';
@@ -13,6 +13,7 @@ import { NextIcon, PrevIcon } from './icons';
 import { useKick } from './kick';
 import Reanimated, { interpolate, Extrapolation, useAnimatedStyle } from 'react-native-reanimated';
 import { beatPulse } from './beatClock';
+import { pulse } from './kick';
 import { PlayPause } from './PlayPause';
 import { C, sh } from './theme';
 import { usePlayer } from './usePlayer';
@@ -26,7 +27,7 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
   const y = useRef(new Animated.Value(0)).current;
   // Cover pulses on the beat like the player's, only with Beat on (kick.ts runs only while playing on screen).
   const k = useKick();
-  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(beatPulse.value, [1, 1.11], [1, 1.07], Extrapolation.CLAMP) }] }));
+  const pulseStyle = useAnimatedStyle(() => (ANDROID ? {} : { transform: [{ scale: interpolate(beatPulse.value, [1, 1.11], [1, 1.07], Extrapolation.CLAMP) }] }));
   useEffect(() => { if (!s.beat) return; k.start(); return () => k.stop(); }, [s.beat]);
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => g.dy < -6 && Math.abs(g.dy) > Math.abs(g.dx),
@@ -45,9 +46,10 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
         style={{ marginHorizontal: 8, marginBottom: 6, height: 64, borderRadius: 14, backgroundColor: 'rgba(36,36,42,.92)', overflow: 'hidden', ...sh('#000', .45, 15, 8) }}>
         <Image source={{ uri: t.artworkUrl }} blurRadius={40} style={{ position: 'absolute', inset: 0, opacity: .35 }} contentFit="cover" />
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 }}>
-          <Reanimated.View style={pulseStyle}>
+          {/* WORKAROUND(android-pulse-js): Android pulses from JS (src/ui/kick.ts) */}
+          <PulseBox style={pulseStyle}>
             <Cover uri={t.artworkUrl} size={46} radius={7} />
-          </Reanimated.View>
+          </PulseBox>
           <View style={{ flex: 1, minWidth: 0 }}>
             <MarqueeGroup>
             <Marquee style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>{t.title}</Marquee>
@@ -66,4 +68,10 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
       </Pressable>
     </Animated.View>
   );
+}
+
+const ANDROID = Platform.OS === 'android';
+function PulseBox({ style, children }: { style: object; children: React.ReactNode }) {
+  if (ANDROID) return <Animated.View renderToHardwareTextureAndroid style={{ transform: [{ scale: pulse.interpolate({ inputRange: [1, 1.11], outputRange: [1, 1.07], extrapolate: 'clamp' }) }] }}>{children}</Animated.View>;
+  return <Reanimated.View style={style}>{children}</Reanimated.View>;
 }
