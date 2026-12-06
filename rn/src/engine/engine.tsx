@@ -38,6 +38,7 @@ const methods: Record<string, (...a: any[]) => unknown> = {
   warmup: () => { yt.initPlaybackWarmup(); return true; },
   coverColors: (url: string) => coverColors(url),
   // The Teledysk tab: a song (ATV, a still image as video) plays its music video counterpart when it has one.
+  counterpart: (id: string) => yt.counterpartId(id).catch(() => null),
   videoSource: async (id: string, isVideo?: boolean) => {
     const cid = isVideo ? null : await yt.counterpartId(id).catch(() => null);
     if (cid) { try { return await yt.videoSource(cid); } catch { /* the song's own video below */ } }
@@ -55,8 +56,10 @@ const methods: Record<string, (...a: any[]) => unknown> = {
   analyse: async (id: string) => {
     const fn = (DripAudio as any).analyseBeat;
     if (typeof fn !== 'function') return null;
-    for (const ext of ['m4a', 'webm']) {
-      const f = new File(Paths.cache, `audio-${id}.${ext}`);
+    // The re-wrapped plain .m4a first: the SABR download is fragmented MP4, which the iOS decoder reads
+    // only partly (curves covered a few seconds, so the wave and the cover pulse stood still).
+    for (const name of [`audio-${id}.plain.m4a`, `audio-${id}.pcm.caf`, `audio-${id}.m4a`, `audio-${id}.webm`]) {
+      const f = new File(Paths.cache, name);
       if (f.exists) return fn.call(DripAudio, f.uri);
     }
     return null;

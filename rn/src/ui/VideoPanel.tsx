@@ -1,56 +1,109 @@
-// Video mode like Boss: the song's music video (HLS) in place of the cover, native controls,
-// picture-in-picture and fullscreen. Starts where the audio was; going back to audio continues
-// from the video's position.
+// Teledysk tab. The music video's picture comes over SABR on the signed-in session (the old IOS HLS path
+// is refused now), downloaded to a file and played MUTED; the sound stays with the audio engine, so the
+// lock screen, background playback and BEAT keep working. A song (audio track) shows its music video:
+// while the clip is on, the engine plays the clip's own audio (videos often have intros and skits, so
+// the song's audio would not line up), and the song's file comes back where the clip was when you leave.
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
+import { downloadTrack, downloadVideo } from '../engine/download';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
+import { record } from '../store/log';
 
 let lastVideoTime = 0;
 export const videoTime = () => lastVideoTime;
 
-type Src = { url: string; headers: Record<string, string>; kind: 'hls' | 'mp4' };
-export function VideoPanel({ id, startAt, isVideo }: { id: string; startAt: number; isVideo?: boolean }) {
+type Src = { uri: string; vid: string; swapAudio?: string };
+
+export function VideoPanel({ id, isVideo }: { id: string; startAt?: number; isVideo?: boolean }) {
   const [src, setSrc] = useState<Src | null>(null);
   const [err, setErr] = useState('');
+  const [mb, setMb] = useState(0);
   useEffect(() => {
     let live = true;
-    setSrc(null); setErr('');
-    engine.call<Src>('videoSource', id, isVideo).then((u) => live && setSrc(u)).catch((e) => live && setErr(e?.message || String(e)));
+    setSrc(null); setErr(''); setMb(0);
+    (async () => {
+      const cid = isVideo ? null : await engine.call<string | null>('counterpart', id).catch(() => null);
+      const vid = cid || id;
+      // The clip's own audio, when the clip is a different upload than the playing song.
+      const swapAudio = vid !== id ? (await downloadTrack(vid)).file : undefined;
+      const uri = await downloadVideo(vid, (b) => { if (live) setMb(b / 1048576); });
+      if (live) setSrc({ uri, vid, swapAudio });
+    })().catch((e) => { if (live) setErr(e?.message || String(e)); });
     return () => { live = false; };
   }, [id]);
-  if (err) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}><Text style={{ color: 'rgba(255,255,255,.7)', textAlign: 'center' }}>Nie ma teledysku do tego utworu.{'\n'}{err}</Text></View>;
-  if (!src) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View>;
-  return <Video src={src} startAt={startAt} />;
+  if (err) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}><Text style={{ color: 'rgba(255,255,255,.7)', textAlign: 'center' }}>Nie udało się wczytać teledysku.{'\n'}{err.slice(0, 220)}</Text></View>;
+  if (!src) return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+      <ActivityIndicator color="#fff" />
+      <Text style={{ color: 'rgba(255,255,255,.6)', fontSize: 13 }}>{mb > 0 ? `Pobieram teledysk… ${mb.toFixed(1)} MB` : 'Szukam teledysku…'}</Text>
+    </View>
+  );
+  return <Clip src={src} trackId={id} />;
 }
 
-// The clip player exists only while the Teledysk tab shows a clip and is released when it goes.
-// It never takes the lock screen: Now Playing and the remote controls stay with the audio engine,
-// and the track's info is put back when the clip closes.
-function Video({ src, startAt }: { src: Src; startAt: number }) {
-  const p = useVideoPlayer({ uri: src.url, headers: src.headers }, (pl) => {
-    pl.timeUpdateEventInterval = 0.5;
+function Clip({ src, trackId }: { src: Src; trackId: string }) {
+  const p = useVideoPlayer(src.uri, (pl) => {
+    pl.muted = true;
     pl.showNowPlayingNotification = false;
-    pl.staysActiveInBackground = true;
-    pl.currentTime = startAt;
-    void DripAudio.pause();
-    pl.play();
+    pl.staysActiveInBackground = false;
+    pl.timeUpdateEventInterval = 0.5;
   });
-  const time = useEvent(p, 'timeUpdate', { currentTime: startAt, currentLiveTimestamp: null, currentOffsetFromLive: null, bufferedPosition: 0 });
-  useEffect(() => { lastVideoTime = time?.currentTime ?? lastVideoTime; }, [time?.currentTime]);
-  useEffect(() => () => {
-    void player.seek(lastVideoTime);
-    const t = player.current();
-    if (t) void DripAudio.setNowPlaying({ title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl }).then(() => DripAudio.setRate(player.getState().rate)).catch(() => {});
+  const swapped = useRef(false);
+
+  // Clip's own audio into the engine at the same second (and the song's back on the way out).
+  useEffect(() => {
+    let gone = false;
+    (async () => {
+      if (!src.swapAudio) return;
+      const t = player.current();
+      if (!t || t.id !== trackId) return;
+      const pos = DripAudio.getPosition();
+      await DripAudio.load(src.swapAudio, { title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl });
+      if (gone) return;
+      swapped.current = true;
+      await DripAudio.seek(pos.position);
+      if (pos.playing) await DripAudio.play();
+      record(`[video] ${trackId} → clip ${src.vid} audio at ${pos.position.toFixed(1)} s`);
+    })().catch((e) => record(`[video] audio swap failed: ${e?.message || e}`));
+    return () => {
+      gone = true;
+      if (!swapped.current) return;
+      const t = player.current();
+      const st = player.getState();
+      if (!t || t.id !== trackId || st.loading) return; // the queue moved on: the next track is loading anyway
+      const pos = DripAudio.getPosition();
+      downloadTrack(trackId).then(async (d) => {
+        await DripAudio.load(d.file, { title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl });
+        await DripAudio.seek(Math.min(pos.position, Math.max(0, (t.durationSec || pos.position) - 1)));
+        if (pos.playing) await DripAudio.play();
+      }).catch(() => {});
+    };
   }, []);
+
+  // The picture follows the engine: same play/pause, re-aligned when it drifts more than 0.25 s.
+  useEffect(() => {
+    const i = setInterval(() => {
+      try {
+        const a = DripAudio.getPosition();
+        if (a.playing && !p.playing) p.play();
+        else if (!a.playing && p.playing) p.pause();
+        if (Math.abs(p.currentTime - a.position) > .25) p.currentTime = a.position;
+        lastVideoTime = a.position;
+      } catch { /* player released */ }
+    }, 500);
+    return () => clearInterval(i);
+  }, [p]);
+  const status = useEvent(p, 'statusChange', { status: p.status });
   return (
     <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 12 }}>
       <VideoView player={p} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' }}
-        nativeControls allowsPictureInPicture startsPictureInPictureAutomatically contentFit="contain" />
+        nativeControls={false} allowsPictureInPicture={false} contentFit="contain" />
+      {status?.status === 'error' && <Text style={{ color: 'rgba(255,255,255,.7)', textAlign: 'center', marginTop: 10 }}>Nie udało się odtworzyć teledysku.</Text>}
     </View>
   );
 }
