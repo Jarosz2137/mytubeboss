@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { record } from '../store/log';
 import { ActivityIndicator, Animated, Easing, FlatList, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { Marquee, MarqueeGroup } from './Marquee';
+import { Marquee, MarqueeGroup, OnTop, setCovered } from './Marquee';
 import { AppState } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -269,7 +269,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   const s = usePlayer();
   const fg = useForeground();
   // In the black box, so graphics memory samples can be read against the player being open or not.
-  useEffect(() => { record('[view] player open'); return () => record('[view] player close'); }, []);
+  useEffect(() => { record('[view] player open'); setCovered(true); return () => { setCovered(false); record('[view] player close'); }; }, []);
   const t = s.queue[s.index];
   const prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
   const pal = usePalette(t?.artworkUrl);
@@ -290,6 +290,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   return (
     <Modal visible={visible && !!t} animationType="none" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
      <CardSheet onClose={onClose} enabled={panel === 'art'}>
+     <OnTop>
       <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
         {isOff('blur') || !fg ? <View style={{ position: 'absolute', inset: 0, backgroundColor: '#000' }} /> : <FadingBackdrop uri={t?.artworkUrl} width={width} height={height} />}
         {!isOff('ambient') && <>
@@ -400,6 +401,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
           )}
         </View>
       </View>
+     </OnTop>
      </CardSheet>
      <SheetHost inPlayer c1={c1} />
     </Modal>
