@@ -435,6 +435,12 @@ async function fetchHome(filter, key) {
   return { chips, sections };
 }
 
+// Search shows music only: YouTube Music also returns plain YouTube uploads (the "Filmy" shelf, video
+// items mixed into the top result), podcasts, episodes and profiles. Songs, albums, artists and
+// playlists stay; a music video has its song version in the songs list.
+const NON_MUSIC_SHELF = /^(filmy|wideo|videos?|odcinki|episodes?|podcasty|podcasts?|profile|profiles?)$/i;
+const musicOnly = (x) => ['song', 'album', 'artist', 'playlist', 'library_artist'].includes(x.type) || /^(UC|MPRE|VL|PL|OLAK|RDCLAK)/.test(x.id || '');
+
 export async function search(q) {
   const yt = await getYT();
   const res = await yt.music.search(q);
@@ -448,10 +454,13 @@ export async function search(q) {
         top.id = top.id || ep.videoId || ep.browseId;
         top.type = ep.videoId ? 'song' : ep.browseId?.startsWith('UC') ? 'artist' : ep.browseId?.startsWith('MPRE') ? 'album' : top.type;
       }
-      const items = [top, ...sectionItems(s)].filter((x) => x && x.id);
+      const items = [top, ...sectionItems(s)].filter((x) => x && x.id && musicOnly(x));
       if (items.length) sections.push({ title: 'Najlepszy wynik', items });
     } else {
-      sections.push(...toSections([s]));
+      const [sec] = toSections([s]);
+      if (!sec || NON_MUSIC_SHELF.test(sec.title)) continue;
+      sec.items = sec.items.filter(musicOnly);
+      if (sec.items.length) sections.push(sec);
     }
   }
   return sections;
