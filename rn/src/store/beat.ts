@@ -8,10 +8,12 @@ import { b64ToBytes } from '../engine/base64';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
 import { jsonFile } from './jsonFile';
+import { record } from './log';
 import { profJob } from './prof';
 
 export type BeatInfo = { drop: number | null; bpm: number | null; structure: { duration: number; sections: { kind: string; start: number; end: number }[] } | null };
-const store = jsonFile<Record<string, BeatInfo>>('beat.json', {});
+// v2: results from before 6.12 were computed on partly-read files; analysed again.
+const store = jsonFile<Record<string, BeatInfo>>('beat2.json', {});
 const busy = new Set<string>();
 export const beatInfo = (id?: string) => (id ? store.get()[id] : undefined);
 export function useBeat(id?: string) {
@@ -28,6 +30,12 @@ export async function analyse(id: string) {
     const full = await engine.call<(BeatInfo & { env?: string; bands?: string[] }) | null>('analyse', id);
     if (full) {
       const { env, bands, ...r } = full;
+      // Curves must cover the track (50 Hz): a partly-read file gave a few seconds of data and then
+      // silence, so the visuals stood still. Such a result isn't kept (the live meter stands in).
+      const covered = env ? (env.length * 3) / 4 / 50 : 0;
+      const dur = player.getState().queue.find((t) => t.id === id)?.durationSec || (player.current()?.id === id ? player.getState().duration : 0);
+      record(`[beat] ${id} ${covered.toFixed(0)}/${dur ? dur.toFixed(0) : '?'} s, drop ${r.drop ?? '-'}, bpm ${r.bpm ? Math.round(r.bpm) : '-'}`);
+      if (dur > 20 && covered < dur * .8) return;
       if (env && bands) saveCurves(id, env, bands);
       const all = { ...store.get(), [id]: r };
       const keys = Object.keys(all);
@@ -63,7 +71,7 @@ export function motionAt(b: BeatInfo | undefined, time: number) {
 
 // Per-track curves (50 Hz): bass-hit envelope + 8 bands, like Boss keeps for its frame loop.
 export type Curves = { env: Uint8Array; bands: Uint8Array[] };
-const dir = new Directory(Paths.document, 'beat');
+const dir = new Directory(Paths.document, 'beat2');
 const mem = new Map<string, Curves>();
 function saveCurves(id: string, env: string, bands: string[]) {
   mem.set(id, { env: b64ToBytes(env), bands: bands.map(b64ToBytes) });
