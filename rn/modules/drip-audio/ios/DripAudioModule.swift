@@ -23,6 +23,11 @@ public class DripAudioModule: Module {
   private var lengthFrames: AVAudioFramePosition = 0
   private var segmentStart: AVAudioFramePosition = 0   // frame where the current segment began
   private var pausedAt: AVAudioFramePosition = 0       // position kept while paused
+  // Last position read while audio was really rendering. When iOS stops the engine (route change:
+  // AirPods, speaker, CarPlay) the render time is gone before we can read it; this is used instead
+  // of the stale pausedAt, which made pause/resume restart tracks at 0:00.
+  private var lastGoodPos: Double = 0
+  private var lockTimer: DispatchSourceTimer?
   private var generation = 0                           // ignores completions of replaced segments
   private var wired = false
   private var observersAdded = false
@@ -89,6 +94,7 @@ public class DripAudioModule: Module {
           self.lengthFrames = f.length
           self.segmentStart = 0
           self.pausedAt = 0
+          self.lastGoodPos = 0
           self.engine.disconnectNodeOutput(self.node)
           self.engine.disconnectNodeOutput(self.pitch)
           self.engine.connect(self.node, to: self.pitch, format: f.processingFormat)
@@ -330,6 +336,17 @@ public class DripAudioModule: Module {
     node.scheduleSegment(f, startingFrame: start, frameCount: count, at: nil, completionCallbackType: .dataPlayedBack) { [weak self] _ in
       DispatchQueue.main.async {
         guard let self = self, gen == self.generation else { return }
+        // iOS also calls this when it stops the engine (route change, session reset): not an end.
+        if !self.engine.isRunning || self.lastGoodPos < self.duration - 8 {
+          let at = AVAudioFramePosition(self.lastGoodPos * self.sampleRate)
+          self.generation += 1
+          self.node.stop()
+          self.pausedAt = at
+          self.schedule(from: at)
+          self.updateNowPlayingTime(rate: 0)
+          self.emit("paused")
+          return
+        }
         self.node.stop()
         self.pausedAt = self.lengthFrames
         self.updateNowPlayingTime(rate: 0)
@@ -343,8 +360,11 @@ public class DripAudioModule: Module {
   private var position: Double {
     guard file != nil else { return 0 }
     if node.isPlaying, let nt = node.lastRenderTime, let pt = node.playerTime(forNodeTime: nt) {
-      return min(duration, Double(segmentStart + pt.sampleTime) / sampleRate)
+      let p = min(duration, Double(segmentStart + pt.sampleTime) / sampleRate)
+      lastGoodPos = p
+      return p
     }
+    if node.isPlaying || !engine.isRunning, lastGoodPos > 0 { return lastGoodPos }
     return Double(pausedAt) / sampleRate
   }
 
@@ -356,8 +376,10 @@ public class DripAudioModule: Module {
     generation += 1
     node.stop()
     pausedAt = AVAudioFramePosition(pos * sampleRate)
+    lastGoodPos = pos
     schedule(from: pausedAt)
     updateNowPlayingTime(rate: 0)
+    stopLockTimer()
     if wasPlaying { emit("paused") }
   }
 
@@ -367,6 +389,7 @@ public class DripAudioModule: Module {
     generation += 1
     node.stop()
     pausedAt = AVAudioFramePosition(max(0, min(seconds, duration)) * sampleRate)
+    lastGoodPos = Double(pausedAt) / sampleRate
     schedule(from: pausedAt)
     if wasPlaying { node.play() }
     updateNowPlayingTime(rate: wasPlaying ? 1 : 0)
@@ -398,12 +421,32 @@ public class DripAudioModule: Module {
           var cur = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
           cur[MPMediaItemPropertyArtwork] = art
           MPNowPlayingInfoCenter.default().nowPlayingInfo = cur
+          self.writeNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
         }
       }.resume()
     }
   }
 
+  // While playing, the lock screen's time and rate are rewritten every 5 s, so nothing (artwork arriving
+  // late, another player touching Now Playing) can leave it frozen on pause.
+  private func startLockTimer() {
+    if lockTimer != nil { return }
+    let t = DispatchSource.makeTimerSource(queue: .main)
+    t.schedule(deadline: .now() + 5, repeating: 5, leeway: .seconds(1))
+    t.setEventHandler { [weak self] in
+      guard let self = self, self.file != nil else { return }
+      if self.node.isPlaying { self.writeNowPlayingTime(rate: 1) } else { self.stopLockTimer() }
+    }
+    lockTimer = t
+    t.resume()
+  }
+  private func stopLockTimer() { lockTimer?.cancel(); lockTimer = nil }
+
   private func updateNowPlayingTime(rate: Double) {
+    writeNowPlayingTime(rate: rate)
+    if rate > 0 { startLockTimer() } else { stopLockTimer() }
+  }
+  private func writeNowPlayingTime(rate: Double) {
     var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? nowPlaying
     info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position
     info[MPMediaItemPropertyPlaybackDuration] = duration

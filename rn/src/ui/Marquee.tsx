@@ -4,14 +4,19 @@
 // together, the shorter one stops and waits until the longest has finished, then all go again.
 // Only text that really overflows animates (transform only, native driver); text that fits is a
 // plain <Text>.
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, AppState, Easing, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+
+import MaskedViewRaw from '@react-native-masked-view/masked-view';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import { counters, isOff, useProf } from '../store/prof';
 
+// The package's class types predate React 19's JSX types.
+const MaskedView = MaskedViewRaw as unknown as React.ComponentType<{ maskElement: React.ReactElement; children?: React.ReactNode }>;
+
 const GAP = 48, SPEED = 32, MIN_LOOP = 8, HOLD = .12, FIRST_DELAY = 1800;
 
-// WORKAROUND(marquee-nomask) — no fade mask until the next IPA, docs/WORKAROUNDS.md
 // Driven by the native animation driver (a loop sent to the UI side once, no JS and no per-frame
 // shadow-tree commits like the Reanimated version, which burned ~50% CPU with a few dozen rows).
 // Everything stops while the app isn't in the foreground or when Animacje is off in the profiler.
@@ -81,7 +86,12 @@ function Line({ children, style, containerStyle, onPress }: Props) {
       <View style={{ position: 'absolute', left: 0, top: 0, width: 5000, opacity: 0 }} pointerEvents="none">
         <Text style={[style, { alignSelf: 'flex-start' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{children}</Text>
       </View>
-      {run ? <Run text={children} style={style} run={run} g={g} onPress={onPress} />
+      {run ? (
+        // Boss .mq.run: solid, fading out over the last 24 px on the right.
+        <MaskedView maskElement={<View style={{ flex: 1, flexDirection: 'row' }}><View style={{ flex: 1, backgroundColor: '#000' }} /><LinearGradient colors={['#000', 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: 24 }} /></View>}>
+          <Run text={children} style={style} run={run} g={g} onPress={onPress} />
+        </MaskedView>
+      )
         : <Text style={style} numberOfLines={1} onPress={onPress}>{children}</Text>}
     </View>
   );
