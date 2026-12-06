@@ -23,6 +23,11 @@ function detect(): { cls: Quality; why: string } {
     if (!d) return { cls: Platform.OS === 'ios' ? 'high' : 'medium', why: 'no hardware info' };
     const desc = `${d.model}, ${d.ramGB.toFixed(1)} GB, ${d.cores} cores, ${d.maxGHz.toFixed(2)} GHz, perf class ${d.perfClass}`;
     let cls: Quality = 'medium';
+    if (Platform.OS === 'ios') {
+      // iPhones: RAM tells the generations apart (3 GB and less = old, 4-6 GB = iPhone 11-14, 8 GB = recent Pro).
+      cls = d.ramGB < 3.5 ? 'low' : d.ramGB >= 7.5 ? 'high' : 'medium';
+      return { cls, why: desc };
+    }
     if (d.lowRam || d.ramGB < 4.5 || d.maxGHz < 2.0 || (d.ramGB < 6.5 && d.maxGHz < 2.4)) cls = 'low';
     else if (d.perfClass >= 33 || (d.ramGB >= 7.5 && d.maxGHz >= 3.0)) cls = 'high';
     return { cls, why: desc };
