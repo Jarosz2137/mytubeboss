@@ -237,6 +237,7 @@ public class DripAudioModule: Module {
     }
 
     AsyncFunction("setNowPlaying") { (meta: [String: Any]) -> Void in
+      self.addRemoteCommands()
       self.setNowPlayingInfo(meta)
     }.runOnQueue(.main)
 
@@ -250,10 +251,13 @@ public class DripAudioModule: Module {
 
   private func activateSession() throws {
     let s = AVAudioSession.sharedInstance()
-    // Other players in the app (expo-video) may have switched the shared session to mix with others
-    // or to movie mode; a mixable session loses the lock screen, so it is set back whenever it differs.
-    if s.category != .playback || s.mode != .default || !s.categoryOptions.isEmpty {
+    if s.category != .playback {
       try s.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
+    } else if !s.categoryOptions.isDisjoint(with: [.mixWithOthers, .duckOthers]) {
+      // expo-video switches the shared session to "mix with others" when its player is silent, and iOS then
+      // drops the app from the lock screen. Only that option is taken back: the mode (expo-video sets movie
+      // playback) is left alone, since switching it back and forth restarts the engine (audible gaps).
+      try s.setCategory(.playback, mode: s.mode, options: s.categoryOptions.subtracting([.mixWithOthers, .duckOthers]))
     }
     try s.setActive(true)
   }
@@ -460,10 +464,19 @@ public class DripAudioModule: Module {
     MPNowPlayingInfoCenter.default().nowPlayingInfo = info
   }
 
+  private var remoteTokens: [(MPRemoteCommand, Any)] = []
+  /// Registers the lock screen / Control Center commands. Called again after other modules tear theirs down:
+  /// expo-video, releasing its last player, calls removeTarget(nil) on the shared command center, which drops
+  /// every target in the app, ours included (the player then vanished from the lock screen).
   private func addRemoteCommands() {
-    if remoteAdded { return }
     remoteAdded = true
     let c = MPRemoteCommandCenter.shared()
+    remoteTokens.forEach { $0.0.removeTarget($0.1) }
+    remoteTokens = []
+    func add(_ cmd: MPRemoteCommand, _ h: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus) {
+      remoteTokens.append((cmd, cmd.addTarget(handler: h)))
+      cmd.isEnabled = true
+    }
     let send: (String, [String: Any]) -> MPRemoteCommandHandlerStatus = { [weak self] cmd, extra in
       var body: [String: Any] = ["command": cmd]
       extra.forEach { body[$0.key] = $0.value }
@@ -471,18 +484,18 @@ public class DripAudioModule: Module {
       return .success
     }
     // Play/pause act natively at once (works with the JS thread asleep), then JS is told.
-    c.playCommand.addTarget { [weak self] _ in
+    add(c.playCommand) { [weak self] _ in
       guard let self = self, self.file != nil else { return .noActionableNowPlayingItem }
       try? self.activateSession()
       if !self.engine.isRunning { try? self.engine.start() }
       self.node.play(); self.updateNowPlayingTime(rate: 1); self.emit("playing")
       return send("play", [:])
     }
-    c.pauseCommand.addTarget { [weak self] _ in
+    add(c.pauseCommand) { [weak self] _ in
       self?.pauseInternal()
       return send("pause", [:])
     }
-    c.togglePlayPauseCommand.addTarget { [weak self] _ in
+    add(c.togglePlayPauseCommand) { [weak self] _ in
       guard let self = self, self.file != nil else { return .noActionableNowPlayingItem }
       if self.node.isPlaying { self.pauseInternal(); return send("pause", [:]) }
       try? self.activateSession()
@@ -490,9 +503,9 @@ public class DripAudioModule: Module {
       self.node.play(); self.updateNowPlayingTime(rate: 1); self.emit("playing")
       return send("play", [:])
     }
-    c.nextTrackCommand.addTarget { _ in send("next", [:]) }
-    c.previousTrackCommand.addTarget { _ in send("previous", [:]) }
-    c.changePlaybackPositionCommand.addTarget { [weak self] e in
+    add(c.nextTrackCommand) { _ in send("next", [:]) }
+    add(c.previousTrackCommand) { _ in send("previous", [:]) }
+    add(c.changePlaybackPositionCommand) { [weak self] e in
       guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
       self?.seekTo(e.positionTime)
       return send("seek", ["position": e.positionTime])
