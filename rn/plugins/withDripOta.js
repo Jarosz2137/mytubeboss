@@ -1,7 +1,7 @@
 // Release builds load the downloaded OTA bundle (Documents/ota/<build>/main.jsbundle) when it was
 // built for this exact native runtime; after two launches that never reached otaGood() it falls back
 // to the bundle inside the IPA and remembers that build as bad.
-const { withAppDelegate, withAndroidManifest, AndroidConfig } = require('expo/config-plugins');
+const { withAppDelegate, withAndroidManifest, withProjectBuildGradle, AndroidConfig } = require('expo/config-plugins');
 const { runtime } = require('../scripts/runtime');
 
 const SWIFT = `
@@ -37,8 +37,19 @@ function withDripOtaAndroid(config) {
   });
 }
 
+// Android 8.0+ (API 26): the YouTube player analysis isolate (androidx.javascriptengine) needs it.
+// Expo's root project plugin keeps a minSdkVersion that is already set.
+function withMinSdk26(config) {
+  return withProjectBuildGradle(config, (c) => {
+    if (!c.modResults.contents.includes('minSdkVersion = 26')) {
+      c.modResults.contents = c.modResults.contents.replace('apply plugin: "expo-root-project"', 'ext {\n  minSdkVersion = 26\n}\n\napply plugin: "expo-root-project"');
+    }
+    return c;
+  });
+}
+
 module.exports = function withDripOta(config) {
-  config = withDripOtaAndroid(config);
+  config = withMinSdk26(withDripOtaAndroid(config));
   return withAppDelegate(config, (c) => {
     let src = c.modResults.contents;
     const from = 'return Bundle.main.url(forResource: "main", withExtension: "jsbundle")';
