@@ -2,7 +2,7 @@
 // Up Next, skipping what's already queued. Swipe down (or tap outside / ×) to close.
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { engine } from '../engine/engine';
@@ -14,6 +14,7 @@ import { SwipeDown } from './gestures';
 import { PlusIcon } from './icons';
 import { C } from './theme';
 
+const SHOWN = 6;
 const cache = new Map<string, { at: number; tracks: Track[] }>();
 export async function discover(id: string, refresh = false): Promise<Track[]> {
   const c = cache.get(id);
@@ -91,7 +92,9 @@ export function DiscoverySheet({ seed, onClose, c1 = '#666' }: { seed: Track | n
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={C.sub} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><Path d="M20 7v5h-5M20 12a8 8 0 1 0-3 6" /></Svg>
                 </Pressable>
               </View>
-              <ScrollView style={{ flexGrow: 0 }} showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScrollEndDrag={(e) => { if (e.nativeEvent.contentOffset.y < -45) onClose(); }}>
+              {/* Featured + 5 fit on screen without scrolling (a scroll list fought the swipe-down gesture);
+                  "Odtwórz miks" still plays the whole set. */}
+              <View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1, borderColor: `${c1}59`, borderRadius: 15, padding: 10, backgroundColor: `${c1}24` }}>
                   <Pressable onPress={() => play(0)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <Cover uri={items[0].artworkUrl} size={58} radius={9} />
@@ -100,7 +103,7 @@ export function DiscoverySheet({ seed, onClose, c1 = '#666' }: { seed: Track | n
                   </Pressable>
                   <Pressable onPress={() => next(items[0])} style={{ width: 36, height: 40, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Dodaj polecany utwór jako następny"><PlusIcon color={C.sub} size={20} /></Pressable>
                 </View>
-                {items.slice(1).map((t, i) => (
+                {items.slice(1, SHOWN).map((t, i) => (
                   <View key={t.id} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 61, gap: 5, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,.06)' }}>
                     <Pressable onPress={() => play(i + 1)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                       <Cover uri={t.artworkUrl} size={44} radius={7} />
@@ -109,7 +112,7 @@ export function DiscoverySheet({ seed, onClose, c1 = '#666' }: { seed: Track | n
                     <Pressable onPress={() => next(t)} style={{ width: 36, height: 40, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Zagraj następnie ${t.title}`}><PlusIcon color={C.sub} size={20} /></Pressable>
                   </View>
                 ))}
-              </ScrollView>
+              </View>
               <Pressable onPress={() => play(0)} style={{ marginTop: 12, minHeight: 48, borderRadius: 13, backgroundColor: `${c1}33`, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 }}>
                 <PlayTri /><Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }}>Odtwórz miks</Text><Text style={{ color: C.sub, fontSize: 12 }}>{items.length} utworów</Text>
               </Pressable>
