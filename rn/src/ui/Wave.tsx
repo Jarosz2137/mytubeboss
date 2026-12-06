@@ -8,7 +8,6 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { skiaStats, visualFrameMs } from './skiaStats';
-import { beatLevels } from './beatClock';
 import { loopOn } from '../store/prof';
 
 import { levels, useKick } from './kick';
@@ -28,7 +27,9 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
   useEffect(() => {
     if (!playing) return;
     k.start();
-        return () => { k.stop(); };
+    const i = setInterval(() => { if (AppState.currentState === 'active') lv.value = levels.slice(); }, 33);
+    const off = loopOn('wave.levels30Hz');
+    return () => { clearInterval(i); k.stop(); off(); };
   }, [playing]);
   useEffect(() => loopOn('wave.frameCallback'), []);
   const lastT = useSharedValue(0);
@@ -37,7 +38,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     'worklet';
     if (f.timestamp - lastT.value < visualFrameMs.value - 1) return; // 30 fps cap (see Scene)
     lastT.value = f.timestamp;
-    const now = f.timestamp, L = beatLevels.value, p = play.value, cur = lvl.value, mid = (N - 1) / 2;
+    const now = f.timestamp, L = lv.value, p = play.value, cur = lvl.value, mid = (N - 1) / 2;
     let moving = false;
     const next = cur.slice();
     for (let j = 0; j < N; j++) {

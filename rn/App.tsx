@@ -20,7 +20,6 @@ import './src/store/history';
 import './src/store/beat';
 import './src/store/diag';
 import { StackView } from './src/ui/Stack';
-import { BeatClock } from './src/ui/beatClock';
 import { SheetHost } from './src/ui/sheets';
 import { DialogHost } from './src/ui/dialogs';
 import { Splash } from './src/ui/Splash';
@@ -56,7 +55,6 @@ function Shell() {
   const top = stack[stack.length - 1];
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: ins.top }}>
-      <BeatClock />
       <EngineHost />
       <MinterHost />
       <StackView stack={stack} base={<>
