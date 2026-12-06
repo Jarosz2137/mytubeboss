@@ -311,7 +311,11 @@ export function hq(url, size = 1200) {
   if (!url) return '';
   if (url.startsWith('//')) url = 'https:' + url;
   if (/googleusercontent\.com|ggpht\.com/.test(url)) {
-    return url.replace(/=w\d+-h\d+[^&?#]*$/, `=w${size}-h${size}-l90-rj`).replace(/=s\d+[^&?#]*$/, `=s${size}`);
+    // Size suffix anywhere before an optional query (some URLs carry ?… after it and kept their 60 px size).
+    if (/=w\d+-h\d+/.test(url)) return url.replace(/=w\d+-h\d+[^&?#]*/, `=w${size}-h${size}-l90-rj`);
+    if (/=s\d+/.test(url)) return url.replace(/=s\d+[^&?#]*/, `=s${size}`);
+    // No size suffix: ask for one (the default is small).
+    if (/lh3\.googleusercontent\.com\/[^=?#]+$/.test(url)) return `${url}=w${size}-h${size}-l90-rj`;
   }
   return url;
 }
@@ -319,7 +323,10 @@ export function hq(url, size = 1200) {
 export function bestThumb(n, size) {
   const list = findThumbs(n);
   if (!list.length) return '';
-  const best = [...list].sort((a, b) => (b.width || 0) - (a.width || 0))[0];
+  // Widest first; among equals prefer 16:9 frames over 4:3 ones with black bars (hqdefault/sddefault),
+  // which looked cut off once cropped to a square cover.
+  const bars = (u) => /\/(hq|sd|mq)?default\.jpg/.test(u || '');
+  const best = [...list].sort((a, b) => (b.width || 0) - (a.width || 0) || (bars(a.url) ? 1 : 0) - (bars(b.url) ? 1 : 0))[0];
   return hq(best.url, size);
 }
 
