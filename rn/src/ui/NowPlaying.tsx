@@ -289,7 +289,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   const W = Math.min(width, 560) - 48;
   return (
     <Modal visible={visible && !!t} animationType="none" onRequestClose={onClose} presentationStyle="overFullScreen" transparent>
-     <CardSheet onClose={onClose} enabled={panel === 'art' && s.mode !== 'video'}>
+     <CardSheet onClose={onClose} enabled={panel === 'art'}>
       <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
         {isOff('blur') || !fg ? <View style={{ position: 'absolute', inset: 0, backgroundColor: '#000' }} /> : <FadingBackdrop uri={t?.artworkUrl} width={width} height={height} />}
         {!isOff('ambient') && <>

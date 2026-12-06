@@ -60,18 +60,23 @@ function Clip({ src, trackId }: { src: Src; trackId: string }) {
     let gone = false;
     (async () => {
       if (!src.swapAudio) return;
+      // The song itself may still be loading (track just switched with the tab open): swap after it.
+      for (let i = 0; i < 120 && player.getState().loading && !gone; i++) await new Promise((r) => setTimeout(r, 250));
       const t = player.current();
-      if (!t || t.id !== trackId) return;
+      if (gone || !t || t.id !== trackId || player.getState().loading) return;
       const pos = DripAudio.getPosition();
       await DripAudio.load(src.swapAudio, { title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl });
       if (gone) return;
       swapped.current = true;
       await DripAudio.seek(pos.position);
+      // Only now: the load itself can fire a stray end for the replaced file, which must stay a false end.
+      setTimeout(() => { if (!gone) player.setClipAudio(true); }, 1500);
       if (pos.playing) await DripAudio.play();
       record(`[video] ${trackId} → clip ${src.vid} audio at ${pos.position.toFixed(1)} s`);
     })().catch((e) => record(`[video] audio swap failed: ${e?.message || e}`));
     return () => {
       gone = true;
+      player.setClipAudio(false);
       if (!swapped.current) return;
       const t = player.current();
       const st = player.getState();
