@@ -806,7 +806,17 @@ const b64urlToBytes = (t) => {
   return u;
 };
 const SABR_CLIENTS = { MWEB: { id: 2, version: '2.20260205.04.01' }, WEB: { id: 1, version: null } };
-export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal) {
+export const sabrAudioChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChunks(id, cbs, client, signal, false);
+// The music video's picture for the Teledysk tab: the same signed-in SABR session as the audio (IOS HLS
+// and the direct-URL clients are refused now), video track only, H.264 MP4 up to 720p. The sound stays
+// with the audio engine.
+export const sabrVideoChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChunks(id, cbs, client, signal, true);
+const pickVideo = (formats) => {
+  const ok = formats.filter((f) => /video\/mp4/.test(f.mimeType || '') && /avc1/.test(f.mimeType || '') && (f.height || 0) <= 720);
+  const pool = ok.length ? ok : formats.filter((f) => /video\/mp4/.test(f.mimeType || ''));
+  return pool.sort((a, b) => (b.height || 0) - (a.height || 0) || (b.bitrate || 0) - (a.bitrate || 0))[0];
+};
+async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal, video = false) {
   const check = () => checkAbort(signal);
   check();
   let yt = await getPlayYT();
@@ -833,7 +843,7 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
   const c = yt.session.context.client;
   let cfg = { serverAbrStreamingUrl: first.serverAbrStreamingUrl, videoPlaybackUstreamerConfig: first.videoPlaybackUstreamerConfig };
   let meta = null, bytes = 0, sps = '';
-  const durationMsTotal = Number(sd.adaptive_formats?.find((f) => f.mime_type?.startsWith('audio/mp4'))?.approx_duration_ms) || 0;
+  const durationMsTotal = Number(sd.adaptive_formats?.find((f) => f.mime_type?.startsWith(video ? 'video/mp4' : 'audio/mp4'))?.approx_duration_ms) || 0;
 
   // Each SABR response is read to the end, then handed over as a finished body. Expo's streamed body
   // did not report its end, so every request hung until the 25 s watchdog (~20 s of audio per cut).
@@ -893,18 +903,20 @@ export async function sabrAudioChunks(id, { onMeta, onChunk, onProgress } = {}, 
     try { sabr.on('trackStateUpdate', (tc) => { const b = tc?.buffered; if (Number.isFinite(b) && b > bufferedMs) bufferedMs = b; }); } catch { /* */ }
     try { sabr.on('error', (e) => { sabrErr = e; }); } catch { /* */ }
     const { audioStream, videoStream, selectedFormats } = sabr.start({
-      enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY,
-      audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' },
+      ...(video
+        ? { enabledTrackTypes: EnabledTrackTypes.VIDEO_ONLY, videoFormat: pickVideo }
+        : { enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY, audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' } }),
       isPostLiveDvr: false,
       ...(snapshot ? { snapshot } : { startTimeMs }),
     });
     if (!meta) {
-      const fmt = selectedFormats?.audioFormat;
-      meta = { mime: fmt?.mimeType || 'audio/mp4; codecs="mp4a.40.2"', durationMs: Number(fmt?.approxDurationMs) || durationMsTotal };
+      const fmt = video ? selectedFormats?.videoFormat : selectedFormats?.audioFormat;
+      meta = { mime: fmt?.mimeType || (video ? 'video/mp4' : 'audio/mp4; codecs="mp4a.40.2"'), durationMs: Number(fmt?.approxDurationMs) || durationMsTotal, height: fmt?.height || 0 };
       onMeta?.(meta);
     }
-    if (videoStream) (async () => { const r = videoStream.getReader(); try { for (;;) { const { done } = await r.read(); if (done) break; } } finally { try { r.releaseLock(); } catch { /* */ } } })().catch(() => {});
-    const reader = audioStream.getReader();
+    const other = video ? audioStream : videoStream;
+    if (other) (async () => { const r = other.getReader(); try { for (;;) { const { done } = await r.read(); if (done) break; } } finally { try { r.releaseLock(); } catch { /* */ } } })().catch(() => {});
+    const reader = (video ? videoStream : audioStream).getReader();
     const abort = () => { Promise.resolve(sabr.abort()).catch(() => {}); reader.cancel().catch(() => {}); };
     signal?.addEventListener('abort', abort, { once: true });
     if (signal?.aborted) abort();

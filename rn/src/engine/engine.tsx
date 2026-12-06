@@ -38,6 +38,7 @@ const methods: Record<string, (...a: any[]) => unknown> = {
   warmup: () => { yt.initPlaybackWarmup(); return true; },
   coverColors: (url: string) => coverColors(url),
   // The Teledysk tab: a song (ATV, a still image as video) plays its music video counterpart when it has one.
+  counterpart: (id: string) => yt.counterpartId(id).catch(() => null),
   videoSource: async (id: string, isVideo?: boolean) => {
     const cid = isVideo ? null : await yt.counterpartId(id).catch(() => null);
     if (cid) { try { return await yt.videoSource(cid); } catch { /* the song's own video below */ } }

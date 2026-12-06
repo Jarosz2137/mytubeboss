@@ -34,7 +34,7 @@ import { C, fmt, sh } from './theme';
 import { openArtistOf } from './open';
 import { PlayPause } from './PlayPause';
 import { usePlayer } from './usePlayer';
-import { VideoPanel, videoTime } from './VideoPanel';
+import { VideoPanel } from './VideoPanel';
 import { Wave } from './Wave';
 
 const mixHex = (a: string, b: string, k: number) => {
@@ -304,7 +304,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: .7, height: 46, justifyContent: 'center', paddingBottom: 5 }}><RouteButton size={30} tint="rgba(255,255,255,.62)" /></View>
             <ConsoleKey d={D.song} label="Utwór" on={s.mode === 'audio'} onPress={() => {
-              if (s.mode === 'video') { tap(); player.setMode('audio'); setTimeout(() => { void player.seek(videoTime()); void player.toggle(); }, 300); }
+              if (s.mode === 'video') { tap(); player.setMode('audio'); }
             }} />
             <ConsoleKey d={D.video} label="Teledysk" on={s.mode === 'video'} onPress={() => { if (s.mode !== 'video') { tap(); setPanel('art'); player.setMode('video'); } }} />
             <ConsoleKey d={D.beat} label="Beat" on={s.beat} onPress={() => { tap(); player.toggleBeat(); }} />
