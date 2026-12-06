@@ -64,10 +64,14 @@ function perfLine(d: { threads?: Record<string, number>; frames?: any; thermal?:
     const lp = Object.entries(loops).filter(([, v]) => v).map(([k, v]) => `${k}×${v}`).join(', ');
     record(`[perf] threads: ${th}`);
     record(`[perf] ${fr}; ${skia}; renders: ${rr || '-'}; loops: ${lp || '-'}`);
-    if (f && pf) adaptFrameRate({ thermal: d.thermal || 0, lowPower: !!d.lowPower, frames: n, slow: f.slow - pf.slow, hz: f.hz });
+    
+  }
+  if (lastPerf) {
+    const f = d.frames, pf = lastPerf.frames, n = f && pf ? f.n - pf.n : 0;
+    adaptFrameRate({ thermal: d.thermal || 0, lowPower: !!d.lowPower, frames: n, slow: n ? f.slow - pf.slow : 0, meanMs: n ? (f.totalMs - pf.totalMs) / n : 0, hz: f?.hz || 0 });
   }
   for (const k of Object.keys(renders)) renders[k] = 0;
-  if (d.threads) lastPerf = { at, threads: d.threads, frames: d.frames, skia: sk };
+  lastPerf = { at, threads: d.threads || {}, frames: d.frames, skia: sk };
 }
 
 void sample(true);

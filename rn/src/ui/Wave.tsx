@@ -7,7 +7,7 @@ import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
-import { skiaStats } from './skiaStats';
+import { skiaStats, visualFrameMs } from './skiaStats';
 import { loopOn } from '../store/prof';
 
 import { levels, useKick } from './kick';
@@ -36,7 +36,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
   const prevPic = useSharedValue<SkPicture | null>(null);
   useFrameCallback((f) => {
     'worklet';
-    if (f.timestamp - lastT.value < 32) return; // 30 fps cap (see Scene)
+    if (f.timestamp - lastT.value < visualFrameMs.value - 1) return; // 30 fps cap (see Scene)
     lastT.value = f.timestamp;
     const now = f.timestamp, L = lv.value, p = play.value, cur = lvl.value, mid = (N - 1) / 2;
     let moving = false;

@@ -8,7 +8,7 @@ import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
 import { AppState, StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
-import { skiaStats } from './skiaStats';
+import { skiaStats, visualFrameMs } from './skiaStats';
 import { loopOn } from '../store/prof';
 
 import { levels, useKick } from './kick';
@@ -182,7 +182,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   useFrameCallback((f) => {
     'worklet';
     // Boss draws at the display rate; 30 fps is plenty for these scenes and halves the GPU/CPU work on 120 Hz.
-    if (f.timestamp - lastT.value < 32) return;
+    if (f.timestamp - lastT.value < visualFrameMs.value - 1) return;
     const dtMs = Math.min(50, lastT.value ? f.timestamp - lastT.value : 16);
     lastT.value = f.timestamp;
     const play = playSV.value;

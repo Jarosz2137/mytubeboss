@@ -1,29 +1,53 @@
-// Adaptive display rate (Android; iOS manages ProMotion itself and drops to 60 Hz in Low Power Mode).
-// By default the app gets the phone's maximum (120 Hz on strong phones). It drops to 60 Hz when frames
-// measurably miss their budget (over 15% of frames late in a 30 s window), the phone is warm or in
-// battery saver, and goes back to the maximum after 2 minutes cool and smooth at 60.
+// Render budget. Three profiles, chosen from measurements, never faster than the screen can show:
+//   high   - screen at its maximum (120 Hz on strong phones), visualisations at 60 fps
+//   normal - screen at 60 Hz, visualisations at 60 fps
+//   low    - screen at 60 Hz (the UI stays responsive), visualisations (Skia scene, wave) at 30 fps
+// Inputs per 30 s window: share of late frames and mean frame time against the current frame budget
+// (Android frame metrics), thermal state and battery saver (both platforms).
+// Hysteresis: one step down at once on a bad window (heat goes straight to low), but at most one step
+// per minute; one step up only after 4 good windows in a row (2 min) and 2 min since the last change.
+// iOS has no window frame metrics here and manages ProMotion itself; heat/Low Power still move the
+// visualisations between 60 and 30 fps there.
 import { Platform } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
+import { visualFrameMs } from '../ui/skiaStats';
 import { record } from './log';
 
-let capped = false, since = Date.now();
+type Profile = 'high' | 'normal' | 'low';
+const ORDER: Profile[] = ['low', 'normal', 'high'];
+let profile: Profile = 'normal', changedAt = 0, good = 0;
 
-function set(cap: boolean, why: string) {
-  if (cap === capped) return;
-  capped = cap; since = Date.now();
-  try { DripAudio.setFrameRate?.(cap ? 60 : 0); } catch { /* older binary */ }
-  record(`[fps] ${cap ? '60 Hz' : 'max Hz'} (${why})`, true);
+function apply(p: Profile, why: string) {
+  if (p === profile) return;
+  profile = p; changedAt = Date.now(); good = 0;
+  try { DripAudio.setFrameRate?.(p === 'high' ? 0 : 60); } catch { /* older binary */ }
+  visualFrameMs.value = p === 'low' ? 33 : 16;
+  record(`[fps] ${p} (${why})`, true);
+}
+apply('high', 'start'); // first window decides; on weak or hot phones it steps down within a minute
+
+/** Called with each 30 s [perf] window. frames/slow/meanMs/hz are 0 where the platform has no metrics. */
+export function adaptFrameRate(o: { thermal: number; lowPower: boolean; frames: number; slow: number; meanMs: number; hz: number }) {
+  const now = Date.now();
+  const metrics = Platform.OS === 'android' && o.frames > 60;
+  const budget = o.hz > 0 ? 1000 / o.hz : 16.7;
+  const late = metrics ? o.slow / o.frames : 0;
+  const tight = metrics && (late > .15 || o.meanMs > budget * .85);
+  const easy = (!metrics || (late < .03 && o.meanMs < budget * .5)) && o.thermal === 0 && !o.lowPower;
+  const canHigh = Platform.OS === 'android' && o.hz > 75 || profile === 'high';
+  const idx = ORDER.indexOf(profile);
+  const sinceChange = now - changedAt;
+
+  if (o.thermal >= 2) return apply('low', 'heat');
+  if ((o.thermal === 1 || o.lowPower) && profile === 'high') return apply('normal', o.lowPower ? 'battery saver' : 'warm');
+  if (tight && idx > 0 && sinceChange > 60000) return apply(ORDER[idx - 1], `${Math.round(late * 100)}% late, ${o.meanMs.toFixed(1)}/${budget.toFixed(1)} ms`);
+  good = easy ? good + 1 : 0;
+  if (good >= 4 && sinceChange > 120000 && idx < 2) {
+    const up = ORDER[idx + 1];
+    if (up === 'high' && !canHigh) return;
+    apply(up, 'headroom back');
+  }
 }
 
-/** Called with each 30 s [perf] window. */
-export function adaptFrameRate(o: { thermal: number; lowPower: boolean; frames: number; slow: number; hz: number }) {
-  if (Platform.OS !== 'android') return;
-  const lateShare = o.frames > 60 ? o.slow / o.frames : 0;
-  if (o.thermal >= 1) return set(true, 'heat');
-  if (o.lowPower) return set(true, 'battery saver');
-  if (!capped && o.hz > 75 && lateShare > .15) return set(true, `${Math.round(lateShare * 100)}% late frames at ${Math.round(o.hz)} Hz`);
-  if (capped && Date.now() - since > 120000 && lateShare < .03) set(false, 'cool and smooth');
-}
-
-export const frameRateCapped = () => capped;
+export const renderProfile = () => profile;
