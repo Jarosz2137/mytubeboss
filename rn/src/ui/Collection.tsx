@@ -4,6 +4,7 @@ import { ActionSheetIOS, Alert, FlatList, Pressable, Text, View } from 'react-na
 import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
 import { YouTubeSource } from '../sources/YouTubeSource';
+import { cancelDownloadAll, downloadAll, isDownloaded, useDownloadQueue, useDownloads } from '../store/downloads';
 import { deleteLocal, getLocal, isLocalId, renameLocal, useLocalLists } from '../store/local';
 import { BackBar } from './BackBar';
 import { Cover, ErrorNote, Loading, TrackRow, st } from './bits';
@@ -18,6 +19,17 @@ export function Collection({ id, title }: { id: string; title: string }) {
   const nowId = usePlayer((s) => s.queue[s.index]?.id);
   const local = isLocalId(id);
   const lists = useLocalLists();
+  const dq = useDownloadQueue(id);
+  useDownloads(); // re-render when a track finishes downloading
+  const playable = (data?.tracks || []).filter((t) => !t.kind || t.kind === 'song' || t.kind === 'video');
+  const have = playable.filter((t) => isDownloaded(t.id)).length;
+  const allHere = playable.length > 0 && have === playable.length;
+  const dlLabel = dq.progress ? `${dq.progress.done}/${dq.progress.total}` : dq.queued ? 'W kolejce' : allHere ? 'Pobrane' : 'Pobierz';
+  const onDl = () => {
+    if (dq.progress || dq.queued) { Alert.alert('Przerwać pobieranie?', undefined, [{ text: 'Nie', style: 'cancel' }, { text: 'Przerwij', style: 'destructive', onPress: () => cancelDownloadAll(id) }]); return; }
+    if (allHere) return;
+    downloadAll(id, playable);
+  };
   const load = async () => {
     setErr('');
     if (local) { const l = getLocal(id); setData(l ? { title: l.title, subtitle: `${l.tracks.length} utw. · w telefonie`, artworkUrl: l.tracks[0]?.artworkUrl, tracks: l.tracks } : null); return; }
@@ -45,6 +57,10 @@ export function Collection({ id, title }: { id: string; title: string }) {
                 <Pressable style={[st.btn, { backgroundColor: C.card }]} disabled={!data.tracks.length}
                   onPress={() => { const q = [...data.tracks].sort(() => Math.random() - .5); void player.playQueue(q, 0); }}>
                   <Text style={[st.btnT, { color: C.text }]}>Losowo</Text>
+                </Pressable>
+                <Pressable style={[st.btn, { backgroundColor: C.card }]} disabled={!playable.length} onPress={onDl}
+                  accessibilityLabel={allHere ? 'Wszystkie utwory są pobrane' : 'Pobierz całą playlistę na telefon'}>
+                  <Text style={[st.btnT, { color: allHere ? '#7ee2a8' : C.text }]}>{dlLabel}</Text>
                 </Pressable>
               </View>
             </View>}

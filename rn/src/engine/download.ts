@@ -77,10 +77,13 @@ export function downloadTrack(id: string, onProgress?: (bytes: number) => void):
   return promise;
 }
 
+/** Tracks a "download playlist" is fetching: a skip in the player doesn't cancel them. */
+export const keepDownloading = new Set<string>();
+
 /** Stop every download except the given tracks (called on each skip). */
 export function cancelOthers(keep: string[]) {
   for (const [id, j] of inflight) {
-    if (keep.includes(id)) continue;
+    if (keep.includes(id) || keepDownloading.has(id)) continue;
     inflight.delete(id);
     j.ctrl.abort();
     console.info('[download] cancelled', id);

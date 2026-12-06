@@ -2,6 +2,8 @@
 import { File } from 'expo-file-system';
 import { useEffect, useState } from 'react';
 
+import { downloadTrack, keepDownloading } from '../engine/download';
+
 import type { Track } from '../sources/MusicSource';
 import { jsonFile } from './jsonFile';
 
@@ -44,4 +46,44 @@ export function downloadInfo(id: string) {
   const e = store.get().find((x) => x.t.id === id);
   if (!e || !alive(e)) return null;
   try { const f = new File(e.file); return { size: f.size || 0, ext: e.file.split('.').pop() || '' }; } catch { return null; }
+}
+
+// "Pobierz" on a playlist or album: one track at a time, kept for good (pinned). Skips what's already
+// downloaded, keeps going after a failed track and reports progress to the screen that started it.
+type Q = { key: string; total: number; done: number; failed: number };
+let queue: { key: string; tracks: Track[] }[] = [];
+let state: Q | null = null;
+const qsubs = new Set<(q: Q | null) => void>();
+const qset = (q: Q | null) => { state = q; qsubs.forEach((f) => f(q)); };
+let running = false;
+async function runQueue() {
+  if (running) return;
+  running = true;
+  try {
+    while (queue.length) {
+      const job = queue[0];
+      const todo = job.tracks.filter((t) => !isDownloaded(t.id));
+      qset({ key: job.key, total: job.tracks.length, done: job.tracks.length - todo.length, failed: 0 });
+      let failed = 0;
+      for (const t of todo) {
+        if (!queue.includes(job)) break; // cancelled
+        keepDownloading.add(t.id);
+        try { const d = await downloadTrack(t.id); pinDownload(t, d.file); } catch { failed++; }
+        finally { keepDownloading.delete(t.id); }
+        if (state) qset({ ...state, done: state.done + 1, failed });
+      }
+      queue = queue.filter((j) => j !== job);
+    }
+  } finally { running = false; qset(null); }
+}
+export function downloadAll(key: string, tracks: Track[]) {
+  if (queue.some((j) => j.key === key)) return;
+  queue.push({ key, tracks: tracks.filter((t) => !t.kind || t.kind === 'song' || t.kind === 'video') });
+  void runQueue();
+}
+export function cancelDownloadAll(key: string) { queue = queue.filter((j) => j.key !== key); if (state?.key === key) qset(null); }
+export function useDownloadQueue(key: string) {
+  const [q, setQ] = useState<Q | null>(state?.key === key ? state : null);
+  useEffect(() => { const f = (x: Q | null) => setQ(x?.key === key ? x : null); qsubs.add(f); return () => { qsubs.delete(f); }; }, [key]);
+  return { progress: q, queued: queue.some((j) => j.key === key) };
 }
