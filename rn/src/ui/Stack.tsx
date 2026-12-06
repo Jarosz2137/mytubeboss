@@ -14,6 +14,9 @@ const PARALLAX = .3;
 export function StackView({ base, stack, render }: { base: React.ReactNode; stack: Screen[]; render: (s: Screen) => React.ReactNode }) {
   const w = Dimensions.get('window').width;
   const xs = useRef(new Map<string, Animated.Value>()).current;
+  // Always an animated node, never a plain 0: on Android, swapping a native-driven transform for a plain
+  // number leaves the last native value on the view (home stayed shifted 30% left after going back).
+  const rest = useRef(new Animated.Value(0)).current;
   const keyOf = (s: Screen, i: number) => `${i}:${s.type}:${s.id}`;
   const keys = stack.map(keyOf);
   // Values for new screens start off screen; values of popped screens are dropped.
@@ -40,7 +43,7 @@ export function StackView({ base, stack, render }: { base: React.ReactNode; stac
   // Parallax of whatever is under screen i (the base for i = 0), driven by screen i's own x.
   const under = (i: number) => {
     const above = i + 1 < depth ? xs.get(keys[i + 1]) : null;
-    return above ? above.interpolate({ inputRange: [0, w], outputRange: [-w * PARALLAX, 0], extrapolate: 'clamp' }) : 0;
+    return above ? above.interpolate({ inputRange: [0, w], outputRange: [-w * PARALLAX, 0], extrapolate: 'clamp' }) : rest;
   };
   // The screen underneath darkens a little while the one above covers it (iOS), instead of a costly shadow.
   const dimOf = (i: number) => {
@@ -48,7 +51,7 @@ export function StackView({ base, stack, render }: { base: React.ReactNode; stac
     return above ? above.interpolate({ inputRange: [0, w], outputRange: [.35, 0], extrapolate: 'clamp' }) : 0;
   };
   const baseDim = depth ? xs.get(keys[0])!.interpolate({ inputRange: [0, w], outputRange: [.35, 0], extrapolate: 'clamp' }) : 0;
-  const baseShift = depth ? xs.get(keys[0])!.interpolate({ inputRange: [0, w], outputRange: [-w * PARALLAX, 0], extrapolate: 'clamp' }) : 0;
+  const baseShift = depth ? xs.get(keys[0])!.interpolate({ inputRange: [0, w], outputRange: [-w * PARALLAX, 0], extrapolate: 'clamp' }) : rest;
   return (
     <View style={{ flex: 1 }}>
       <Animated.View style={{ flex: 1, display: depth <= 1 ? 'flex' : 'none', transform: [{ translateX: baseShift }] }}>
