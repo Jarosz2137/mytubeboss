@@ -33,6 +33,8 @@ object DripPlayer {
   var onNext: (() -> Unit)? = null
   var onPrevious: (() -> Unit)? = null
   var onSeek: ((Double) -> Unit)? = null
+  // The current JS runtime's player listener (replaced when a new runtime starts).
+  var moduleListener: Player.Listener? = null
 
   private val main = Handler(Looper.getMainLooper())
   private val tick = object : Runnable {

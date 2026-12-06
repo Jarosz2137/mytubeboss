@@ -56,9 +56,16 @@ class DripAudioModule : Module() {
 
   private fun player() = DripPlayer.get(ctx)
 
+  // The player outlives the JS runtime (an OTA reload or a reopened app starts a new one in the same
+  // process). An event sent through a module of a runtime that is gone throws, and that came back as
+  // "DripAudio.play rejected"; so sends never throw, and each new module replaces the old one's listener.
+  private fun send(name: String, body: Map<String, Any?>) {
+    try { sendEvent(name, body) } catch (e: Exception) { android.util.Log.w("DripAudio", "event $name dropped: ${e.message}") }
+  }
+
   private fun emit(state: String) {
     DripPlayer.snapshot()
-    sendEvent("onState", mapOf("state" to state, "position" to DripPlayer.position, "duration" to DripPlayer.duration))
+    send("onState", mapOf("state" to state, "position" to DripPlayer.position, "duration" to DripPlayer.duration))
   }
 
   // Binding a controller starts the MediaSessionService: notification + lock screen while playing.
@@ -76,10 +83,11 @@ class DripAudioModule : Module() {
   private fun addListener() {
     if (listenerAdded) return
     listenerAdded = true
-    DripPlayer.onNext = { sendEvent("onRemote", mapOf("command" to "next")) }
-    DripPlayer.onPrevious = { sendEvent("onRemote", mapOf("command" to "previous")) }
-    DripPlayer.onSeek = { s -> sendEvent("onRemote", mapOf("command" to "seek", "position" to s)) }
-    player().addListener(object : Player.Listener {
+    DripPlayer.onNext = { send("onRemote", mapOf("command" to "next")) }
+    DripPlayer.onPrevious = { send("onRemote", mapOf("command" to "previous")) }
+    DripPlayer.onSeek = { s -> send("onRemote", mapOf("command" to "seek", "position" to s)) }
+    DripPlayer.moduleListener?.let { player().removeListener(it) }
+    val l = object : Player.Listener {
       override fun onPlaybackStateChanged(state: Int) {
         when (state) {
           Player.STATE_READY -> pendingLoad?.let { p ->
@@ -92,7 +100,7 @@ class DripAudioModule : Module() {
           Player.STATE_ENDED -> {
             DripPlayer.snapshot()
             DripPlayer.position = DripPlayer.duration
-            sendEvent("onState", mapOf("state" to "ended", "position" to DripPlayer.duration, "duration" to DripPlayer.duration))
+            send("onState", mapOf("state" to "ended", "position" to DripPlayer.duration, "duration" to DripPlayer.duration))
           }
           else -> {}
         }
@@ -111,7 +119,9 @@ class DripAudioModule : Module() {
         }
         emit("paused")
       }
-    })
+    }
+    DripPlayer.moduleListener = l
+    player().addListener(l)
   }
 
   private fun meta(m: Map<String, Any?>?): MediaMetadata {
