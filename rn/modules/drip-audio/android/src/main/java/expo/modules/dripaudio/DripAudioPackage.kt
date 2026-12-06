@@ -1,8 +1,12 @@
 package expo.modules.dripaudio
 
+import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
 import expo.modules.core.interfaces.Package
+import expo.modules.core.interfaces.ReactActivityLifecycleListener
 import expo.modules.core.interfaces.ReactNativeHostHandler
 import java.io.File
 
@@ -51,7 +55,36 @@ object DripOta {
   }
 }
 
+// The app asks for 60 Hz. Every continuous animation (scrolling titles, cover pulse, scene, wave) costs a
+// frame of work at the display rate; on 120 Hz phones that doubled the CPU for no visible gain in a music
+// app (an Exynos S20 sat at 150-230% of a core). Only this app's window; the system UI keeps its rate.
+object DripFrameRate {
+  fun apply(activity: Activity) {
+    try {
+      val w = activity.window ?: return
+      val lp = w.attributes
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val d = activity.windowManager.defaultDisplay
+        val cur = d.mode
+        val m60 = d.supportedModes
+          .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+          .minByOrNull { Math.abs(it.refreshRate - 60f) }
+        if (m60 != null) lp.preferredDisplayModeId = m60.modeId
+      }
+      lp.preferredRefreshRate = 60f
+      w.attributes = lp
+    } catch (_: Throwable) { }
+  }
+}
+
 class DripAudioPackage : Package {
+  override fun createReactActivityLifecycleListeners(activityContext: Context?): List<ReactActivityLifecycleListener> = listOf(
+    object : ReactActivityLifecycleListener {
+      override fun onCreate(activity: Activity, savedInstanceState: Bundle?) { DripFrameRate.apply(activity) }
+      override fun onResume(activity: Activity) { DripFrameRate.apply(activity) }
+    }
+  )
+
   override fun createReactNativeHostHandlers(context: Context): List<ReactNativeHostHandler> = listOf(
     object : ReactNativeHostHandler {
       override fun getJSBundleFile(useDeveloperSupport: Boolean): String? =
