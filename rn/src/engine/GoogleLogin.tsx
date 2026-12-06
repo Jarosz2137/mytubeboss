@@ -3,13 +3,15 @@
 // (HttpOnly included) and hand the youtube.com session to the engine. Nothing leaves the phone.
 import CookieManager from '@react-native-cookies/cookies';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 const START = 'https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue=https%3A%2F%2Fmusic.youtube.com%2F';
 // Google's passive sign-in for YouTube: copies the Google session to youtube.com (SetSID).
 const HANDOFF = 'https://accounts.google.com/ServiceLogin?service=youtube&passive=true&uilel=3&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F';
 // Google refuses sign-in in obvious embedded browsers; look like Safari, as Boss did.
+// Google refuses sign-in in embedded browsers it recognises; each platform shows its own normal browser.
+const CHROME_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 const SAFARI_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 // Passkeys can't work here (no keychain access), so hide WebAuthn and Google offers the password.
 const NO_PASSKEY = `(() => { try {
@@ -90,7 +92,7 @@ export function GoogleLogin({ visible, onDone, onCancel }: Props) {
           <WebView
             ref={web}
             source={{ uri: url }}
-            userAgent={SAFARI_UA}
+            userAgent={Platform.OS === 'android' ? CHROME_UA : SAFARI_UA}
             sharedCookiesEnabled
             thirdPartyCookiesEnabled
             injectedJavaScriptBeforeContentLoaded={NO_PASSKEY}

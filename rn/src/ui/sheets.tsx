@@ -18,6 +18,7 @@ import { isPinned, togglePin } from '../store/pins';
 import { Cover } from './bits';
 import { DiscoverySheet } from './Discovery';
 import { SwipeDown } from './gestures';
+import { promptText } from './dialogs';
 import { C, fmt } from './theme';
 
 type Req = { kind: 'menu' | 'add' | 'discovery'; t: Track; fromPlayer?: boolean; inList?: { id: string; index: number } };
@@ -157,7 +158,7 @@ function AddSheet({ t, close }: { t: Track; close: () => void }) {
       ) : (
         <ScrollView style={{ flexGrow: 0, maxHeight: 420 }} onScrollEndDrag={(e) => { if (e.nativeEvent.contentOffset.y < -45) close(); }}>
           {item('new', <Ico d="M12 5v14M5 12h14" color={C.accent} size={22} />, 'Nowa playlista', null, () => {
-            Alert.prompt('Nowa playlista', 'Nazwa playlisty', (n) => { if (!n?.trim()) return; const l = createLocal(n); add(l.id, l.title); }, 'plain-text', 'Moja playlista');
+            promptText('Nowa playlista', (n) => { const l = createLocal(n); add(l.id, l.title); }, 'Moja playlista', 'Nazwa playlisty', 'Utwórz');
           }, C.accent)}
           {lists.map((l) => item(l.id, <Cover uri={l.tracks[0]?.artworkUrl} size={44} radius={6} />, l.title, `${l.tracks.length} utw.`, () => add(l.id, l.title), '#fff', l.tracks.some((x) => x.id === t.id)))}
         </ScrollView>
