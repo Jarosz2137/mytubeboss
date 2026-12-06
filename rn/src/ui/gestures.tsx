@@ -1,5 +1,4 @@
-// Gestures without native libraries (OTA-safe): swipe down to close a sheet, swipe from the left
-// edge to go back, like iOS. Movement is transform-only on the native driver.
+// Gestures without native libraries (OTA-safe): swipe down to close a sheet (the edge swipe back lives in Stack.tsx). Movement is transform-only on the native driver.
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { Animated, BackHandler, Dimensions, PanResponder, type ViewStyle } from 'react-native';
 import { sh } from './theme';
@@ -47,29 +46,5 @@ export function SwipeDown({ onClose, children, style, both, capture, slide, card
         ...(card ? [{ scale: y.interpolate({ inputRange: [-H, 0, H], outputRange: [.94, 1, .94], extrapolate: 'clamp' }) }] : [])] },
         card ? { borderRadius: 36, overflow: 'hidden' } : null, style]}>{children}</Animated.View>
     </CloseCtx.Provider>
-  );
-}
-
-export function SwipeBack({ onBack, children }: { onBack: () => void; children: React.ReactNode }) {
-  const x = useRef(new Animated.Value(0)).current;
-  const w = Dimensions.get('window').width;
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, g) => g.x0 < 32 && g.dx > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2,
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderMove: (_, g) => x.setValue(Math.max(0, g.dx)),
-    onPanResponderRelease: (_, g) => {
-      if (g.dx > w * .33 || g.vx > .8) Animated.timing(x, { toValue: w, duration: 180, useNativeDriver: true }).start(() => onBack());
-      else Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 2 }).start();
-    },
-    onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(),
-  }), [onBack, x, w]);
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onBack(); return true; });
-    return () => sub.remove();
-  }, [onBack]);
-  return (
-    <Animated.View {...pan.panHandlers} style={{ position: 'absolute', inset: 0, transform: [{ translateX: x }], ...sh('#000', .5, 16) }}>
-      {children}
-    </Animated.View>
   );
 }

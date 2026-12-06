@@ -317,10 +317,10 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
                 {/* The clip stays mounted (hidden, paused) under the queue and lyrics: unmounting would swap the clip's audio back to the song's. */}
                 {s.mode === 'video' && <View style={{ flex: 1, display: panel === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} startAt={s.position} isVideo={t.kind === 'video'} visible={panel === 'art'} /></View>}
-                {panel === 'art' && s.mode !== 'video' && <View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>}
-                {panel === 'lyrics' && <View style={{ flex: 1, paddingHorizontal: 24 }}><Lyrics t={t} position={s.position} accent={accent} /></View>}
+                {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></FadeIn>}
+                {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><Lyrics t={t} position={s.position} accent={accent} /></FadeIn>}
                 {panel === 'queue' && (
-                  <FlatList data={s.queue} keyExtractor={(q, i) => q.id + i} initialScrollIndex={Math.max(0, s.index - 1)} getItemLayout={(_, i) => ({ length: 64, offset: 64 * i, index: i })}
+                  <FadeIn style={{ flex: 1 }}><FlatList data={s.queue} keyExtractor={(q, i) => q.id + i} initialScrollIndex={Math.max(0, s.index - 1)} getItemLayout={(_, i) => ({ length: 64, offset: 64 * i, index: i })}
                     ListHeaderComponent={<Text style={{ color: '#fff', fontSize: 20, fontWeight: '800', paddingHorizontal: 24, marginVertical: 8 }}>Kolejka</Text>}
                     renderItem={({ item, index }) => (
                       <Pressable onPress={() => { tap(); void player.jump(index); }} style={({ pressed }) => ({ height: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, opacity: index < s.index ? .45 : 1, backgroundColor: pressed ? 'rgba(255,255,255,.08)' : index === s.index ? 'rgba(255,255,255,.07)' : 'transparent' })}>
@@ -333,7 +333,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                         </View>
                       </Pressable>
                     )}
-                    ListFooterComponent={s.radio ? <ActivityIndicator color="#fff" style={{ margin: 16 }} /> : undefined} />
+                    ListFooterComponent={s.radio ? <ActivityIndicator color="#fff" style={{ margin: 16 }} /> : undefined} /></FadeIn>
                 )}
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 16, marginTop: 14 }}>
@@ -406,4 +406,11 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
      <SheetHost inPlayer c1={c1} />
     </Modal>
   );
+}
+
+/** Player panels (cover, lyrics, queue) fade in when switched instead of popping in (native driver, once). */
+function FadeIn({ style, children }: { style?: any; children: React.ReactNode }) {
+  const o = useRef(new Animated.Value(0)).current;
+  useEffect(() => { Animated.timing(o, { toValue: 1, duration: 180, useNativeDriver: true }).start(); }, []);
+  return <Animated.View style={[style, { opacity: o }]}>{children}</Animated.View>;
 }

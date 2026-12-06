@@ -10,8 +10,13 @@ const set = (s: typeof state) => { state = s; subs.forEach((f) => f()); };
 export const nav = {
   tab: (tab: Tab) => set({ tab, stack: state.tab === tab ? [] : [] }),
   open: (sc: Screen) => set({ ...state, stack: [...state.stack, sc] }),
-  back: () => set({ ...state, stack: state.stack.slice(0, -1) }),
+  /** Back with the slide-out (the stack view animates, then pops). */
+  back: () => { if (popAnim) popAnim(); else nav.pop(); },
+  /** Pop right away (after the animation). */
+  pop: () => set({ ...state, stack: state.stack.slice(0, -1) }),
 };
+let popAnim: (() => void) | null = null;
+export const setPopAnim = (f: (() => void) | null) => { popAnim = f; };
 export function useNav() {
   const [, force] = useState(0);
   useEffect(() => { const f = () => force((n) => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []);

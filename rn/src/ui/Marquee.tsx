@@ -30,18 +30,22 @@ function useForeground() {
   return fg;
 }
 
-// The full player covers the screen: rows under it (home shelves, lists, mini player) stop scrolling.
-// Groups inside the player say so with <OnTop>.
-let covered = false;
-const coverSubs = new Set<(c: boolean) => void>();
-export function setCovered(c: boolean) { covered = c; coverSubs.forEach((f) => f(c)); }
-const TopCtx = createContext(false);
-export const OnTop = ({ children }: { children: ReactNode }) => <TopCtx.Provider value>{children}</TopCtx.Provider>;
+// Only the layer on top scrolls: tabs (level 0) stop under an opened screen, opened screens (1, 2, …)
+// under the next one, everything under the full player (level 1000). Groups take their level from <Layer>.
+let playerOpen = false, depth = 0;
+const coverLevel = () => (playerOpen ? 1000 : depth);
+const coverSubs = new Set<(c: number) => void>();
+const emitCover = () => { const c = coverLevel(); coverSubs.forEach((f) => f(c)); };
+export function setCovered(c: boolean) { playerOpen = c; emitCover(); }
+export function setStackDepth(d: number) { depth = d; emitCover(); }
+const LevelCtx = createContext(0);
+export const Layer = ({ level, children }: { level: number; children: ReactNode }) => <LevelCtx.Provider value={level}>{children}</LevelCtx.Provider>;
+export const OnTop = ({ children }: { children: ReactNode }) => <Layer level={1000}>{children}</Layer>;
 function useVisible() {
-  const top = useContext(TopCtx);
-  const [c, setC] = useState(covered);
-  useEffect(() => { if (top) return; coverSubs.add(setC); setC(covered); return () => { coverSubs.delete(setC); }; }, [top]);
-  return top || !c;
+  const level = useContext(LevelCtx);
+  const [c, setC] = useState(coverLevel());
+  useEffect(() => { coverSubs.add(setC); setC(coverLevel()); return () => { coverSubs.delete(setC); }; }, []);
+  return level >= c;
 }
 
 export function MarqueeGroup({ children }: { children: ReactNode }) {

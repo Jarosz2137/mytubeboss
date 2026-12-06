@@ -19,7 +19,7 @@ import { checkOta } from './src/ota';
 import './src/store/history';
 import './src/store/beat';
 import './src/store/diag';
-import { SwipeBack } from './src/ui/gestures';
+import { StackView } from './src/ui/Stack';
 import { SheetHost } from './src/ui/sheets';
 import { DialogHost } from './src/ui/dialogs';
 import { Splash } from './src/ui/Splash';
@@ -57,23 +57,18 @@ function Shell() {
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: ins.top }}>
       <EngineHost />
       <MinterHost />
-      <View style={{ flex: 1 }}>
-        <View style={{ flex: 1, display: tab === 'home' && !top ? 'flex' : 'none' }}><Home ready={ready} active={tab === 'home' && !top && !np} onLoaded={() => setHomeReady(true)} /></View>
-        <View style={{ flex: 1, display: tab === 'search' && !top ? 'flex' : 'none' }}><Search /></View>
-        <View style={{ flex: 1, display: tab === 'library' && !top ? 'flex' : 'none' }}><Library ready={ready} active={tab === 'library' && !top && !np} /></View>
-        {top && (
-          <SwipeBack key={top.type + top.id + stack.length} onBack={nav.back}>
-            <View style={{ flex: 1, backgroundColor: C.bg }}>
-              {top.type === 'collection' && <Collection id={top.id} title={top.title} />}
-              {top.type === 'artist' && <Artist id={top.id} />}
-              {top.type === 'downloads' && <Downloads />}
-              {top.type === 'dripped' && <Dripped />}
-              {top.type === 'dna' && <MusicDNA />}
-              {top.type === 'diag' && <Diagnostics />}
-            </View>
-          </SwipeBack>
-        )}
-      </View>
+      <StackView stack={stack} base={<>
+        <View style={{ flex: 1, display: tab === 'home' ? 'flex' : 'none' }}><Home ready={ready} active={tab === 'home' && !top && !np} onLoaded={() => setHomeReady(true)} /></View>
+        <View style={{ flex: 1, display: tab === 'search' ? 'flex' : 'none' }}><Search /></View>
+        <View style={{ flex: 1, display: tab === 'library' ? 'flex' : 'none' }}><Library ready={ready} active={tab === 'library' && !top && !np} /></View>
+      </>} render={(sc) => (<>
+        {sc.type === 'collection' && <Collection id={sc.id} title={sc.title} />}
+        {sc.type === 'artist' && <Artist id={sc.id} />}
+        {sc.type === 'downloads' && <Downloads />}
+        {sc.type === 'dripped' && <Dripped />}
+        {sc.type === 'dna' && <MusicDNA />}
+        {sc.type === 'diag' && <Diagnostics />}
+      </>)} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: ins.bottom, backgroundColor: 'rgba(14,14,16,.94)' }}>
         <MiniPlayer onOpen={() => setNp(true)} />
         <View style={{ flexDirection: 'row', borderTopWidth: .5, borderTopColor: C.line }}>
