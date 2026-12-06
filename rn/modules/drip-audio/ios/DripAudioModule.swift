@@ -62,6 +62,16 @@ public class DripAudioModule: Module {
       UserDefaults.standard.set(0, forKey: "dripOta.boots")
     }
 
+    // Hardware for the graphics class (src/store/quality.ts). iOS doesn't expose core clocks; RAM tells
+    // the generations apart well enough (4 GB iPhone 11 = medium, 8 GB Pro = high).
+    Function("deviceInfo") { () -> [String: Any] in
+      var u = utsname(); uname(&u)
+      let model = withUnsafePointer(to: &u.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }
+      return ["ramGB": Double(ProcessInfo.processInfo.physicalMemory) / 1073741824.0,
+              "cores": ProcessInfo.processInfo.activeProcessorCount,
+              "maxGHz": 3.0, "perfClass": 0, "lowRam": false, "model": "Apple " + model]
+    }
+
     Function("info") { () -> [String: Any] in
       return [
         "engine": "AVAudioEngine",
