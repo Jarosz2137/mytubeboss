@@ -83,7 +83,7 @@ function Blob({ color, size, style, dur, delay }: { color: string; size: number;
     return () => { clearTimeout(timer); a.stop(); };
   }, [animOff]);
   return (
-    <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: size, height: size, opacity: .55, transform: [
+    <Animated.View pointerEvents="none" renderToHardwareTextureAndroid style={[{ position: 'absolute', width: size, height: size, opacity: .55, transform: [
       { translateX: t.interpolate({ inputRange: [0, .33, .66, 1], outputRange: [0, size * .12, -size * .1, 0] }) },
       { translateY: t.interpolate({ inputRange: [0, .33, .66, 1], outputRange: [0, -size * .08, size * .1, 0] }) },
       { scale: t.interpolate({ inputRange: [0, .33, .66, 1], outputRange: [1, 1.15, .9, 1] }) }] }, style]}>
@@ -191,7 +191,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   const side = width * .54;
   const sideCover = (tr: typeof t, left: boolean) => tr && (
     <Reanimated.View style={[{ position: 'absolute', left: left ? -width * .32 : width * .74, width: side, ...sh('#000', .5, 20, 18) }, left ? leftStyle : rightStyle]}>
-      <Animated.View style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }] }}>
+      <Animated.View renderToHardwareTextureAndroid style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }] }}>
         <Pressable onPress={() => go(left ? 1 : -1)}><Cover uri={tr.artworkUrl} size={side} radius={10} /></Pressable>
       </Animated.View>
     </Reanimated.View>
@@ -202,7 +202,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
         {sideCover(prev, true)}
         {sideCover(nxt, false)}
         <Reanimated.View style={[{ alignItems: 'center', zIndex: 2 }, coverMove]}>
-          <Animated.View style={{ alignItems: 'center', transform: [
+          <Animated.View renderToHardwareTextureAndroid style={{ alignItems: 'center', transform: [
             { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
             { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
             { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
@@ -241,7 +241,7 @@ function FadingBackdrop({ uri, width, height }: { uri?: string; width: number; h
   return (
     <>
       {!!layers.prev && <View style={{ position: 'absolute', inset: 0 }}><NpBackdrop uri={layers.prev} width={width} height={height} /></View>}
-      <Animated.View style={{ position: 'absolute', inset: 0, opacity: a }}><NpBackdrop uri={layers.cur} width={width} height={height} /></Animated.View>
+      <Animated.View renderToHardwareTextureAndroid style={{ position: 'absolute', inset: 0, opacity: a }}><NpBackdrop uri={layers.cur} width={width} height={height} /></Animated.View>
     </>
   );
 }

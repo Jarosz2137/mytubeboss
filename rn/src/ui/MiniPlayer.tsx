@@ -40,7 +40,7 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
         style={{ marginHorizontal: 8, marginBottom: 6, height: 64, borderRadius: 14, backgroundColor: 'rgba(36,36,42,.92)', overflow: 'hidden', ...sh('#000', .45, 15, 8) }}>
         <Image source={{ uri: t.artworkUrl }} blurRadius={40} style={{ position: 'absolute', inset: 0, opacity: .35 }} contentFit="cover" />
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 }}>
-          <Animated.View style={{ transform: [{ scale: pulse.interpolate({ inputRange: [1, 1.11], outputRange: [1, 1.07], extrapolate: 'clamp' }) }] }}>
+          <Animated.View renderToHardwareTextureAndroid style={{ transform: [{ scale: pulse.interpolate({ inputRange: [1, 1.11], outputRange: [1, 1.07], extrapolate: 'clamp' }) }] }}>
             <Cover uri={t.artworkUrl} size={46} radius={7} />
           </Animated.View>
           <View style={{ flex: 1, minWidth: 0 }}>
