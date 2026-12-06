@@ -19,16 +19,33 @@ type Profile = 'high' | 'normal' | 'low';
 const ORDER: Profile[] = ['low', 'normal', 'high'];
 let profile: Profile = 'normal', changedAt = 0, good = 0;
 
+// Screen refresh lock. On Android the screen is left at the system rate by default: the Exynos 990
+// (Galaxy S20) lowers its GPU clocks in 60 Hz mode (GFXBench Aztec: 20 fps at 120 Hz, 12 fps at 60 Hz),
+// so forcing 60 Hz there can make frames slower, not faster. The profiles then only throttle our own
+// visualisations. The 60 Hz lock stays as a Diagnostics switch for an A/B check per phone.
+let lock60 = Platform.OS !== 'android';
+const lockSubs = new Set<() => void>();
+export const screenLock60 = () => lock60;
+export const onScreenLock = (f: () => void) => { lockSubs.add(f); return () => { lockSubs.delete(f); }; };
+const pushScreen = () => { try { DripAudio.setFrameRate?.(lock60 && profile !== 'high' ? 60 : 0); } catch { /* older binary */ } };
+export function toggleScreenLock60() {
+  lock60 = !lock60; changedAt = Date.now(); good = 0;
+  pushScreen();
+  record(`[fps] screen ${lock60 ? 'locked 60 Hz' : 'system rate'} (diagnostics)`, true);
+  lockSubs.forEach((f) => f());
+}
+
 function apply(p: Profile, why: string) {
   if (p === profile) return;
   profile = p; changedAt = Date.now(); good = 0;
-  try { DripAudio.setFrameRate?.(p === 'high' ? 0 : 60); } catch { /* older binary */ }
+  pushScreen();
   visualFrameMs.value = p === 'low' ? 33 : 16;
-  record(`[fps] ${p} (${why})`, true);
+  record(`[fps] ${p} (${why}; screen ${lock60 ? 'locked 60 Hz' : 'system rate'})`, true);
 }
 // The graphics quality (device class or the user's choice) is the ceiling; measurements only go below it.
 const ceiling = (): Profile => ({ high: 'high', medium: 'normal', low: 'low' } as const)[quality()];
 apply(ceiling(), 'start');
+pushScreen();
 onQuality(() => apply(ceiling(), 'graphics setting'));
 
 /** Called with each 30 s [perf] window. frames/slow/meanMs/hz are 0 where the platform has no metrics. */

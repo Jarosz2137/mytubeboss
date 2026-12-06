@@ -1,5 +1,6 @@
 // Power diagnostics screen: live CPU of the app, battery, heat, memory, and every session's averages
 // (CPU %, battery % per hour while not charging, share of time in the background / playing).
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Share, Text, View } from 'react-native';
 
 import { engine } from '../../engine/engine';
@@ -7,6 +8,7 @@ import { clearLogs, getLogs, incidentList } from '../../store/log';
 import { EFFECTS, isOff, profStats, profReport, profToggle, restoreEffects, toggleEffect, useProf } from '../../store/prof';
 
 import { summarize, useDiag } from '../../store/diag';
+import { onScreenLock, renderProfile, screenLock60, toggleScreenLock60 } from '../../store/frameRate';
 import { BackBar } from '../BackBar';
 import { BigTitle } from '../BigTitle';
 import { C } from '../theme';
@@ -27,6 +29,8 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 export function Diagnostics() {
   const { live, session, sessions } = useDiag();
   const prof = useProf();
+  const [, bump] = useState(0);
+  useEffect(() => onScreenLock(() => bump((n) => n + 1)), []);
   const btn = (label: string, onPress: () => void, on = false) => (
     <Pressable key={label} onPress={onPress} style={({ pressed }) => ({ paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10, borderWidth: .5, borderColor: on ? '#fff' : 'rgba(255,255,255,.15)', backgroundColor: on ? 'rgba(255,255,255,.14)' : pressed ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.05)' })}>
       <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>{label}</Text>
@@ -93,6 +97,8 @@ export function Diagnostics() {
             {EFFECTS.map(([k, label]) => btn(`${label}: ${isOff(k) ? 'WYŁ' : 'WŁ'}`, () => toggleEffect(k), isOff(k)))}
           </View>
           {btn('Przywróć efekty', restoreEffects)}
+          <Text style={{ color: C.sub, fontSize: 12 }}>Odświeżanie ekranu (profil: {renderProfile()}). Test A/B: po minucie w każdym trybie, potem Kopiuj logi:</Text>
+          {btn(screenLock60() ? 'Ekran: zablokowany 60 Hz' : 'Ekran: systemowy', toggleScreenLock60, screenLock60())}
         </View>
 
         <Text style={{ color: '#fff', fontSize: 19, fontWeight: '700', marginTop: 14 }}>Logi i incydenty</Text>
