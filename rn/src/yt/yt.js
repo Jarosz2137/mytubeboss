@@ -905,7 +905,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     const { audioStream, videoStream, selectedFormats } = sabr.start({
       ...(video
         // SABR no longer serves video alone: video + the smallest audio, the audio part is thrown away.
-        ? { enabledTrackTypes: EnabledTrackTypes.VIDEO_AND_AUDIO, videoFormat: pickVideo, audioPreferences: { container: 'mp4', quality: 'AUDIO_QUALITY_LOW' } }
+        ? { enabledTrackTypes: EnabledTrackTypes.VIDEO_AND_AUDIO, videoFormat: pickVideo, audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' } }
         : { enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY, audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' } }),
       isPostLiveDvr: false,
       ...(snapshot ? { snapshot } : { startTimeMs }),
