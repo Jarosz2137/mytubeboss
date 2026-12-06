@@ -814,7 +814,9 @@ export const sabrVideoChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChu
 const pickVideo = (formats) => {
   const ok = formats.filter((f) => /video\/mp4/.test(f.mimeType || '') && /avc1/.test(f.mimeType || '') && (f.height || 0) <= 720);
   const pool = ok.length ? ok : formats.filter((f) => /video\/mp4/.test(f.mimeType || ''));
-  return pool.sort((a, b) => (b.height || 0) - (a.height || 0) || (b.bitrate || 0) - (a.bitrate || 0))[0];
+  // 30 fps over 60 (half the decode work and file size for a small panel), then the tallest, then the leanest.
+  const fps = (f) => ((f.fps || 30) > 30 ? 1 : 0);
+  return pool.sort((a, b) => fps(a) - fps(b) || (b.height || 0) - (a.height || 0) || (a.bitrate || 0) - (b.bitrate || 0))[0];
 };
 async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal, video = false) {
   const check = () => checkAbort(signal);
@@ -912,7 +914,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     });
     if (!meta) {
       const fmt = video ? selectedFormats?.videoFormat : selectedFormats?.audioFormat;
-      meta = { mime: fmt?.mimeType || (video ? 'video/mp4' : 'audio/mp4; codecs="mp4a.40.2"'), durationMs: Number(fmt?.approxDurationMs) || durationMsTotal, height: fmt?.height || 0 };
+      meta = { mime: fmt?.mimeType || (video ? 'video/mp4' : 'audio/mp4; codecs="mp4a.40.2"'), durationMs: Number(fmt?.approxDurationMs) || durationMsTotal, height: fmt?.height || 0, fps: fmt?.fps || 0 };
       onMeta?.(meta);
     }
     const other = video ? audioStream : videoStream;
