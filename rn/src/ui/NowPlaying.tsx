@@ -227,11 +227,21 @@ export function NowPlaying(props: { visible: boolean; onClose: () => void; onCar
   return props.visible && has ? <OpenPlayer {...props} /> : null;
 }
 
-// True while the app is on screen. Full-screen Skia layers (backdrop, grain, scene) are unmounted in
-// the background, so their GPU textures go instead of piling up across foreground/background trips.
+// False once the app has been in the background for a while. Full-screen Skia layers (backdrop, grain,
+// scene) are unmounted then, so their GPU textures can go. Each remount builds new surfaces and Skia
+// keeps the old ones cached (+~25 MB per trip in the logs), so short trips (lock/unlock, Control
+// Center, a quick app switch, the 'inactive' flicker) keep the layers: nothing draws in the background.
 function useForeground() {
-  const [fg, setFg] = useState(AppState.currentState === 'active');
-  useEffect(() => { const sub = AppState.addEventListener('change', (st) => setFg(st === 'active')); return () => sub.remove(); }, []);
+  const [fg, setFg] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (t) { clearTimeout(t); t = null; }
+      if (st === 'background') t = setTimeout(() => setFg(false), 30000);
+      else if (st === 'active') setFg(true);
+    });
+    return () => { sub.remove(); if (t) clearTimeout(t); };
+  }, []);
   return fg;
 }
 
