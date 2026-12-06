@@ -61,12 +61,14 @@ function perfLine(d: { threads?: Record<string, number>; frames?: any; thermal?:
     const f = d.frames, pf = lastPerf.frames;
     const n = f && pf ? f.n - pf.n : 0;
     const fr = f && pf ? `${(n / dt).toFixed(0)} fps @${Math.round(f.hz)} Hz, ${n ? ((f.totalMs - pf.totalMs) / n).toFixed(1) : 0} ms/frame, gpu ${n ? ((f.gpuMs - pf.gpuMs) / n).toFixed(1) : 0} ms, slow ${f.slow - pf.slow}` : '';
+    // Per-frame ms by stage (Android): UI thread = anim/layout/draw, RenderThread = sync/cmd/swap.
+    const stg = f?.stages && pf?.stages && n ? Object.keys(f.stages).map((k) => [k, (f.stages[k] - (pf.stages[k] || 0)) / n] as [string, number]).filter(([, v]) => v >= .1).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' ') : '';
     const skn = sk.frames - lastPerf.skia.frames;
     const skia = skn ? `skia ${(skn / dt).toFixed(0)}/s ${((sk.ms - lastPerf.skia.ms) / skn).toFixed(1)} ms` : 'skia 0';
     const rr = Object.entries(renders).filter(([, v]) => v).map(([k, v]) => `${k} ${(v / dt).toFixed(1)}/s`).join(', ');
     const lp = Object.entries(loops).filter(([, v]) => v).map(([k, v]) => `${k}×${v}`).join(', ');
     record(`[perf] threads: ${th}`);
-    record(`[perf] ${fr}; ${skia}; renders: ${rr || '-'}; loops: ${lp || '-'}`);
+    record(`[perf] ${fr}${stg ? ` (${stg})` : ''}; ${skia}; renders: ${rr || '-'}; loops: ${lp || '-'}`);
     
   }
   if (lastPerf) {

@@ -97,11 +97,20 @@ object DripPerf {
   @Volatile var gpuNs = 0L
   @Volatile var slow = 0L
   @Volatile var hz = 0f
+  // Where each frame's time went (sums in ns, per stage): UI thread (input, animation, layout, draw =
+  // recording the display lists), RenderThread (sync = uploading textures/bitmaps, command = issuing
+  // the draw commands, swap = handing the buffer over) and unknown = delay before the frame started.
+  val stage = LongArray(8)
+  private val STAGES = intArrayOf(FrameMetrics.UNKNOWN_DELAY_DURATION, FrameMetrics.INPUT_HANDLING_DURATION,
+    FrameMetrics.ANIMATION_DURATION, FrameMetrics.LAYOUT_MEASURE_DURATION, FrameMetrics.DRAW_DURATION,
+    FrameMetrics.SYNC_DURATION, FrameMetrics.COMMAND_ISSUE_DURATION, FrameMetrics.SWAP_BUFFERS_DURATION)
+  val STAGE_NAMES = listOf("delay", "input", "anim", "layout", "draw", "sync", "cmd", "swap")
   private var window: Window? = null
   private val thread by lazy { HandlerThread("dripPerf").apply { start() } }
   private val listener = Window.OnFrameMetricsAvailableListener { _, m, _ ->
     val t = m.getMetric(FrameMetrics.TOTAL_DURATION)
     frames++; totalNs += t
+    for (i in STAGES.indices) stage[i] += m.getMetric(STAGES[i])
     if (Build.VERSION.SDK_INT >= 31) gpuNs += m.getMetric(FrameMetrics.GPU_DURATION)
     val budget = if (hz > 0f) (1e9 / hz).toLong() else 16_700_000L
     if (t > budget) slow++

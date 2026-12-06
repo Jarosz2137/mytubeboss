@@ -337,7 +337,7 @@ class DripAudioModule : Module() {
         "lowPower" to pm.isPowerSaveMode,
         "foreground" to (state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND),
         "threads" to DripPerf.threads(),
-        "frames" to mapOf("n" to DripPerf.frames.toDouble(), "totalMs" to DripPerf.totalNs / 1e6, "gpuMs" to DripPerf.gpuNs / 1e6, "slow" to DripPerf.slow.toDouble(), "hz" to DripPerf.hz.toDouble())
+        "frames" to mapOf("n" to DripPerf.frames.toDouble(), "totalMs" to DripPerf.totalNs / 1e6, "gpuMs" to DripPerf.gpuNs / 1e6, "slow" to DripPerf.slow.toDouble(), "hz" to DripPerf.hz.toDouble(), "stages" to DripPerf.STAGE_NAMES.mapIndexed { i, n -> n to DripPerf.stage[i] / 1e6 }.toMap())
       )
     }
 
