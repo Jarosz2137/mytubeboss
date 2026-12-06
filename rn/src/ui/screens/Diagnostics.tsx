@@ -8,6 +8,7 @@ import { clearLogs, getLogs, incidentList } from '../../store/log';
 import { EFFECTS, isOff, profStats, profReport, profToggle, restoreEffects, toggleEffect, useProf } from '../../store/prof';
 
 import { summarize, useDiag } from '../../store/diag';
+import { runJsProfile } from '../../store/jsprof';
 import { onScreenLock, renderProfile, screenLock60, toggleScreenLock60 } from '../../store/frameRate';
 import { BackBar } from '../BackBar';
 import { BigTitle } from '../BigTitle';
@@ -30,6 +31,7 @@ export function Diagnostics() {
   const { live, session, sessions } = useDiag();
   const prof = useProf();
   const [, bump] = useState(0);
+  const [jsMsg, setJsMsg] = useState('');
   useEffect(() => onScreenLock(() => bump((n) => n + 1)), []);
   const btn = (label: string, onPress: () => void, on = false) => (
     <Pressable key={label} onPress={onPress} style={({ pressed }) => ({ paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10, borderWidth: .5, borderColor: on ? '#fff' : 'rgba(255,255,255,.15)', backgroundColor: on ? 'rgba(255,255,255,.14)' : pressed ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.05)' })}>
@@ -98,6 +100,8 @@ export function Diagnostics() {
           </View>
           {btn('Przywróć efekty', restoreEffects)}
           <Text style={{ color: C.sub, fontSize: 12 }}>Odświeżanie ekranu (profil: {renderProfile()}). Test A/B: po minucie w każdym trybie, potem Kopiuj logi:</Text>
+          <Text style={{ color: C.sub, fontSize: 12 }}>Profil JS: 20 s nagrywania tego, co robi wątek JS (używaj apki normalnie), wyniki trafiają do logów.</Text>
+          {btn(jsMsg || 'Nagraj profil JS (20 s)', () => { setJsMsg('Nagrywam…'); void runJsProfile(20, setJsMsg); })}
           {btn(screenLock60() ? 'Ekran: zablokowany 60 Hz' : 'Ekran: systemowy', toggleScreenLock60, screenLock60())}
         </View>
 

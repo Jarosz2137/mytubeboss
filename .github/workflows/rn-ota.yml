@@ -38,6 +38,7 @@ jobs:
       - name: Build bundle
         run: |
           BUILD=$(date -u +%Y%m%d%H%M%S)
+          mkdir -p "$RUNNER_TEMP/maps"
           RUNTIME=$(node scripts/runtime.js ${{ matrix.platform }})
           echo "Native runtime: $RUNTIME"
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
@@ -45,11 +46,23 @@ jobs:
           # Plain JS made Hermes compile ~4 MB of source on the phone at every start: seconds of CPU and
           # hundreds of MB of memory. A mismatch would crash twice and fall back to the IPA's bundle.
           npx expo export:embed --platform ${{ matrix.platform }} --dev false --entry-file index.ts \
-            --bundle-output "$RUNNER_TEMP/exp/main.js" --assets-dest "$RUNNER_TEMP/exp"
+            --bundle-output "$RUNNER_TEMP/exp/main.js" --assets-dest "$RUNNER_TEMP/exp" \
+            --sourcemap-output "$RUNNER_TEMP/maps/main.js.map"
           node_modules/hermes-compiler/hermesc/linux64-bin/hermesc -emit-binary -max-diagnostic-width=80 -O -w \
-            -out "$RUNNER_TEMP/exp/main.jsbundle" "$RUNNER_TEMP/exp/main.js"
+            -output-source-map -out "$RUNNER_TEMP/exp/main.jsbundle" "$RUNNER_TEMP/exp/main.js"
+          # Source map of the shipped bytecode (kept as a workflow artifact, not published): turns the
+          # minified positions of the Diagnostics JS profile back into file:line.
+          mv "$RUNNER_TEMP/exp/main.jsbundle.map" "$RUNNER_TEMP/maps/hbc.map" || true
+          node node_modules/react-native/scripts/compose-source-maps.js "$RUNNER_TEMP/maps/main.js.map" "$RUNNER_TEMP/maps/hbc.map" \
+            -o "$RUNNER_TEMP/maps/main-$BUILD.map" || cp "$RUNNER_TEMP/maps/main.js.map" "$RUNNER_TEMP/maps/main-$BUILD.map"
           rm "$RUNNER_TEMP/exp/main.js"
           node scripts/ota-pack.js "$RUNNER_TEMP/exp" "$RUNNER_TEMP/pub" "$BUILD" "$RUNTIME"
+      - name: Keep the source map
+        uses: actions/upload-artifact@v4
+        with:
+          name: sourcemap-${{ matrix.platform }}-${{ env.BUILD }}
+          path: ${{ runner.temp }}/maps/main-${{ env.BUILD }}.map
+          retention-days: 30
       - name: Publish to the rn-${{ matrix.platform }} prerelease
         run: |
           REL=rn-${{ matrix.platform }}

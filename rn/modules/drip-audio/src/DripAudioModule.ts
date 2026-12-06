@@ -5,6 +5,8 @@ import { DripAudioInfo, DripAudioModuleEvents, NowPlayingMeta } from './DripAudi
 declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   info(): DripAudioInfo;
   /** Hardware for the graphics class. Android now; iOS after its next native build. */
+  /** Hermes sampling profiler: 'start', then 'stop' returns the trace file path ('' = not available). Android. */
+  jsProfile?(cmd: 'start' | 'stop'): string;
   deviceInfo?(): { ramGB: number; cores: number; maxGHz: number; perfClass: number; lowRam: boolean; model: string; sdk?: number };
   prepareSession(): Promise<boolean>;
   /** Loads a local file:// track, ready from the start. Resolves with its duration in seconds. */

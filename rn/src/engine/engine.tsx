@@ -9,6 +9,7 @@ import { coverColors } from '../yt/colors.js';
 import { getLyrics } from '../yt/lyrics.js';
 import { matchTracks, readPlaylist } from '../yt/importer.js';
 import { Preferences } from '../yt/prefs';
+import { markBusy } from '../store/log';
 import { File, Paths } from 'expo-file-system';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 
@@ -76,7 +77,8 @@ export const engine = {
   async call<T = unknown>(method: string, ...args: unknown[]): Promise<T> {
     const fn = methods[method];
     if (!fn) throw new Error('unknown method ' + method);
-    return (await fn(...args)) as T;
+    const done = markBusy(`engine.${method}`);
+    try { return (await fn(...args)) as T; } finally { done(); }
   },
 };
 
