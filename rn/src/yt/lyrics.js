@@ -42,8 +42,27 @@ export function getLyrics(track) {
 async function fetchLyrics(track) {
   const title=clean(track.title);
   const parts=String(track.subtitle||'').split(' · ').filter(x=>! /^(utwór|song|video|teledysk|album|single)$/i.test(x.trim()));
-  const artist=clean(track.artists?.find(a=>a?.name)?.name || (parts[0]||'').split(',')[0]);
+  const full=clean(track.artists?.find(a=>a?.name)?.name || (parts[0]||'').split(',')[0]);
+  // YouTube Music joins several artists ("Gedz oraz 808bros", "A & B", "A x B"); LRCLIB mostly files the
+  // track under the first one, so that name is tried too.
+  const first=clean(full.split(/\s+(?:oraz|&|x|feat\.?|ft\.?|and)\s+|\s*,\s*/i)[0]);
   const duration=Number(track.duration)||0;
+  let fallback=null;
+  for(const artist of [...new Set([full,first].filter(Boolean))]){
+    const v=await lrclib(title,artist,duration);
+    if(v?.synced)return v;
+    if(!fallback&&v)fallback=v;
+  }
+  if(fallback)return fallback;
+  try{
+    const ytm=await yt.getYT();
+    const l=await ytm.music.getLyrics(track.id);
+    const text=yt.txt(l?.description);
+    if(text)return {synced:false,lines:text.split('\n').map(text=>({text})),source:'YouTube Music'};
+  }catch(e){console.warn('[lyrics] yt',e?.message);}
+  return null;
+}
+async function lrclib(title,artist,duration){
   const params={track_name:title,artist_name:artist};
   let fallback=null;
   try {
@@ -62,12 +81,5 @@ async function fetchLyrics(track) {
     }).sort((a,b)=>Math.abs((a.duration||duration)-duration)-Math.abs((b.duration||duration)-duration));
     for(const d of matches){const v=result(d);if(v?.synced)return v;if(!fallback&&v)fallback=v;}
   }catch(e){console.warn('[lyrics] search',e?.message);}
-  if(fallback)return fallback;
-  try{
-    const ytm=await yt.getYT();
-    const l=await ytm.music.getLyrics(track.id);
-    const text=yt.txt(l?.description);
-    if(text)return {synced:false,lines:text.split('\n').map(text=>({text})),source:'YouTube Music'};
-  }catch(e){console.warn('[lyrics] yt',e?.message);}
-  return null;
+  return fallback;
 }
