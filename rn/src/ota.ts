@@ -8,9 +8,15 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 import DripAudio from '../modules/drip-audio/src/DripAudioModule';
+import { jsonFile } from './store/jsonFile';
 
 // Each platform has its own prerelease channel (rn-ios / rn-android) and, inside it, a manifest per native runtime.
-const BASE = `https://github.com/Jarosz2137/mytubeboss-ota/releases/download/${Platform.OS === 'android' ? 'rn-android' : 'rn-ios'}`;
+// Every push lands in the test channel (rn-<platform>-beta) first; only a tested build is promoted to the
+// stable one (workflow "Dripring OTA promote"), per platform. A phone follows stable unless switched to test.
+const channelStore = jsonFile<{ beta: boolean }>('ota-channel.json', { beta: false });
+export const otaBeta = () => channelStore.get().beta;
+export function setOtaBeta(beta: boolean) { channelStore.set({ beta }, true); setStatus({ ...status, error: undefined, upToDate: false }); void checkOta(); }
+const base = () => `https://github.com/Jarosz2137/mytubeboss-ota/releases/download/rn-${Platform.OS === 'android' ? 'android' : 'ios'}${otaBeta() ? '-beta' : ''}`;
 type Manifest = { build: string; runtime: string; files: { path: string; name: string; size: number; sha256: string }[] };
 
 export type OtaStatus = { running: string; ready?: string; error?: string; checking?: boolean; upToDate?: boolean };
@@ -49,6 +55,7 @@ async function doCheck() {
   setStatus({ running: runningBuild || `ipa ${info.build}`, ready, checking: true });
   try {
     // Each native runtime has its own channel, so an older IPA keeps getting updates it can run.
+    const BASE = base();
     const get = async (name: string) => { const r = await fetch(`${BASE}/${name}?t=${Date.now()}`, { cache: 'no-store' } as RequestInit); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<Manifest>; };
     const m: Manifest = await get(`manifest-${info.runtime}.json`).catch(() => get('manifest.json'));
     const newest = [info.current, info.build].filter(Boolean).sort().pop() || '0';

@@ -1,6 +1,7 @@
 # Dripring (rn/) over-the-air update: every push touching the app builds the JS bundle (Hermes
-# bytecode) and publishes it to the prerelease "rn-ios" in the public OTA repo (prerelease, so Boss's
-# releases/latest is untouched). The app downloads it in the background and runs it from the next
+# bytecode) and publishes it to the TEST prereleases "rn-ios-beta" / "rn-android-beta" in the public OTA
+# repo. Phones on the stable channel never get it until it is promoted per platform after testing
+# (workflow rn-ota-promote.yml). Prereleases, so Boss's releases/latest is untouched. The app downloads it in the background and runs it from the next
 # start, only on an IPA with the same native runtime (rn/scripts/runtime.js). Native changes need a new IPA.
 name: Dripring OTA
 on:
@@ -63,12 +64,12 @@ jobs:
           name: sourcemap-${{ matrix.platform }}-${{ env.BUILD }}
           path: ${{ runner.temp }}/maps/main-${{ env.BUILD }}.map
           retention-days: 30
-      - name: Publish to the rn-${{ matrix.platform }} prerelease
+      - name: Publish to the rn-${{ matrix.platform }}-beta prerelease (test channel)
         run: |
-          REL=rn-${{ matrix.platform }}
+          REL=rn-${{ matrix.platform }}-beta
           gh release view $REL --repo "$OTA_REPO" >/dev/null 2>&1 || \
             gh release create $REL --repo "$OTA_REPO" --prerelease --latest=false \
-              --title "Dripring ${{ matrix.platform }} OTA" --notes "Rolling OTA channel for the Dripring app. Do not delete."
+              --title "Dripring ${{ matrix.platform }} OTA (test)" --notes "Test OTA channel for the Dripring app. Promote with rn-ota-promote. Do not delete."
           cd "$RUNNER_TEMP/pub"
           # Files first, manifest last, so the manifest never points at something missing.
           for i in 1 2 3; do ls | grep -v '^manifest.json$' | xargs gh release upload $REL --repo "$OTA_REPO" --clobber && break; sleep 5; done

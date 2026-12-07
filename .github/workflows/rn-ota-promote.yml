@@ -1,0 +1,39 @@
+# Promote the tested Dripring OTA build from the test channel (rn-<platform>-beta) to the stable one
+# (rn-<platform>), per platform. Copies every runtime's manifest and the files it lists, files first.
+name: Dripring OTA promote
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which platform goes to stable
+        type: choice
+        options: [android, ios, both]
+        required: true
+jobs:
+  promote:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, android]
+    runs-on: ubuntu-latest
+    env:
+      OTA_REPO: ${{ vars.OTA_REPO || 'Jarosz2137/mytubeboss-ota' }}
+      GH_TOKEN: ${{ secrets.OTA_TOKEN }}
+    steps:
+      - name: Copy beta to stable
+        if: inputs.platform == 'both' || inputs.platform == matrix.platform
+        run: |
+          set -e
+          SRC=rn-${{ matrix.platform }}-beta
+          DST=rn-${{ matrix.platform }}
+          gh release view $DST --repo "$OTA_REPO" >/dev/null 2>&1 || \
+            gh release create $DST --repo "$OTA_REPO" --prerelease --latest=false \
+              --title "Dripring ${{ matrix.platform }} OTA" --notes "Stable OTA channel for the Dripring app. Do not delete."
+          mkdir -p w && cd w
+          gh release download $SRC --repo "$OTA_REPO" -p 'manifest*.json'
+          NAMES=$(node -e "const fs=require('fs');const s=new Set();for(const f of fs.readdirSync('.'))if(/^manifest.*\.json$/.test(f))JSON.parse(fs.readFileSync(f)).files.forEach(x=>s.add(x.name));console.log([...s].join('\n'))")
+          for n in $NAMES; do gh release download $SRC --repo "$OTA_REPO" -p "$n" --clobber; done
+          # Files first, manifests last, so a stable manifest never points at something missing.
+          for i in 1 2 3; do echo "$NAMES" | xargs gh release upload $DST --repo "$OTA_REPO" --clobber && break; sleep 5; done
+          gh release upload $DST manifest*.json --repo "$OTA_REPO" --clobber
+          head -c 400 manifest.json

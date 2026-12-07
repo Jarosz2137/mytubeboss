@@ -7,7 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { GoogleLogin } from '../engine/GoogleLogin';
-import { applyOta, checkOta, useOta } from '../ota';
+import { applyOta, checkOta, otaBeta, setOtaBeta, useOta } from '../ota';
 import type { Section } from '../sources/MusicSource';
 import { YouTubeSource, youtubeAccount } from '../sources/YouTubeSource';
 import { useLocalLists } from '../store/local';
@@ -150,6 +150,9 @@ export function Library({ ready, active = true }: { ready: boolean; active?: boo
         )}
         <Text style={{ color: C.sub, fontSize: 12.5 }}>
           {ota.ready ? `Nowa wersja ${ota.ready} pobrana` : ota.error ? `Nie udało się sprawdzić: ${ota.error}` : ota.upToDate ? 'Masz najnowszą wersję' : ' '}
+        </Text>
+        <Text onPress={() => setOtaBeta(!otaBeta())} accessibilityRole="button" style={{ color: otaBeta() ? '#ffd23f' : C.dim, fontSize: 12, marginTop: 6, paddingVertical: 4 }}>
+          {otaBeta() ? 'Kanał testowy (dotknij, by wrócić na stabilny)' : 'Kanał stabilny · dotknij, by testować nowe wersje'}
         </Text>
       </View>
       <Text onPress={tap} style={{ color: C.dim, fontSize: 11, lineHeight: 16, fontFamily: 'Menlo', textAlign: 'center', marginTop: 8, paddingVertical: 8, paddingHorizontal: 16 }}>
