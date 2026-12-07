@@ -702,6 +702,10 @@ async function poToken(binding) {
 // New YouTube player version: analyse it natively (throwaway JavaScriptCore) and put the result in
 // youtubei.js's player cache, so Innertube.create finds it there and never parses the player in Hermes.
 // Older IPAs without extractPlayer: youtubei.js does it itself as before.
+// The throwaway JavaScriptCore (iOS) / JavaScriptSandbox (Android) context has no structuredClone, which
+// the bundled parser calls for some string literals: the analysis failed and youtubei.js then parsed the
+// player in Hermes (1.6 s JS stall). A plain deep copy is enough for the parser's literal nodes.
+const CLONE_POLYFILL = "if(typeof structuredClone==='undefined'){globalThis.structuredClone=function c(v){if(v===null||typeof v!=='object')return v;if(v instanceof RegExp)return new RegExp(v.source,v.flags);if(Array.isArray(v))return v.map(c);var o={};for(var k in v)if(Object.prototype.hasOwnProperty.call(v,k))o[k]=c(v[k]);return o;};}\n";
 let ensuring = null;
 function ensurePlayer(player_id) {
   if (!ensuring) { ensuring = ensurePlayerOnce(player_id).finally(() => { ensuring = null; }); }
@@ -712,7 +716,7 @@ async function ensurePlayerOnce(player_id) {
     if (typeof DripAudio.extractPlayer !== 'function' || await ytCache.get(player_id)) return;
     const t0 = Date.now();
     const m0 = await DripAudio.diag().catch(() => null);
-    const json = await DripAudio.extractPlayer(`https://www.youtube.com/s/player/${player_id}/player_es6.vflset/en_US/base.js`, extractorSource);
+    const json = await DripAudio.extractPlayer(`https://www.youtube.com/s/player/${player_id}/player_es6.vflset/en_US/base.js`, CLONE_POLYFILL + extractorSource);
     if (!json) return;
     const data = JSON.parse(json);
     await Player.fromSource(player_id, { cache: ytCache, signature_timestamp: parseInt(data.exportedRawValues?.signatureTimestampVar) || 0, data });
