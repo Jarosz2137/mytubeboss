@@ -25,6 +25,8 @@ const STARS = Array.from({ length: 46 }, (_, i) => ({ angle: rnd(i, 1, 12.9898, 
 const HEX = [[0, -80], [69, -40], [69, 40], [0, 80], [-69, 40], [-69, -40]];
 const TRI = [[0, -70], [61, 35], [-61, 35]];
 const WIND: Record<string, number> = { rain: 2.7, storm: 2.7, drip: 5.2, dots: 5 };
+// Rain and storm keep one natural colour (cool grey-blue water, white lightning) whatever the cover's colour.
+const RAIN_COLOR = '#c6d2df';
 
 type St = { elapsed: number; resumeAt: number; pauseAt: number; wasPlaying: boolean; drawn: boolean; kick: number; bass: number; mid: number; lastBolt: number;
   bolt: { pts: number[][]; fork: number[][]; t: number } | null };
@@ -156,6 +158,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   const kind = sceneFor(id);
   const weather = kind === 'rain' || kind === 'storm' || kind === 'drip' || kind === 'dots';
   const wind = WIND[kind] || 0;
+  const natural = kind === 'rain' || kind === 'storm';
   const empty = emptyPicture();
   const pic = useSharedValue<SkPicture>(empty);
   const st = useSharedValue<St>({ elapsed: 0, resumeAt: 0, pauseAt: -1e9, wasPlaying: false, drawn: false, kick: 0, bass: 0, mid: 0, lastBolt: -9, bolt: null });
@@ -203,7 +206,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
       const rec = Skia.PictureRecorder();
       const c = rec.beginRecording(Skia.XYWHRect(0, 0, width, height));
       const bin: { dispose?: () => void }[] = [];
-      drawScene(bin, c, kind, s, width, height, colSV.value, col2SV.value, reactive, hi, play, dtMs / 1000);
+      drawScene(bin, c, kind, s, width, height, natural ? RAIN_COLOR : colSV.value, natural ? RAIN_COLOR : col2SV.value, reactive, hi, play, dtMs / 1000);
       const old = pic.value;
       pic.value = rec.finishRecordingAsPicture();
       for (const o of bin) o.dispose?.();
