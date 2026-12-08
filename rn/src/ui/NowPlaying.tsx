@@ -28,7 +28,7 @@ import { Lyrics } from './Lyrics';
 import { Grain, NpBackdrop } from './NpBackdrop';
 import { Reflection } from './Reflection';
 import { RouteButton } from './RouteButton';
-import { Scene } from './Scene';
+import { Scene, weatherFits } from './Scene';
 import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
 import { C, fmt, sh } from './theme';
 import { openArtistOf } from './open';
@@ -286,6 +286,9 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   const beatInfo = useBeat(t?.id);
   const drop = beatInfo?.drop ?? null;
   const c1 = pal?.c1 || '#ff5e8a', c2 = pal?.c2 || '#b44dff', c3 = pal?.c3 || '#3a2a6a', accent = pal?.accent || C.accent;
+  // Decided once per song from what is known when it starts (the analysis of a first play comes later):
+  // the scene does not switch to rain halfway through.
+  const sceneWeather = useMemo(() => weatherFits(beatInfo?.bpm, [c1, c2, c3, accent]), [t?.id, !!pal]); // eslint-disable-line react-hooks/exhaustive-deps
   const sleepLabel = s.sleep === 'track' ? 'Do końca' : s.sleep ? `${Math.max(1, Math.round((s.sleep - Date.now()) / 60000))} min` : 'Timer';
   const toArtist = () => { if (t) openArtistOf(t, onClose); };
   const navLabel = { color: mixHex(c1, '#ffffff', .55), fontSize: 10.5, fontWeight: '800' as const, letterSpacing: 1.3 };
@@ -302,7 +305,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
         <Blob color={c3} size={width * 1.3} style={{ bottom: -height * .08, left: -width * .05 }} dur={27000} delay={1200} />
         </>}
         {fg && <Grain width={width} height={height} />}
-        {t && fg && !isOff('scene') && s.mode !== 'video' && <Scene key={t.id} id={t.id} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
+        {t && fg && !isOff('scene') && s.mode !== 'video' && <Scene key={t.id} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
         <View style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>

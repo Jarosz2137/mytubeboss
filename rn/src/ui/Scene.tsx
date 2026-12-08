@@ -16,7 +16,26 @@ import { levels, useKick } from './kick';
 // 'grid' stays out of the rotation, like in Boss.
 export const SCENES = ['drip', 'rings', 'tunnel', 'hex', 'dots', 'prism', 'rain', 'storm'] as const;
 export type SceneKind = (typeof SCENES)[number];
-export function sceneFor(id = ''): SceneKind { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return SCENES[h % SCENES.length]; }
+const WEATHER: SceneKind[] = ['rain', 'storm'];
+const DRY = SCENES.filter((k) => !WEATHER.includes(k));
+// Rain and storm only where they fit: a calm song (known tempo up to 100 BPM) and a cover whose colours go
+// with blue water (blue/cyan, or near-grey). Everything else picks from the other scenes. Per song, stable.
+export function sceneFor(id = '', weather = false): SceneKind {
+  let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const pool = weather ? WEATHER : DRY;
+  return pool[h % pool.length];
+}
+const hsv = (hex: string) => {
+  const n = parseInt(hex.replace('#', '').slice(0, 6), 16); if (Number.isNaN(n)) return null;
+  const r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  const hue = !d ? 0 : mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  return { h: (hue + 360) % 360, s: mx ? d / mx : 0 };
+};
+export function weatherFits(bpm: number | null | undefined, colors: string[]): boolean {
+  if (!bpm || bpm > 100) return false;
+  const fit = colors.filter((c) => { const x = hsv(c); return !!x && (x.s < .15 || (x.h >= 180 && x.h <= 260)); }).length;
+  return fit >= Math.ceil(colors.length / 2);
+}
 
 const rnd = (i: number, n: number, a: number, b: number) => { const x = Math.sin(i * a + n * b) * 43758.5453; return x - Math.floor(x); };
 const RAIN = Array.from({ length: 44 }, (_, i) => ({ x: (rnd(i, 1, 57.31, 21.73) - .5) * 1.15, z: rnd(i, 2, 57.31, 21.73), period: 1.4 + rnd(i, 3, 57.31, 21.73) * 1.2, offset: rnd(i, 4, 57.31, 21.73) * 3 }));
@@ -154,8 +173,8 @@ function drawScene(bin: { dispose?: () => void }[], c: SkCanvas, kind: string, s
   c.restore();
 }
 
-export function Scene({ id, playing, beat, motion = 1, color, color2, width, height }: { id: string; playing: boolean; beat: boolean; motion?: number; color: string; color2: string; width: number; height: number }) {
-  const kind = sceneFor(id);
+export function Scene({ id, playing, beat, motion = 1, color, color2, width, height, weather: weatherOk = false }: { id: string; playing: boolean; beat: boolean; motion?: number; color: string; color2: string; width: number; height: number; weather?: boolean }) {
+  const kind = sceneFor(id, weatherOk);
   const weather = kind === 'rain' || kind === 'storm' || kind === 'drip' || kind === 'dots';
   const wind = WIND[kind] || 0;
   const natural = kind === 'rain' || kind === 'storm';
