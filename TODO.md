@@ -94,6 +94,7 @@ Zasady: tylko transform/opacity, natywny driver albo Skia ≤30 fps, nic nie dzi
 ## Do najbliższej IPA (natywne)
 - [x] 6.12 na `ipa-next` — drip-audio: pozycja po zmianie trasy audio (AirPods/głośnik/CarPlay) — engine zatrzymuje się zanim `position` zostanie odczytane, `pauseInternal`/`AVAudioEngineConfigurationChange` biorą stary `pausedAt` (często 0). Trzymać ostatnią dobrą pozycję w module (np. przy każdym `getPosition` / co 0,5 s) i używać jej, gdy `lastRenderTime` jest nil. 6.12: obejście w JS (strażnik pozycji w player.ts).
 - [x] 6.12 na `ipa-next` — Maska wygaszania krawędzi dla przewijanych tytułów (masked view).
+- [ ] 10.12 — Start odtwarzania przed końcem pobierania (iOS + Android). Dziś `run()` czeka na cały plik (`downloadTrack`), bo `AVAudioFile` / przeróbka fMP4 z SABR czyta tylko gotowy plik. Natywnie: grać od pierwszych ~10 s audio, dopisywać resztę w trakcie. Największy zysk przy pierwszym dotknięciu utworu z listy (przy następnym w kolejce pomaga już prefetch od 5 s).
 
 ## Wykonawcy (6.12)
 - [x] Wybór wykonawcy, gdy w utworze jest kilku (ActionSheet), szukanie po nazwie, gdy brak id.

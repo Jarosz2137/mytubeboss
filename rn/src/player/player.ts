@@ -81,8 +81,8 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean) {
     if (seq !== loadSeq) return;
     set({ duration, loading: false });
     if (autoplay) await DripAudio.play();
-    // The next track downloads once this one has really played for a while (20 s, or near its end),
-    // not on every track that's only skipped past.
+    // The next track downloads once this one has played 5 s (or is near its end): a track you stay on
+    // has its successor ready long before the switch; one skipped within 5 s starts nothing.
   } catch (e: any) {
     if (seq === loadSeq) { set({ loading: false, error: e?.message || String(e) }); record(`[player] error ${t.id}: ${e?.message || e}`, true); }
   }
@@ -102,7 +102,7 @@ let prefetchedAfter = '';
 function maybePrefetch(pos: number) {
   const t = current();
   if (!t || prefetchedAfter === t.id || state.loading) return;
-  if (pos >= 20 || (state.duration > 0 && state.duration - pos < 25)) { prefetchedAfter = t.id; prefetch(state.index + 1); }
+  if (pos >= 5 || (state.duration > 0 && state.duration - pos < 25)) { prefetchedAfter = t.id; prefetch(state.index + 1); }
 }
 function prefetch(i: number) {
   const t = state.queue[i];
