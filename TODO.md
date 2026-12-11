@@ -109,7 +109,10 @@ Zasady: tylko transform/opacity, natywny driver albo Skia ≤30 fps, nic nie dzi
 - [ ] Marquee tylko w widocznych wierszach — na razie niepotrzebne (procesor w normie).
 - [ ] Kolejka: usuwanie i przesuwanie utworów (nie istnieje jeszcze jako funkcja).
 
-## Android: wydajność playera (plan z 6.12, nic jeszcze nie zrobione)
+## Android: wydajność playera (plan z 6.12)
+- [x] 11.12 (OTA, beta): punkt 4 — player i mini player nie renderują się już przy każdym ticku pozycji (2×/s). Pasek postępu na natywnym driverze (`src/ui/progress.ts`), czas raz na sekundę w samym Scrubberze, scena/tekst/timer subskrybują pozycję osobno.
+- [x] 11.12 (OTA, beta): Android domyślnie 60 Hz na profilach normal/low (pomiar z S20: 120 Hz → 100 ms klatki, 60 Hz → 18 ms); 120 Hz tylko profil high.
+- [ ] Po teście na S20 (log `[perf]` z otwartym playerem, scena „dots” i inna): decyzja o 1–3 i 6 na podstawie liczb, nie na ślepo.
 Stan: renderowanie cofnięte do 20:53 (OTA 6.12 22:43), iOS sceny stałe 30 fps.
 1. OTA: zdjąć `renderToHardwareTextureAndroid` z widoków, w których coś animuje się w środku (`NowPlaying.tsx` bob/sway wokół okładki z pulsem i odbiciem Skii) — tekstura jest przerysowywana co klatkę (sync/draw).
 2. OTA: duże cienie okładki (`sh(..., 30-40)`) na Androidzie jako raz narysowany obrazek zamiast boxShadow.

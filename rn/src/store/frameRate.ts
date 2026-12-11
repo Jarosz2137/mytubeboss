@@ -19,11 +19,11 @@ type Profile = 'high' | 'normal' | 'low';
 const ORDER: Profile[] = ['low', 'normal', 'high'];
 let profile: Profile = 'normal', changedAt = 0, good = 0;
 
-// Screen refresh lock. On Android the screen is left at the system rate by default: the Exynos 990
-// (Galaxy S20) lowers its GPU clocks in 60 Hz mode (GFXBench Aztec: 20 fps at 120 Hz, 12 fps at 60 Hz),
-// so forcing 60 Hz there can make frames slower, not faster. The profiles then only throttle our own
-// visualisations. The 60 Hz lock stays as a Diagnostics switch for an A/B check per phone.
-let lock60 = Platform.OS !== 'android';
+// Screen refresh lock: 60 Hz on the normal and low profiles on every platform; only the high profile
+// (a strong phone with measured headroom) runs at the screen's maximum. Measured in the app on the S20
+// (6.12): player at 120 Hz 100 ms frames, at 60 Hz 18 ms. (The earlier "system rate" default came from
+// a GFXBench figure, not from the app.) The Diagnostics switch still flips it for an A/B check.
+let lock60 = true;
 const lockSubs = new Set<() => void>();
 export const screenLock60 = () => lock60;
 export const onScreenLock = (f: () => void) => { lockSubs.add(f); return () => { lockSubs.delete(f); }; };

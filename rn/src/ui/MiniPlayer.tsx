@@ -1,7 +1,7 @@
 // Boss mini player: cover glow behind glass, prev / play / next, thin accent progress,
 // swipe up (or tap) opens the player.
 import { Image } from 'expo-image';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, PanResponder, Pressable, Text, View } from 'react-native';
 import { Marquee, MarqueeGroup } from './Marquee';
 
@@ -14,12 +14,16 @@ import { pulse, useKick } from './kick';
 import { PlayPause } from './PlayPause';
 import { C, sh } from './theme';
 import { usePlayer } from './usePlayer';
+import { progress } from './progress';
 
 export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
   countRender('MiniPlayer');
-  const s = usePlayer();
+  // No position here: the progress line runs on the native driver (progress.ts), so playback does not
+  // re-render the mini player; the download size while loading is rounded to 0.1 MB.
+  const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing, loading: st.loading, error: st.error, beat: st.beat,
+    mb: st.loading ? Math.round(st.progress / 104857.6) / 10 : 0 }));
   const t = s.queue[s.index];
-  const pct = s.duration ? Math.min(1, s.position / s.duration) : 0;
+  const [barW, setBarW] = useState(0);
   const pal = usePalette(t?.artworkUrl);
   const y = useRef(new Animated.Value(0)).current;
   // Cover pulses on the beat like the player's, only with Beat on (kick.ts runs only while playing on screen).
@@ -49,7 +53,7 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
             <MarqueeGroup>
             <Marquee style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>{t.title}</Marquee>
             {s.error || s.loading
-              ? <Text style={{ color: s.error ? '#ff8a9c' : C.sub, fontSize: 13 }} numberOfLines={1}>{s.error || `Ładuję… ${(s.progress / 1048576).toFixed(1)} MB`}</Text>
+              ? <Text style={{ color: s.error ? '#ff8a9c' : C.sub, fontSize: 13 }} numberOfLines={1}>{s.error || `Ładuję… ${s.mb.toFixed(1)} MB`}</Text>
               : <Marquee style={{ color: C.sub, fontSize: 13 }}>{t.artist}</Marquee>}
             </MarqueeGroup>
           </View>
@@ -59,7 +63,10 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
           </Pressable>
           <Pressable onPress={() => void player.next()} hitSlop={4} accessibilityLabel="Następny utwór" style={btn}><NextIcon color={C.text} size={26} /></Pressable>
         </View>
-        <View style={{ position: 'absolute', left: 0, bottom: 0, height: 2, width: `${pct * 100}%`, backgroundColor: pal?.accent || C.accent }} />
+        <View onLayout={(e) => setBarW(e.nativeEvent.layout.width)} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2 }}>
+          <Animated.View style={{ height: 2, width: barW, backgroundColor: pal?.accent || C.accent, transform: [
+            { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-barW / 2, 0] }) }, { scaleX: progress }] }} />
+        </View>
       </Pressable>
     </Animated.View>
   );

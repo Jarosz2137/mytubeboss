@@ -35,6 +35,7 @@ import { openArtistOf } from './open';
 import { PlayPause } from './PlayPause';
 import { usePlayer } from './usePlayer';
 import { VideoPanel } from './VideoPanel';
+import { progress } from './progress';
 import { Wave } from './Wave';
 
 const mixHex = (a: string, b: string, k: number) => {
@@ -96,7 +97,11 @@ function Blob({ color, size, style, dur, delay }: { color: string; size: number;
   );
 }
 
-function Scrubber({ position, duration, drop }: { position: number; duration: number; drop?: number | null }) {
+// Subscribes to the position itself (whole seconds for the labels); the bar moves on the native driver
+// from progress.ts, so playback causes one tiny render per second here and none in the rest of the player.
+function Scrubber({ drop }: { drop?: number | null }) {
+  const position = usePlayer((st) => Math.floor(st.position));
+  const duration = usePlayer((st) => st.duration);
   const [w, setW] = useState(1);
   const [drag, setDrag] = useState<number | null>(null);
   const g = useRef({ start: 0, val: 0, moved: false });
@@ -105,7 +110,7 @@ function Scrubber({ position, duration, drop }: { position: number; duration: nu
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (e) => { g.current = { start: e.nativeEvent.locationX, val: position, moved: false }; },
+    onPanResponderGrant: (e) => { g.current = { start: e.nativeEvent.locationX, val: player.getState().position, moved: false }; },
     onPanResponderMove: (_, s) => {
       if (!g.current.moved && Math.abs(s.dx) < 4) return;
       if (!g.current.moved) { g.current.moved = true; tap(); }
@@ -115,13 +120,16 @@ function Scrubber({ position, duration, drop }: { position: number; duration: nu
       const v = g.current.moved ? clamp(g.current.val + (s.dx / w) * max) : clamp((g.current.start / w) * max);
       tap(g.current.moved); void player.seek(v); setDrag(null);
     },
-  }), [w, max, position]);
+  }), [w, max]);
   const val = drag ?? position;
   const active = drag != null;
   return (
     <View {...pan.panHandlers} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ marginTop: 14, paddingTop: 12 }} accessibilityRole="adjustable" accessibilityLabel={`Pozycja ${fmt(val)} z ${fmt(duration)}`}>
       <View style={{ height: active ? 12 : 6, borderRadius: active ? 6 : 3, backgroundColor: 'rgba(255,255,255,.22)', overflow: 'hidden', marginTop: active ? -3 : 0 }}>
-        <View style={{ height: '100%', width: `${(val / max) * 100}%`, backgroundColor: active ? '#fff' : 'rgba(255,255,255,.85)' }} />
+        {active
+          ? <View style={{ height: '100%', width: `${(val / max) * 100}%`, backgroundColor: '#fff' }} />
+          : <Animated.View style={{ height: '100%', width: w, backgroundColor: 'rgba(255,255,255,.85)', transform: [
+              { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-w / 2, 0] }) }, { scaleX: progress }] }} />}
       </View>
       {!!drop && duration > 0 && <View style={{ position: 'absolute', top: 9, left: `${(drop / max) * 100}%`, width: 4, height: 12, marginLeft: -2, borderRadius: 2, backgroundColor: '#ffe08a', ...sh('#ffe08a', 1, 4) }} />}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
@@ -136,7 +144,7 @@ function Scrubber({ position, duration, drop }: { position: number; duration: nu
 // swipe runs on the native UI thread (gesture handler + Reanimated) like the card drag.
 function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: string }) {
   countRender('ArtStrip');
-  const s = usePlayer();
+  const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing }));
   const t = s.queue[s.index], prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
   const x = useSharedValue(0);
   const big = useRef(new Animated.Value(s.playing ? 1 : 0)).current;
@@ -269,7 +277,10 @@ function useForeground() {
 
 function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: () => void; onCar?: () => void }) {
   countRender('NowPlaying');
-  const s = usePlayer();
+  // Everything but the position and download progress: those tick twice a second and would re-render
+  // the whole player (on Android each such commit is a layout pass on the UI thread = dropped frames).
+  // Scrubber, lyrics and the scene's motion subscribe to the position themselves.
+  const s = usePlayer(({ position: _p, progress: _g, ...rest }) => rest);
   const fg = useForeground();
   // In the black box, so graphics memory samples can be read against the player being open or not.
   useEffect(() => { record('[view] player open'); setCovered(true); return () => { setCovered(false); record('[view] player close'); }; }, []);
@@ -289,7 +300,6 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   // Decided once per song from what is known when it starts (the analysis of a first play comes later):
   // the scene does not switch to rain halfway through.
   const sceneWeather = useMemo(() => weatherFits(beatInfo?.bpm, [c1, c2, c3, accent]), [t?.id, !!pal]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sleepLabel = s.sleep === 'track' ? 'Do końca' : s.sleep ? `${Math.max(1, Math.round((s.sleep - Date.now()) / 60000))} min` : 'Timer';
   const toArtist = () => { if (t) openArtistOf(t, onClose); };
   const navLabel = { color: mixHex(c1, '#ffffff', .55), fontSize: 10.5, fontWeight: '800' as const, letterSpacing: 1.3 };
   const W = Math.min(width, 560) - 48;
@@ -305,7 +315,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
         <Blob color={c3} size={width * 1.3} style={{ bottom: -height * .08, left: -width * .05 }} dur={27000} delay={1200} />
         </>}
         {fg && <Grain width={width} height={height} />}
-        {t && fg && !isOff('scene') && s.mode !== 'video' && <Scene key={t.id} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} motion={s.beat ? motionAt(beatInfo, s.position) : 1} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
+        {t && fg && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
         <View style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -322,9 +332,9 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
             <>
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
                 {/* The clip stays mounted (hidden, paused) under the queue and lyrics: unmounting would swap the clip's audio back to the song's. */}
-                {s.mode === 'video' && <View style={{ flex: 1, display: panel === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} startAt={s.position} isVideo={t.kind === 'video'} visible={panel === 'art'} /></View>}
+                {s.mode === 'video' && <View style={{ flex: 1, display: panel === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} startAt={player.getState().position} isVideo={t.kind === 'video'} visible={panel === 'art'} /></View>}
                 {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></FadeIn>}
-                {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><Lyrics t={t} position={s.position} accent={accent} /></FadeIn>}
+                {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
                 {panel === 'queue' && (
                   <FadeIn style={{ flex: 1 }}><FlatList data={s.queue} keyExtractor={(q, i) => q.id + i} initialScrollIndex={Math.max(0, s.index - 1)} getItemLayout={(_, i) => ({ length: 64, offset: 64 * i, index: i })}
                     ListHeaderComponent={<Text style={{ color: '#fff', fontSize: 20, fontWeight: '800', paddingHorizontal: 24, marginVertical: 8 }}>Kolejka</Text>}
@@ -376,11 +386,11 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 <View style={{ flexDirection: 'row', marginTop: 8 }}>
                   <ConsoleKey d={D.drop} label={drop ? `Drop · ${fmt(drop)}` : 'Drop · …'} on={!!drop} disabled={!drop} onPress={() => { if (drop) { tap(true); void player.seek(Math.max(0, drop - 1.5)); } }} />
                   <ConsoleKey d={D.rate} label={`${s.rate}×`} on={s.rate !== 1} onPress={() => { tap(); player.cycleRate(); }} />
-                  <ConsoleKey d={D.sleep} label={sleepLabel} on={!!s.sleep} onPress={() => { tap(); player.cycleSleep(); }} />
+                  <SleepKey />
                   {onCar && <ConsoleKey d={D.car} label="WRUUM" onPress={() => { tap(); onCar(); }} />}
                 </View>
               ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing} c1={accent} c2={shiftHex(accent, -20, -6)} />}
-              <Scrubber position={s.position} duration={s.duration} drop={drop} />
+              <Scrubber drop={drop} />
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
                 <Pressable onPress={() => { tap(); player.toggleShuffle(); }} accessibilityLabel="Losowo" accessibilityState={{ selected: s.shuffle }} style={{ flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' }}>
                   <ShuffleIcon color={s.shuffle ? '#fff' : 'rgba(255,255,255,.55)'} size={23} />
@@ -412,6 +422,21 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
      <SheetHost inPlayer c1={c1} />
     </Modal>
   );
+}
+
+// Position-driven leaves: each re-renders on its own, only when what it shows changes.
+function LiveScene({ beatInfo, ...p }: Omit<React.ComponentProps<typeof Scene>, 'motion'> & { beatInfo: ReturnType<typeof useBeat> }) {
+  const motion = usePlayer((st) => (st.beat ? motionAt(beatInfo, st.position) : 1));
+  return <Scene {...p} motion={motion} />;
+}
+function LiveLyrics(p: Omit<React.ComponentProps<typeof Lyrics>, 'position'>) {
+  const position = usePlayer((st) => Math.round(st.position * 4) / 4);
+  return <Lyrics {...p} position={position} />;
+}
+function SleepKey() {
+  const sleep = usePlayer((st) => st.sleep);
+  const label = usePlayer((st) => (st.sleep === 'track' ? 'Do końca' : st.sleep ? `${Math.max(1, Math.round(((st.sleep as number) - Date.now()) / 60000))} min` : 'Timer'));
+  return <ConsoleKey d={D.sleep} label={label} on={!!sleep} onPress={() => { tap(); player.cycleSleep(); }} />;
 }
 
 /** Player panels (cover, lyrics, queue) fade in when switched instead of popping in (native driver, once). */
