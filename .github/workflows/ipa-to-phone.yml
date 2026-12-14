@@ -1,0 +1,36 @@
+# IPA na telefon (manual): takes the Dripring-ipa artifact from an iOS build and puts it on a temporary
+# release "ipa-tmp" with a plain download link Safari on iPhone can open. Delete the release afterwards.
+name: IPA na telefon
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run ID of "Dripring iOS (unsigned IPA)" (empty = latest successful)'
+        required: false
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Pick build
+        run: |
+          RID="${{ inputs.run_id }}"
+          if [ -z "$RID" ]; then RID=$(gh run list -R "$REPO" -w rn-ios.yml --status success -L 1 --json databaseId --jq '.[0].databaseId'); fi
+          echo "RID=$RID" >> "$GITHUB_ENV"; echo "build $RID"
+      - uses: actions/download-artifact@v4
+        with:
+          name: Dripring-ipa
+          run-id: ${{ env.RID }}
+          github-token: ${{ github.token }}
+          path: ipa
+      - name: Publish to ipa-tmp
+        run: |
+          ls -la ipa
+          gh release delete ipa-tmp -R "$REPO" --yes --cleanup-tag 2>/dev/null || true
+          gh release create ipa-tmp ipa/*.ipa -R "$REPO" --prerelease --latest=false --title "IPA na telefon (tymczasowo)" --notes "Build $RID. Pobierz w Safari, potem usuń to wydanie."
+          gh release view ipa-tmp -R "$REPO" --json assets --jq '.assets[].url'
