@@ -4,6 +4,11 @@ name: IPA na telefon
 on:
   workflow_dispatch:
     inputs:
+      action:
+        description: 'publish = wrzuć IPA pod link, delete = usuń link'
+        type: choice
+        options: [publish, delete]
+        default: publish
       run_id:
         description: 'Run ID of "Dripring iOS (unsigned IPA)" (empty = latest successful)'
         required: false
@@ -11,7 +16,15 @@ permissions:
   contents: write
   actions: read
 jobs:
+  delete:
+    if: inputs.action == 'delete'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: gh release delete ipa-tmp -R "${{ github.repository }}" --yes --cleanup-tag && echo usunięte
   publish:
+    if: inputs.action != 'delete'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
