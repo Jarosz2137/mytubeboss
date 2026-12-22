@@ -860,8 +860,10 @@ const pickVideo = (formats) => {
 async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal, video = false) {
   const check = () => checkAbort(signal);
   check();
-  // Where the time of a slow download went; written to the log only when it took over 4 s.
-  const t = { start: Date.now(), session: 0, info: 0, first: 0, gap: 0, cuts: 0, timeouts: 0, bad: '', token: 0 };
+  // Where the time of a download went, one log line each: our network (net) or YouTube telling us to wait
+  // (backoff, which the SABR library obeys without a word).
+  const t = { start: Date.now(), session: 0, info: 0, first: 0, gap: 0, cuts: 0, timeouts: 0, bad: '', token: 0, reqs: 0, net: 0, slowest: 0, backoff: 0, hosts: new Set() };
+  let live = null;
   let yt = await getPlayYT();
   t.session = Date.now() - t.start;
   const po = playPo;
@@ -901,6 +903,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     init?.signal?.addEventListener?.('abort', fwd, { once: true });
     if (signal?.aborted || init?.signal?.aborted) ctl.abort();
     const t0 = Date.now();
+    t.reqs++; t.backoff += Number(live?.nextRequestPolicy?.backoffTimeMs) || 0;
     // A request that hangs (dead edge server, lost connection) used to wait for the system timeout,
     // 30+ s per track. Give it 10 s, then fail like a timeout (not an abort, so SABR retries on its
     // fallback server instead of stopping).
@@ -912,8 +915,9 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
         (async () => { const x = await nativeFetch(input, { ...init, signal: ctl.signal, mtbPriority: () => 1 }); return [x, new Uint8Array(await x.arrayBuffer())]; })(),
         timeout,
       ]);
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); const ms = Date.now() - t0; t.net += ms; t.slowest = Math.max(t.slowest, ms); }
     if (!r.ok) t.bad += ' ' + r.status;
+    try { t.hosts.add(new URL(String(input?.url || input)).hostname.split('.')[0]); } catch { /* */ }
     if (sabrLogBudget > 0) console.info('[SABR] response', r.status, buf.byteLength, 'B in', Date.now() - t0, 'ms');
     check();
     return {
@@ -944,6 +948,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
         },
       },
     });
+    live = sabr;
     let bufferedMs = startTimeMs, pending = false, sabrErr = null;
     try { sabr.on('streamProtectionStatusUpdate', (x) => { sps = String(x?.status ?? ''); pending = x?.status === 2 || x?.status === 3; }); } catch { /* */ }
     try { sabr.on('trackStateUpdate', (tc) => { const b = tc?.buffered; if (Number.isFinite(b) && b > bufferedMs) bufferedMs = b; }); } catch { /* */ }
@@ -1002,7 +1007,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
 
   const report = (end) => {
     const ms = Date.now() - t.start;
-    if (ms > 4000 && !signal?.aborted) console.info('[SABR] slow', id, ms, 'ms', end, '| session', t.session, 'info', t.info, 'first byte', t.first, 'longest pause', t.gap, 'cuts', t.cuts, 'timeouts', t.timeouts, 'token wait', t.token, 'sps', sps || '-', 'http', t.bad || 'ok', 'token age', playPo ? Math.round((Date.now() - playPo.at) / 60000) + ' min' : 'none', AppState.currentState);
+    if (!signal?.aborted) console.info('[SABR]', ms > 4000 ? 'slow' : 'time', id, ms, 'ms', end, '| requests', t.reqs, 'net', t.net, 'slowest', t.slowest, 'backoff', t.backoff, 'hosts', [...t.hosts].join(',') || '-', '| session', t.session, 'info', t.info, 'first byte', t.first, 'longest pause', t.gap, 'cuts', t.cuts, 'timeouts', t.timeouts, 'token wait', t.token, 'sps', sps || '-', 'http', t.bad || 'ok', 'token age', playPo ? Math.round((Date.now() - playPo.at) / 60000) + ' min' : 'none', AppState.currentState);
   };
   let startMs = 0, snapshot = null;
   try { for (let n = 0; n < 40; n++) {
