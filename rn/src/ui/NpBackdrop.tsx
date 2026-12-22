@@ -3,7 +3,7 @@
 // grain = turbulence noise at .05 (Boss 160px feTurbulence .9). Static: drawn once per cover.
 import { Blur, Canvas, ColorMatrix, Fill, Group, Image, Rect, Turbulence } from '@shopify/react-native-skia';
 
-import { useSkImage } from './useSkImage';
+import { useRedraw, useSkImage } from './useSkImage';
 
 const S = 1.8, B = .55;
 // saturate(1.8) then brightness(.55), as one 4x5 colour matrix
@@ -21,10 +21,11 @@ const BK = 4;
 export function NpBackdrop({ uri, width, height }: { uri?: string; width: number; height: number }) {
   // Blurred to a wash anyway: a small cover is enough (Boss bakes it from 6x6).
   const img = useSkImage(uri, 96);
+  const ref = useRedraw(img);
   const w = width / BK, h = height / BK;
   const side = Math.max(w, h) * 1.4 * 1.2;
   return (
-    <Canvas style={{ position: 'absolute', left: (width - w) / 2, top: (height - h) / 2, width: w, height: h, transform: [{ scale: BK }] }} pointerEvents="none">
+    <Canvas ref={ref} style={{ position: 'absolute', left: (width - w) / 2, top: (height - h) / 2, width: w, height: h, transform: [{ scale: BK }] }} pointerEvents="none">
       <Fill color="#000" />
       {img && (
         <Group opacity={.55}>
@@ -42,8 +43,9 @@ export function NpBackdrop({ uri, width, height }: { uri?: string; width: number
 const GK = 2;
 export function Grain({ width, height }: { width: number; height: number }) {
   const w = width / GK, h = height / GK;
+  const ref = useRedraw(w);
   return (
-    <Canvas style={{ position: 'absolute', left: (width - w) / 2, top: (height - h) / 2, width: w, height: h, transform: [{ scale: GK }] }} pointerEvents="none">
+    <Canvas ref={ref} style={{ position: 'absolute', left: (width - w) / 2, top: (height - h) / 2, width: w, height: h, transform: [{ scale: GK }] }} pointerEvents="none">
       <Rect x={0} y={0} width={w} height={h} opacity={.05}>
         <Turbulence freqX={.9 * GK} freqY={.9 * GK} octaves={2} />
       </Rect>
