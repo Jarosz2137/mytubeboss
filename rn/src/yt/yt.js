@@ -1,6 +1,7 @@
 // Everything that talks to YouTube. Ported from MyTube Boss (src/yt.js) to run directly in Hermes:
 // no WebView, requests leave through React Native's native networking, audio downloads natively to a file.
 import './polyfills';
+import { AppState } from 'react-native';
 import { Innertube, Platform, Constants, Player } from 'youtubei.js';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import extractorSource from './extractorSource';
@@ -687,16 +688,17 @@ async function fetchDataSyncId(cookie) {
     return m ? m[1].split('||')[0] : null;
   } catch { return null; }
 }
-async function poToken(binding) {
+async function poToken(binding, minLeft = 300000) {
   const saved = (() => { try { return JSON.parse(Preferences.getSync('po2') || 'null'); } catch { return null; } })();
-  if (saved && saved.binding === binding && saved.exp > Date.now() + 300000) return saved.token;
+  if (saved && saved.binding === binding && saved.exp > Date.now() + minLeft) return saved;
   const { mintPoToken } = require('./minter');
   const started = Date.now();
   const r = await mintPoToken(binding);
   const ttl = Math.min(Math.max(600, r.ttl), 6 * 3600) * 1000;
-  Preferences.setSync('po2', JSON.stringify({ binding, token: r.token, exp: Date.now() + ttl }));
+  const made = { binding, token: r.token, exp: Date.now() + ttl, at: Date.now() };
+  Preferences.setSync('po2', JSON.stringify(made));
   console.info('[PO] minted in', Date.now() - started, 'ms, valid', Math.round(ttl / 60000), 'min');
-  return r.token;
+  return made;
 }
 
 // New YouTube player version: analyse it natively (throwaway JavaScriptCore) and put the result in
@@ -727,7 +729,7 @@ async function ensurePlayerOnce(player_id) {
   } catch (e) { console.warn('[player] native analysis failed', String(e?.message || e).slice(0, 160)); }
 }
 
-function session(withAccount) {
+function session(withAccount, commit = (po) => { playPo = po; }, minLeft) {
   return (async () => {
     const player_id = await getPlayerId();
     await ensurePlayer(player_id);
@@ -740,10 +742,10 @@ function session(withAccount) {
     if (cookie) { const ds = await fetchDataSyncId(cookie); if (ds) binding = ds; }
     console.info('[PO] binding', cookie ? (binding !== visitorData ? 'konto (DataSync ID)' : 'visitorData — brak DataSync ID mimo konta') : 'visitorData (bez konta)');
     try {
-      const po_token = await poToken(binding);
+      const po = await poToken(binding, minLeft), po_token = po.token;
       poStatus = 'ok' + (cookie ? ' (konto)' : '');
       const yt = await Innertube.create({ ...base, visitor_data: visitorData, po_token });
-      playPo = { po_token, binding, visitorData };
+      commit({ po_token, binding, visitorData, exp: po.exp, at: po.at || 0 });
       return yt;
     } catch (e) {
       poStatus = 'błąd: ' + String(e?.message || e).slice(0, 200);
@@ -753,8 +755,41 @@ function session(withAccount) {
   })();
 }
 function getPlayYT() {
-  if (!playPromise) { const job = playPromise = session(true); job.catch(() => { if (playPromise === job) playPromise = null; }); }
-  return playPromise;
+  if (!playPromise) { const job = playPromise = session(true); job.catch(() => { if (playPromise === job) playPromise = null; }); return job; }
+  // The session used to live as long as the app with the token it started with (valid 6 h at most): after
+  // hours of listening YouTube held every download back until a timeout.
+  if (!playPo) return playPromise; // still starting, or no token could be made (see renewIfDue)
+  const left = playPo.exp - Date.now(), ahead = Math.min(RENEW_AHEAD, (playPo.exp - playPo.at) / 3);
+  if (left > ahead) return playPromise;
+  const renewed = renewPlaySession('expires in ' + Math.round(left / 60000) + ' min', ahead);
+  if (left > 0) return playPromise; // still good: the new one takes over when it is ready
+  const old = playPromise;
+  return Promise.race([renewed, new Promise((r) => setTimeout(r, 8000))]).then(() => playPromise || old);
+}
+const RENEW_AHEAD = 60 * 60000, RENEW_EVERY = 10 * 60000;
+let renewing = null, renewTriedAt = 0;
+/** New playback session and token next to the running one, swapped in when ready; true = swapped. */
+function renewPlaySession(why, minLeft) {
+  if (renewing) return renewing;
+  if (!playPromise || Date.now() - renewTriedAt < RENEW_EVERY) return Promise.resolve(false);
+  renewTriedAt = Date.now();
+  const cur = playPromise;
+  let po = null;
+  console.info('[PO] renewing:', why);
+  renewing = session(true, (x) => { po = x; }, minLeft).then((yt) => {
+    if (!po || playPromise !== cur) return false; // no token this time, or signed in/out meanwhile
+    playPo = po; playPromise = Promise.resolve(yt);
+    return true;
+  }).catch((e) => { console.warn('[PO] renewal failed', String(e?.message || e).slice(0, 120)); return false; }).finally(() => { renewing = null; });
+  return renewing;
+}
+// YouTube refused the token in the middle of a download: unless it is brand new, get another one.
+const tokenRefused = () => (playPo && Date.now() - playPo.at > RENEW_EVERY ? renewPlaySession('refused', Infinity) : Promise.resolve(false));
+// Minting needs a WebView, which iOS may hold still in the background: renew while the app is on screen.
+AppState.addEventListener('change', (st) => { if (st === 'active') renewIfDue(); });
+function renewIfDue() {
+  if (!playPromise) return;
+  void playPromise.then(() => (playPo ? getPlayYT() : renewPlaySession('no token', 300000))).catch(() => {});
 }
 function getAnonYT() {
   if (!anonPromise) { const job = anonPromise = session(false); job.catch(() => { if (anonPromise === job) anonPromise = null; }); }
@@ -825,9 +860,14 @@ const pickVideo = (formats) => {
 async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal, video = false) {
   const check = () => checkAbort(signal);
   check();
+  // Where the time of a download went, one log line each: our network (net) or YouTube telling us to wait
+  // (backoff, which the SABR library obeys without a word).
+  const t = { start: Date.now(), session: 0, info: 0, first: 0, gap: 0, cuts: 0, timeouts: 0, bad: '', token: 0, reqs: 0, net: 0, slowest: 0, backoff: 0, hosts: new Set() };
+  let live = null;
   let yt = await getPlayYT();
+  t.session = Date.now() - t.start;
   const po = playPo;
-  const po_token = po?.po_token;
+  let po_token = po?.po_token;
   const binding = po?.binding, visitorData = po?.visitorData;
   const anonymous = !(binding && binding !== visitorData);
   const loadInfo = async () => {
@@ -841,6 +881,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     };
   };
   const first = await loadInfo();
+  t.info = Date.now() - t.start - t.session;
   const info = first.info, sd = info.streaming_data, ps = info.playability_status;
   if (ps && ps.status && ps.status !== 'OK') throw new Error('SABR: ' + ps.status + ' ' + (ps.reason || ''));
   if (!sd?.server_abr_streaming_url) throw new Error('SABR ' + client + ': brak URL');
@@ -862,18 +903,21 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     init?.signal?.addEventListener?.('abort', fwd, { once: true });
     if (signal?.aborted || init?.signal?.aborted) ctl.abort();
     const t0 = Date.now();
+    t.reqs++; t.backoff += Number(live?.nextRequestPolicy?.backoffTimeMs) || 0;
     // A request that hangs (dead edge server, lost connection) used to wait for the system timeout,
     // 30+ s per track. Give it 10 s, then fail like a timeout (not an abort, so SABR retries on its
     // fallback server instead of stopping).
     let timer;
-    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { rej(new Error('The request timed out (10 s).')); ctl.abort(); }, 10000); });
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { t.timeouts++; rej(new Error('The request timed out (10 s).')); ctl.abort(); }, 10000); });
     let r, buf;
     try {
       [r, buf] = await Promise.race([
         (async () => { const x = await nativeFetch(input, { ...init, signal: ctl.signal, mtbPriority: () => 1 }); return [x, new Uint8Array(await x.arrayBuffer())]; })(),
         timeout,
       ]);
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); const ms = Date.now() - t0; t.net += ms; t.slowest = Math.max(t.slowest, ms); }
+    if (!r.ok) t.bad += ' ' + r.status;
+    try { t.hosts.add(new URL(String(input?.url || input)).hostname.split('.')[0]); } catch { /* */ }
     if (sabrLogBudget > 0) console.info('[SABR] response', r.status, buf.byteLength, 'B in', Date.now() - t0, 'ms');
     check();
     return {
@@ -904,6 +948,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
         },
       },
     });
+    live = sabr;
     let bufferedMs = startTimeMs, pending = false, sabrErr = null;
     try { sabr.on('streamProtectionStatusUpdate', (x) => { sps = String(x?.status ?? ''); pending = x?.status === 2 || x?.status === 3; }); } catch { /* */ }
     try { sabr.on('trackStateUpdate', (tc) => { const b = tc?.buffered; if (Number.isFinite(b) && b > bufferedMs) bufferedMs = b; }); } catch { /* */ }
@@ -946,6 +991,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
           try { res = await reader.read(); } catch (e) { if (cut) break; throw e; }
           check();
           if (res.done) break;
+          if (!t.first) t.first = Date.now() - t.start; else t.gap = Math.max(t.gap, Date.now() - lastChunk);
           await onChunk?.(res.value);
           bytes += res.value.byteLength;
           lastChunk = Date.now();
@@ -959,8 +1005,12 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     })();
   });
 
+  const report = (end) => {
+    const ms = Date.now() - t.start;
+    if (!signal?.aborted) console.info('[SABR]', ms > 4000 ? 'slow' : 'time', id, ms, 'ms', end, '| requests', t.reqs, 'net', t.net, 'slowest', t.slowest, 'backoff', t.backoff, 'hosts', [...t.hosts].join(',') || '-', '| session', t.session, 'info', t.info, 'first byte', t.first, 'longest pause', t.gap, 'cuts', t.cuts, 'timeouts', t.timeouts, 'token wait', t.token, 'sps', sps || '-', 'http', t.bad || 'ok', 'token age', playPo ? Math.round((Date.now() - playPo.at) / 60000) + ' min' : 'none', AppState.currentState);
+  };
   let startMs = 0, snapshot = null;
-  for (let n = 0; n < 40; n++) {
+  try { for (let n = 0; n < 40; n++) {
     check();
     let r;
     try { r = await runSession(startMs, snapshot); }
@@ -970,10 +1020,19 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     if (anonymous) throw new Error('SABR: limit gościa po ' + Math.round(bytes / 1024) + ' KB');
     if (n > 0 && (r.gained < 20000 || r.endMs <= startMs)) throw new Error('SABR: stanął po ' + Math.round(bytes / 1024) + ' KB (sps ' + sps + ')');
     console.info('[SABR] session', n + 1, 'cut at', r.endMs, 'ms, sps', sps, Math.round(bytes / 1024), 'KB, continuing');
-    startMs = r.endMs; snapshot = r.snapshot;
+    startMs = r.endMs; snapshot = r.snapshot; t.cuts++;
+    if (sps === '2' || sps === '3') {
+      // Held back once is often just a moment: go on at once with what we have, a new token is made aside.
+      // Held back again in the same track: the token is the problem, wait for the new one.
+      const w = Date.now(), renewed = tokenRefused();
+      if (t.cuts > 1) await Promise.race([renewed, new Promise((ok) => setTimeout(ok, 12000))]);
+      t.token += Date.now() - w; check();
+      yt = await getPlayYT(); po_token = playPo?.po_token || po_token;
+    }
     const next = await loadInfo();
     cfg = { serverAbrStreamingUrl: next.serverAbrStreamingUrl, videoPlaybackUstreamerConfig: next.videoPlaybackUstreamerConfig };
-  }
+  } } catch (e) { report('failed'); throw e; }
+  report('done');
   return { ...meta, bytes };
 }
 
