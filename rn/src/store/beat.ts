@@ -22,7 +22,9 @@ export function useBeat(id?: string) {
   return id ? v[id] : undefined;
 }
 export async function analyse(id: string) {
-  if (store.get()[id] || busy.has(id)) return;
+  // Curve files are pruned (80 newest) long before these results (400): without its curves a track fell
+  // back to the live meter for good, so it's analysed again.
+  if (busy.has(id) || (store.get()[id] && curves(id))) return;
   busy.add(id);
   const done = profJob('beat.analysis');
   try {

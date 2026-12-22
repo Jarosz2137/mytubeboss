@@ -115,7 +115,11 @@ function prefetch(i: number) {
 }
 
 export function playQueue(queue: Track[], start = 0) {
-  set({ queue });
+  if (!queue[start]) { set({ queue }); return loadIndex(start); }
+  // The queue and its index reach subscribers together (in loadIndex). Announced apart, they saw the new
+  // queue at the old index as an already loaded track: with the same index (a song from Home after another
+  // one) Beat analysed it before its file existed and then never again, so the song had no beat.
+  state = { ...state, queue };
   return loadIndex(start);
 }
 export const toggle = () => (state.playing ? DripAudio.pause() : DripAudio.play());
