@@ -47,7 +47,10 @@ const WIND: Record<string, number> = { rain: 2.7, storm: 2.7, drip: 5.2, dots: 5
 // Rain and storm keep one natural colour (cool grey-blue water, white lightning) whatever the cover's colour.
 const RAIN_COLOR = '#c6d2df';
 
-type St = { elapsed: number; resumeAt: number; pauseAt: number; wasPlaying: boolean; drawn: boolean; kick: number; bass: number; mid: number; lastBolt: number;
+// A scene opens as if it had been running for a while: particle scenes let only drops begun after the start
+// through, so a freshly opened player (or one back from the background) had an empty backdrop for seconds.
+const HEAD = 20;
+type St = { started: boolean; elapsed: number; resumeAt: number; pauseAt: number; wasPlaying: boolean; drawn: boolean; kick: number; bass: number; mid: number; lastBolt: number;
   bolt: { pts: number[][]; fork: number[][]; t: number } | null };
 
 function drawScene(bin: { dispose?: () => void }[], c: SkCanvas, kind: string, s: St, w: number, h: number, color: string, color2: string, reactive: boolean, high: number, playing: boolean, dt: number) {
@@ -180,7 +183,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   const natural = kind === 'rain' || kind === 'storm';
   const empty = emptyPicture();
   const pic = useSharedValue<SkPicture>(empty);
-  const st = useSharedValue<St>({ elapsed: 0, resumeAt: 0, pauseAt: -1e9, wasPlaying: false, drawn: false, kick: 0, bass: 0, mid: 0, lastBolt: -9, bolt: null });
+  const st = useSharedValue<St>({ started: false, elapsed: HEAD, resumeAt: HEAD, pauseAt: -1e9, wasPlaying: false, drawn: false, kick: 0, bass: 0, mid: 0, lastBolt: -9, bolt: null });
   const playSV = useSharedValue(playing), beatSV = useSharedValue(beat), colSV = useSharedValue(color), col2SV = useSharedValue(color2);
   const lv = useSharedValue<number[]>([0, 0, 0, 0, 0, 0, 0, 0]);
   const useKickRef = useKick();
@@ -201,6 +204,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
 
   const lastT = useSharedValue(0);
   const prevPic = useSharedValue<SkPicture | null>(null);
+  const own = useSharedValue(false); // pic holds a picture recorded here
   useFrameCallback((f) => {
     'worklet';
     // Boss draws at the display rate; 30 fps is plenty for these scenes and halves the GPU/CPU work on 120 Hz.
@@ -211,7 +215,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
     st.modify((s) => {
       'worklet';
       if (weather && play !== s.wasPlaying) {
-        if (play) { s.resumeAt = s.elapsed; s.pauseAt = 1e9; } else s.pauseAt = s.elapsed;
+        if (play) { s.resumeAt = s.started ? s.elapsed : s.elapsed - 10; s.started = true; s.pauseAt = 1e9; } else s.pauseAt = s.elapsed;
         s.wasPlaying = play;
       }
       const winding = weather && !play && s.elapsed < s.pauseAt + wind;
@@ -231,8 +235,12 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
       for (const o of bin) o.dispose?.();
       rec.dispose?.();
       // The previous frame's picture may still be on screen this frame: free the one before it.
-      if (prevPic.value && prevPic.value !== empty) prevPic.value.dispose?.();
-      prevPic.value = old;
+      // The first one is the shared empty picture, never ours to free: disposed, it broke every canvas mounted
+      // after it (no animation until some later render). Comparing with `empty` can't tell: here it is
+      // another wrapper of the same native object.
+      prevPic.value?.dispose?.();
+      prevPic.value = own.value ? old : null;
+      own.value = true;
       s.drawn = true;
       skiaStats.value = { frames: skiaStats.value.frames + 1, ms: skiaStats.value.ms + (Date.now() - t0) };
       return s;

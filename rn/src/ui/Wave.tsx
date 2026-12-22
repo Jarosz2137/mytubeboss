@@ -34,6 +34,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
   useEffect(() => loopOn('wave.frameCallback'), []);
   const lastT = useSharedValue(0);
   const prevPic = useSharedValue<SkPicture | null>(null);
+  const own = useSharedValue(false);
   useFrameCallback((f) => {
     'worklet';
     if (f.timestamp - lastT.value < visualFrameMs.value - 1) return; // 30 fps cap (see Scene)
@@ -66,8 +67,9 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     const old = pic.value;
     pic.value = rec.finishRecordingAsPicture();
     paint.dispose?.(); shader.dispose?.(); rec.dispose?.();
-    if (prevPic.value && prevPic.value !== empty) prevPic.value.dispose?.();
-    prevPic.value = old;
+    prevPic.value?.dispose?.();
+    prevPic.value = own.value ? old : null; // never the shared empty picture (see Scene)
+    own.value = true;
     skiaStats.value = { frames: skiaStats.value.frames + 1, ms: skiaStats.value.ms + (Date.now() - t0) };
   }, true);
   return <Canvas style={{ width, height: H, marginTop: 14 }}><Picture picture={pic} /></Canvas>;
