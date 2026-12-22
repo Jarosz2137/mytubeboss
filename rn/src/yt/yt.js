@@ -860,7 +860,10 @@ const pickVideo = (formats) => {
 async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal, video = false) {
   const check = () => checkAbort(signal);
   check();
+  // Where the time of a slow download went; written to the log only when it took over 4 s.
+  const t = { start: Date.now(), session: 0, info: 0, first: 0, gap: 0, cuts: 0, timeouts: 0, bad: '', token: 0 };
   let yt = await getPlayYT();
+  t.session = Date.now() - t.start;
   const po = playPo;
   let po_token = po?.po_token;
   const binding = po?.binding, visitorData = po?.visitorData;
@@ -876,6 +879,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     };
   };
   const first = await loadInfo();
+  t.info = Date.now() - t.start - t.session;
   const info = first.info, sd = info.streaming_data, ps = info.playability_status;
   if (ps && ps.status && ps.status !== 'OK') throw new Error('SABR: ' + ps.status + ' ' + (ps.reason || ''));
   if (!sd?.server_abr_streaming_url) throw new Error('SABR ' + client + ': brak URL');
@@ -901,7 +905,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     // 30+ s per track. Give it 10 s, then fail like a timeout (not an abort, so SABR retries on its
     // fallback server instead of stopping).
     let timer;
-    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { rej(new Error('The request timed out (10 s).')); ctl.abort(); }, 10000); });
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { t.timeouts++; rej(new Error('The request timed out (10 s).')); ctl.abort(); }, 10000); });
     let r, buf;
     try {
       [r, buf] = await Promise.race([
@@ -909,6 +913,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
         timeout,
       ]);
     } finally { clearTimeout(timer); }
+    if (!r.ok) t.bad += ' ' + r.status;
     if (sabrLogBudget > 0) console.info('[SABR] response', r.status, buf.byteLength, 'B in', Date.now() - t0, 'ms');
     check();
     return {
@@ -981,6 +986,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
           try { res = await reader.read(); } catch (e) { if (cut) break; throw e; }
           check();
           if (res.done) break;
+          if (!t.first) t.first = Date.now() - t.start; else t.gap = Math.max(t.gap, Date.now() - lastChunk);
           await onChunk?.(res.value);
           bytes += res.value.byteLength;
           lastChunk = Date.now();
@@ -994,8 +1000,12 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     })();
   });
 
+  const report = (end) => {
+    const ms = Date.now() - t.start;
+    if (ms > 4000 && !signal?.aborted) console.info('[SABR] slow', id, ms, 'ms', end, '| session', t.session, 'info', t.info, 'first byte', t.first, 'longest pause', t.gap, 'cuts', t.cuts, 'timeouts', t.timeouts, 'token wait', t.token, 'sps', sps || '-', 'http', t.bad || 'ok', 'token age', playPo ? Math.round((Date.now() - playPo.at) / 60000) + ' min' : 'none', AppState.currentState);
+  };
   let startMs = 0, snapshot = null;
-  for (let n = 0; n < 40; n++) {
+  try { for (let n = 0; n < 40; n++) {
     check();
     let r;
     try { r = await runSession(startMs, snapshot); }
@@ -1005,14 +1015,19 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     if (anonymous) throw new Error('SABR: limit gościa po ' + Math.round(bytes / 1024) + ' KB');
     if (n > 0 && (r.gained < 20000 || r.endMs <= startMs)) throw new Error('SABR: stanął po ' + Math.round(bytes / 1024) + ' KB (sps ' + sps + ')');
     console.info('[SABR] session', n + 1, 'cut at', r.endMs, 'ms, sps', sps, Math.round(bytes / 1024), 'KB, continuing');
-    startMs = r.endMs; snapshot = r.snapshot;
+    startMs = r.endMs; snapshot = r.snapshot; t.cuts++;
     if (sps === '2' || sps === '3') {
-      await Promise.race([tokenRefused(), new Promise((ok) => setTimeout(ok, 12000))]); check();
+      // Held back once is often just a moment: go on at once with what we have, a new token is made aside.
+      // Held back again in the same track: the token is the problem, wait for the new one.
+      const w = Date.now(), renewed = tokenRefused();
+      if (t.cuts > 1) await Promise.race([renewed, new Promise((ok) => setTimeout(ok, 12000))]);
+      t.token += Date.now() - w; check();
       yt = await getPlayYT(); po_token = playPo?.po_token || po_token;
     }
     const next = await loadInfo();
     cfg = { serverAbrStreamingUrl: next.serverAbrStreamingUrl, videoPlaybackUstreamerConfig: next.videoPlaybackUstreamerConfig };
-  }
+  } } catch (e) { report('failed'); throw e; }
+  report('done');
   return { ...meta, bytes };
 }
 
