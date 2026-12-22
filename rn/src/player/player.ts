@@ -258,8 +258,18 @@ DripAudio.addListener('onRemote', (e) => {
 });
 
 // Position ticks for the UI (cheap sync call, only while playing).
-let bgCount = 0;
+let bgCount = 0, off = 0;
+// The engine is the truth: play or pause from headphones or the lock screen can happen while JS sleeps, and a
+// missed event left the app showing the opposite until the next tap (nothing asked while it thought "paused").
+function syncPlaying() {
+  if (AppState.currentState !== 'active' || !current() || state.loading) { off = 0; return; }
+  let real = state.playing;
+  try { real = !!DripAudio.getPosition().playing; } catch { return; }
+  off = real === state.playing ? 0 : off + 1;
+  if (off >= 2) { off = 0; record(`[player] state corrected: ${real ? 'playing' : 'paused'}`); set({ playing: real }); } // twice in a row (1 s): not a seek or a start in progress
+}
 setInterval(() => {
+  syncPlaying();
   if (!state.playing) return;
   // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update,
   // but read the position every 5 s for the listening history (it used to miss all background listening).

@@ -22,7 +22,7 @@ export function NpBackdrop({ uri, width, height }: { uri?: string; width: number
   // Blurred to a wash anyway: a small cover is enough (Boss bakes it from 6x6).
   const img = useSkImage(uri, 96);
   const ref = useRedraw(img);
-  const w = width / BK, h = height / BK;
+  const w = Math.ceil(width / BK), h = Math.ceil(height / BK); // whole points: Skia cuts a surface to them, which left a dark line at the edge
   const side = Math.max(w, h) * 1.4 * 1.2;
   return (
     <Canvas ref={ref} style={{ position: 'absolute', left: (width - w) / 2, top: (height - h) / 2, width: w, height: h, transform: [{ scale: BK }] }} pointerEvents="none">
@@ -42,7 +42,7 @@ export function NpBackdrop({ uri, width, height }: { uri?: string; width: number
 // Grain at half size and scaled up (4x smaller surface); noise frequency doubled so the grain keeps its size.
 const GK = 2;
 export function Grain({ width, height }: { width: number; height: number }) {
-  const w = width / GK, h = height / GK;
+  const w = Math.ceil(width / GK), h = Math.ceil(height / GK);
   const ref = useRedraw(w);
   return (
     <Canvas ref={ref} style={{ position: 'absolute', left: (width - w) / 2, top: (height - h) / 2, width: w, height: h, transform: [{ scale: GK }] }} pointerEvents="none">
