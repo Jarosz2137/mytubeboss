@@ -1,6 +1,7 @@
 // Everything that talks to YouTube. Ported from MyTube Boss (src/yt.js) to run directly in Hermes:
 // no WebView, requests leave through React Native's native networking, audio downloads natively to a file.
 import './polyfills';
+import { AppState } from 'react-native';
 import { Innertube, Platform, Constants, Player } from 'youtubei.js';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import extractorSource from './extractorSource';
@@ -687,16 +688,17 @@ async function fetchDataSyncId(cookie) {
     return m ? m[1].split('||')[0] : null;
   } catch { return null; }
 }
-async function poToken(binding) {
+async function poToken(binding, minLeft = 300000) {
   const saved = (() => { try { return JSON.parse(Preferences.getSync('po2') || 'null'); } catch { return null; } })();
-  if (saved && saved.binding === binding && saved.exp > Date.now() + 300000) return saved.token;
+  if (saved && saved.binding === binding && saved.exp > Date.now() + minLeft) return saved;
   const { mintPoToken } = require('./minter');
   const started = Date.now();
   const r = await mintPoToken(binding);
   const ttl = Math.min(Math.max(600, r.ttl), 6 * 3600) * 1000;
-  Preferences.setSync('po2', JSON.stringify({ binding, token: r.token, exp: Date.now() + ttl }));
+  const made = { binding, token: r.token, exp: Date.now() + ttl, at: Date.now() };
+  Preferences.setSync('po2', JSON.stringify(made));
   console.info('[PO] minted in', Date.now() - started, 'ms, valid', Math.round(ttl / 60000), 'min');
-  return r.token;
+  return made;
 }
 
 // New YouTube player version: analyse it natively (throwaway JavaScriptCore) and put the result in
@@ -727,7 +729,7 @@ async function ensurePlayerOnce(player_id) {
   } catch (e) { console.warn('[player] native analysis failed', String(e?.message || e).slice(0, 160)); }
 }
 
-function session(withAccount) {
+function session(withAccount, commit = (po) => { playPo = po; }, minLeft) {
   return (async () => {
     const player_id = await getPlayerId();
     await ensurePlayer(player_id);
@@ -740,10 +742,10 @@ function session(withAccount) {
     if (cookie) { const ds = await fetchDataSyncId(cookie); if (ds) binding = ds; }
     console.info('[PO] binding', cookie ? (binding !== visitorData ? 'konto (DataSync ID)' : 'visitorData — brak DataSync ID mimo konta') : 'visitorData (bez konta)');
     try {
-      const po_token = await poToken(binding);
+      const po = await poToken(binding, minLeft), po_token = po.token;
       poStatus = 'ok' + (cookie ? ' (konto)' : '');
       const yt = await Innertube.create({ ...base, visitor_data: visitorData, po_token });
-      playPo = { po_token, binding, visitorData };
+      commit({ po_token, binding, visitorData, exp: po.exp, at: po.at || 0 });
       return yt;
     } catch (e) {
       poStatus = 'błąd: ' + String(e?.message || e).slice(0, 200);
@@ -753,8 +755,41 @@ function session(withAccount) {
   })();
 }
 function getPlayYT() {
-  if (!playPromise) { const job = playPromise = session(true); job.catch(() => { if (playPromise === job) playPromise = null; }); }
-  return playPromise;
+  if (!playPromise) { const job = playPromise = session(true); job.catch(() => { if (playPromise === job) playPromise = null; }); return job; }
+  // The session used to live as long as the app with the token it started with (valid 6 h at most): after
+  // hours of listening YouTube held every download back until a timeout.
+  if (!playPo) return playPromise; // still starting, or no token could be made (see renewIfDue)
+  const left = playPo.exp - Date.now(), ahead = Math.min(RENEW_AHEAD, (playPo.exp - playPo.at) / 3);
+  if (left > ahead) return playPromise;
+  const renewed = renewPlaySession('expires in ' + Math.round(left / 60000) + ' min', ahead);
+  if (left > 0) return playPromise; // still good: the new one takes over when it is ready
+  const old = playPromise;
+  return Promise.race([renewed, new Promise((r) => setTimeout(r, 8000))]).then(() => playPromise || old);
+}
+const RENEW_AHEAD = 60 * 60000, RENEW_EVERY = 10 * 60000;
+let renewing = null, renewTriedAt = 0;
+/** New playback session and token next to the running one, swapped in when ready; true = swapped. */
+function renewPlaySession(why, minLeft) {
+  if (renewing) return renewing;
+  if (!playPromise || Date.now() - renewTriedAt < RENEW_EVERY) return Promise.resolve(false);
+  renewTriedAt = Date.now();
+  const cur = playPromise;
+  let po = null;
+  console.info('[PO] renewing:', why);
+  renewing = session(true, (x) => { po = x; }, minLeft).then((yt) => {
+    if (!po || playPromise !== cur) return false; // no token this time, or signed in/out meanwhile
+    playPo = po; playPromise = Promise.resolve(yt);
+    return true;
+  }).catch((e) => { console.warn('[PO] renewal failed', String(e?.message || e).slice(0, 120)); return false; }).finally(() => { renewing = null; });
+  return renewing;
+}
+// YouTube refused the token in the middle of a download: unless it is brand new, get another one.
+const tokenRefused = () => (playPo && Date.now() - playPo.at > RENEW_EVERY ? renewPlaySession('refused', Infinity) : Promise.resolve(false));
+// Minting needs a WebView, which iOS may hold still in the background: renew while the app is on screen.
+AppState.addEventListener('change', (st) => { if (st === 'active') renewIfDue(); });
+function renewIfDue() {
+  if (!playPromise) return;
+  void playPromise.then(() => (playPo ? getPlayYT() : renewPlaySession('no token', 300000))).catch(() => {});
 }
 function getAnonYT() {
   if (!anonPromise) { const job = anonPromise = session(false); job.catch(() => { if (anonPromise === job) anonPromise = null; }); }
@@ -827,7 +862,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
   check();
   let yt = await getPlayYT();
   const po = playPo;
-  const po_token = po?.po_token;
+  let po_token = po?.po_token;
   const binding = po?.binding, visitorData = po?.visitorData;
   const anonymous = !(binding && binding !== visitorData);
   const loadInfo = async () => {
@@ -971,6 +1006,10 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     if (n > 0 && (r.gained < 20000 || r.endMs <= startMs)) throw new Error('SABR: stanął po ' + Math.round(bytes / 1024) + ' KB (sps ' + sps + ')');
     console.info('[SABR] session', n + 1, 'cut at', r.endMs, 'ms, sps', sps, Math.round(bytes / 1024), 'KB, continuing');
     startMs = r.endMs; snapshot = r.snapshot;
+    if (sps === '2' || sps === '3') {
+      await Promise.race([tokenRefused(), new Promise((ok) => setTimeout(ok, 12000))]); check();
+      yt = await getPlayYT(); po_token = playPo?.po_token || po_token;
+    }
     const next = await loadInfo();
     cfg = { serverAbrStreamingUrl: next.serverAbrStreamingUrl, videoPlaybackUstreamerConfig: next.videoPlaybackUstreamerConfig };
   }

@@ -70,7 +70,7 @@ function loadIndex(i: number, autoplay = true, natural = false): Promise<void> {
   });
 }
 
-async function run(t: Track, i: number, seq: number, autoplay: boolean) {
+async function run(t: Track, i: number, seq: number, autoplay: boolean, again = false): Promise<void> {
   if (seq !== loadSeq) return;
   cancelOthers([t.id]);
   if (!t.artist) fillArtist(t);
@@ -85,7 +85,11 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean) {
     // The next track downloads once this one has played 5 s (or is near its end): a track you stay on
     // has its successor ready long before the switch; one skipped within 5 s starts nothing.
   } catch (e: any) {
-    if (seq === loadSeq) { set({ loading: false, error: e?.message || String(e) }); record(`[player] error ${t.id}: ${e?.message || e}`, true); }
+    if (seq !== loadSeq) return;
+    record(`[player] error ${t.id}: ${e?.message || e}`, true);
+    // A lost connection or a refused session is often gone a moment later: one more try before giving up.
+    if (!again) { await new Promise((r) => setTimeout(r, 2000)); if (seq === loadSeq) return run(t, i, seq, autoplay, true); return; }
+    set({ loading: false, error: e?.message || String(e) });
   }
 }
 
@@ -105,14 +109,17 @@ function maybePrefetch(pos: number) {
   if (!t || prefetchedAfter === t.id || state.loading) return;
   if (pos >= 5 || (state.duration > 0 && state.duration - pos < 25)) { prefetchedAfter = t.id; prefetch(state.index + 1); }
 }
-function prefetch(i: number) {
-  const t = state.queue[i];
+function prefetch(i: number, tries = 0) {
+  const t = state.queue[i], now = current()?.id;
   if (!t) return;
   downloadTrack(t.id).then((d) => {
     noteDownload(t, d.file);
     // and get it ready to play (newer IPAs re-wrap SABR's fragmented MP4 here, not at the switch)
     if (typeof (DripAudio as any).prepare === 'function') void (DripAudio as any).prepare(d.file).catch(() => {});
-  }).catch(() => {});
+  }).catch(() => {
+    // One failed try left the whole download for the moment of the switch. Again, while the same song plays.
+    if (tries < 3) setTimeout(() => { if (current()?.id === now && state.queue[i]?.id === t.id) prefetch(i, tries + 1); }, 8000 * (tries + 1));
+  });
 }
 
 export function playQueue(queue: Track[], start = 0) {
