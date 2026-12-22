@@ -5,7 +5,7 @@
 // mark, transport, Dripcovery. Drag up or down anywhere on the card to close.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { record } from '../store/log';
-import { ActivityIndicator, Animated, Easing, FlatList, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Easing, FlatList, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Marquee, MarqueeGroup, OnTop, setCovered } from './Marquee';
 import { AppState } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -104,27 +104,34 @@ function Scrubber({ drop }: { drop?: number | null }) {
   const duration = usePlayer((st) => st.duration);
   const [w, setW] = useState(1);
   const [drag, setDrag] = useState<number | null>(null);
-  const g = useRef({ start: 0, val: 0, moved: false });
+  const g = useRef({ start: 0, val: 0, moved: false, on: false });
   const max = duration || 1;
   const clamp = (v: number) => Math.max(0, Math.min(max, v));
-  const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (e) => { g.current = { start: e.nativeEvent.locationX, val: player.getState().position, moved: false }; },
-    onPanResponderMove: (_, s) => {
-      if (!g.current.moved && Math.abs(s.dx) < 4) return;
+  const release = (dx: number) => {
+    if (!g.current.on) return;
+    g.current.on = false;
+    const v = g.current.moved ? clamp(g.current.val + (dx / w) * max) : clamp((g.current.start / w) * max);
+    tap(g.current.moved); void player.seek(v); setDrag(null);
+  };
+  // A native gesture that takes the touch from the first point of movement. As a JS responder it lost to the
+  // card's swipe-down (8 pt of vertical drift), which moved the card and left the bar stuck mid-drag.
+  const pan = usePanGesture({
+    disableReanimated: true, minDistance: 1, hitSlop: { top: 8 },
+    onBegin: (e) => { g.current = { start: e.x, val: player.getState().position, moved: false, on: duration > 0 }; },
+    onUpdate: (e) => {
+      if (!g.current.on || (!g.current.moved && Math.abs(e.translationX) < 4)) return;
       if (!g.current.moved) { g.current.moved = true; tap(); }
-      setDrag(clamp(g.current.val + (s.dx / w) * max)); // relative drag: no jump on touch
+      setDrag(clamp(g.current.val + (e.translationX / w) * max)); // relative drag: no jump on touch
     },
-    onPanResponderRelease: (_, s) => {
-      const v = g.current.moved ? clamp(g.current.val + (s.dx / w) * max) : clamp((g.current.start / w) * max);
-      tap(g.current.moved); void player.seek(v); setDrag(null);
-    },
-  }), [w, max]);
+    // Interrupted by the system (a call, the app switcher): back to the playing position, no seek.
+    onDeactivate: (e) => { if (e.canceled) { g.current.on = false; setDrag(null); } else release(e.translationX); },
+    onFinalize: () => release(0), // a tap never activates the pan: go to where the finger was
+  });
   const val = drag ?? position;
   const active = drag != null;
   return (
-    <View {...pan.panHandlers} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ marginTop: 14, paddingTop: 12 }} accessibilityRole="adjustable" accessibilityLabel={`Pozycja ${fmt(val)} z ${fmt(duration)}`}>
+    <GestureDetector gesture={pan}>
+    <View collapsable={false} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ marginTop: 14, paddingTop: 12 }} accessibilityRole="adjustable" accessibilityLabel={`Pozycja ${fmt(val)} z ${fmt(duration)}`}>
       <View style={{ height: active ? 12 : 6, borderRadius: active ? 6 : 3, backgroundColor: 'rgba(255,255,255,.22)', overflow: 'hidden', marginTop: active ? -3 : 0 }}>
         {active
           ? <View style={{ height: '100%', width: `${(val / max) * 100}%`, backgroundColor: '#fff' }} />
@@ -137,6 +144,7 @@ function Scrubber({ drop }: { drop?: number | null }) {
         <Text style={{ color: active ? '#fff' : 'rgba(255,255,255,.55)', fontSize: 12, fontVariant: ['tabular-nums'] }}>-{fmt(Math.max(0, duration - val))}</Text>
       </View>
     </View>
+    </GestureDetector>
   );
 }
 

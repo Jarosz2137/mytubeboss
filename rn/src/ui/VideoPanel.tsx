@@ -109,13 +109,6 @@ function Clip({ src, trackId, visible }: { src: Src; trackId: string; visible: b
   );
 }
 
-function restoreLockScreen() {
-  const t = player.current();
-  if (!t) return;
-  DripAudio.setNowPlaying({ title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl })
-    .then(() => DripAudio.setRate(player.getState().rate || 1)).catch(() => {});
-}
-
 /** The playing picture: created at the engine's second, kept in line with it, released (never paused). */
 function Picture({ uri }: { uri: string }) {
   const p = useVideoPlayer(uri, (pl) => {
@@ -132,7 +125,7 @@ function Picture({ uri }: { uri: string }) {
         lastVideoTime = a.position;
       } catch { /* player released */ }
     }, 500);
-    return () => { clearInterval(i); setTimeout(restoreLockScreen, 400); setTimeout(restoreLockScreen, 1500); };
+    return () => { clearInterval(i); setTimeout(player.restoreLockScreen, 400); setTimeout(player.restoreLockScreen, 1500); };
   }, [p]);
   const status = useEvent(p, 'statusChange', { status: p.status });
   return (

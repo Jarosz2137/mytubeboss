@@ -1,6 +1,6 @@
 // Dripring player: a queue of Tracks played through the native engine (DripAudio).
 // Sources only resolve audio to a local file; this file decides what plays when.
-import { AppState, LayoutAnimation } from 'react-native';
+import { AppState, LayoutAnimation, Platform } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { cancelOthers, downloadTrack } from '../engine/download';
@@ -60,6 +60,7 @@ function loadIndex(i: number, autoplay = true, natural = false): Promise<void> {
   if (!t) return Promise.resolve();
   const seq = ++loadSeq;
   const delay = switchDelay(natural);
+  aim.until = 0;
   set({ index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
   void DripAudio.pause().catch(() => {});
   if (loadTimer) clearTimeout(loadTimer);
@@ -131,10 +132,29 @@ export const next = async (natural = false) => {
 };
 export const jump = (i: number) => loadIndex(i);
 export const previous = () => {
-  if (state.position > 3 || state.index <= 0) return DripAudio.seek(0);
+  if (state.position > 3 || state.index <= 0) return seek(0);
   return loadIndex(state.index - 1);
 };
-export const seek = (s: number) => DripAudio.seek(s);
+// A seek shows at once: the target is the position until the engine reports one near it. Before, the bar went
+// back to the old place on release and jumped to the new one half a second later.
+let aim = { to: 0, until: 0 };
+const settled = (p: number) => {
+  if (Date.now() > aim.until) return p;
+  if (Math.abs(p - aim.to) < 1.5) { aim.until = 0; return p; }
+  return aim.to;
+};
+const aimAt = (s: number) => {
+  aim = { to: Math.max(0, state.duration > 0 ? Math.min(s, state.duration) : s), until: Date.now() + 800 };
+  set({ position: aim.to });
+  // The lock screen gets its time in the moment of the seek, when the engine may still report the old place:
+  // written once more after it settled (setRate rewrites the time and play state).
+  if (Platform.OS === 'ios') setTimeout(() => { void DripAudio.setRate?.(state.rate || 1)?.catch?.(() => {}); }, 350);
+};
+export const seek = (s: number): Promise<void> => {
+  if (state.loading || !current()) return Promise.resolve(); // the engine still holds the previous track
+  aimAt(s);
+  return DripAudio.seek(aim.to);
+};
 export const toggleRepeat = () => set({ repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' });
 /** Play this right after the current track. */
 // Queue edits made by the user spring into place in the open queue list (one layout animation, no timer).
@@ -206,9 +226,23 @@ export function shuffleRest() {
   prefetch(state.index + 1);
 }
 
+/** Write the track, time and play state to the lock screen again (setRate carries the time and state). */
+export function restoreLockScreen() {
+  const t = current();
+  if (!t || state.loading) return;
+  DripAudio.setNowPlaying({ title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl })
+    .then(() => DripAudio.setRate?.(state.rate || 1)).catch(() => {});
+}
+// WORKAROUND(lock-paused): the native side rewrites the lock screen only while music plays, so one lost
+// while paused stayed lost. Rewritten on every return to the app; remove once the ipa-next build (which
+// does it natively, also in the background) is the one in use.
+if (Platform.OS === 'ios') AppState.addEventListener('change', (s) => { if (s === 'active') setTimeout(restoreLockScreen, 300); });
+// A call or another app's sound pauses us; when iOS says we may go on and we were playing, go on.
+let pausedAtMs = 0, resumeAfterCall = false;
+
 DripAudio.addListener('onState', (e) => {
-  if (e.state === 'playing') set({ playing: true, position: e.position, duration: e.duration || state.duration });
-  else if (e.state === 'paused' || e.state === 'stopped') set({ playing: false, position: e.position });
+  if (e.state === 'playing') set({ playing: true, position: settled(e.position), duration: e.duration || state.duration });
+  else if (e.state === 'paused' || e.state === 'stopped') { pausedAtMs = Date.now(); set({ playing: false, position: settled(e.position) }); }
   else if (e.state === 'ended') {
     if (state.sleep === 'track') { set({ sleep: 0, playing: false }); return; }
     if (state.repeat === 'one') { void DripAudio.seek(0).then(() => DripAudio.play()); return; }
@@ -218,6 +252,9 @@ DripAudio.addListener('onState', (e) => {
 DripAudio.addListener('onRemote', (e) => {
   if (e.command === 'next') void next();
   else if (e.command === 'previous') void previous();
+  else if (e.command === 'seek') aimAt(e.position ?? state.position);
+  else if (e.command === 'interrupted') resumeAfterCall = Date.now() - pausedAtMs < 700; // the pause it caused, not an older one
+  else if (e.command === 'resumeAllowed' && resumeAfterCall) { resumeAfterCall = false; if (!state.playing && !state.loading) void DripAudio.play().catch(() => {}); }
 });
 
 // Position ticks for the UI (cheap sync call, only while playing).
@@ -226,7 +263,7 @@ setInterval(() => {
   if (!state.playing) return;
   // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update,
   // but read the position every 5 s for the listening history (it used to miss all background listening).
-  if (AppState.currentState === 'active') { try { const p = DripAudio.getPosition().position; set({ position: p }); maybePrefetch(p); } catch { /* module missing */ } }
+  if (AppState.currentState === 'active') { try { const p = settled(DripAudio.getPosition().position); set({ position: p }); maybePrefetch(p); } catch { /* module missing */ } }
   else if (++bgCount % 10 === 0) {
     try { const p = DripAudio.getPosition().position; maybePrefetch(p); bgSubs.forEach((f) => f(p)); } catch { /* module missing */ }
   }
