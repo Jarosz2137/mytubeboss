@@ -12,9 +12,10 @@ import Speech
 // background playback, lock screen / Control Center, headphones and interruptions.
 // EQ, Automix and the BEAT tap hang off this same graph in later steps.
 public class DripAudioModule: Module {
-  private let engine = AVAudioEngine()
-  private let node = AVAudioPlayerNode()
-  private let pitch = AVAudioUnitTimePitch()   // playback speed without changing the key
+  // Replaced as a whole when iOS resets media services or the graph won't start (rebuildEngine).
+  private var engine = AVAudioEngine()
+  private var node = AVAudioPlayerNode()
+  private var pitch = AVAudioUnitTimePitch()   // playback speed without changing the key
   private var rate: Float = 1
   private let levels = LevelMeter()
   private let voice = VoiceSession()
@@ -33,6 +34,13 @@ public class DripAudioModule: Module {
   private var observersAdded = false
   private var remoteAdded = false
   private var nowPlaying: [String: Any] = [:]
+  private var artworkURL = ""
+  // What the user wants: true from play until pause/stop/end. When iOS stops the engine by itself
+  // (AirPods connecting, session reset) playback goes on by this, not by the node's state at that moment.
+  private var wantPlaying = false
+  private var resumeAfterInterruption = false
+  private var idleStop: DispatchWorkItem?
+  private var latency: Double = 0                      // output delay (Bluetooth ~0.2 s), for the visuals
 
   public func definition() -> ModuleDefinition {
     Name("DripAudio")
@@ -87,6 +95,7 @@ public class DripAudioModule: Module {
         do {
           try self.activateSession()
           self.wireEngine()
+          self.wantPlaying = false
           self.generation += 1
           self.node.stop()
           self.file = f
@@ -99,8 +108,9 @@ public class DripAudioModule: Module {
           self.engine.disconnectNodeOutput(self.pitch)
           self.engine.connect(self.node, to: self.pitch, format: f.processingFormat)
           self.engine.connect(self.pitch, to: self.engine.mainMixerNode, format: f.processingFormat)
-          if !self.engine.isRunning { try self.engine.start() }
           self.schedule(from: 0)
+          do { try self.startEngine() } catch { self.rebuildEngine(at: 0); try self.startEngine() }
+          self.stopEngineWhenIdle()
           if let meta = meta { self.setNowPlayingInfo(meta) }
           self.updateNowPlayingTime(rate: 0)
           self.emit("ready")
@@ -118,12 +128,13 @@ public class DripAudioModule: Module {
 
     AsyncFunction("play") { () -> Void in
       guard self.file != nil else { return }
-      try self.activateSession()
-      if !self.engine.isRunning { try self.engine.start() }
-      if self.position >= self.duration - 0.05 { self.seekTo(0) }
-      self.node.play()
-      self.updateNowPlayingTime(rate: 1)
-      self.emit("playing")
+      if !self.playInternal() { throw Exception(name: "AudioStart", description: "Audio engine could not start") }
+    }.runOnQueue(.main)
+
+    // Pause for a track switch: the engine keeps running, so iOS doesn't suspend the app in the background
+    // while the next track downloads.
+    AsyncFunction("hold") { () -> Void in
+      self.pauseInternal(keepEngine: true)
     }.runOnQueue(.main)
 
     AsyncFunction("pause") { () -> Void in
@@ -136,14 +147,16 @@ public class DripAudioModule: Module {
 
     AsyncFunction("stop") { () -> Void in
       self.generation += 1
+      self.wantPlaying = false
       self.node.stop()
+      self.engine.pause()
       self.file = nil
       self.updateNowPlayingTime(rate: 0)
       self.emit("stopped")
     }.runOnQueue(.main)
 
     Function("getPosition") { () -> [String: Double] in
-      return ["position": self.position, "duration": self.duration, "playing": self.node.isPlaying ? 1 : 0]
+      return ["position": self.position, "duration": self.duration, "playing": self.node.isPlaying ? 1 : 0, "latency": self.latency]
     }
 
     // Playback speed (0.5 to 2), key kept by AVAudioUnitTimePitch.
@@ -239,6 +252,7 @@ public class DripAudioModule: Module {
     AsyncFunction("setNowPlaying") { (meta: [String: Any]) -> Void in
       self.addRemoteCommands()
       self.setNowPlayingInfo(meta)
+      self.updateNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
     }.runOnQueue(.main)
 
     OnCreate {
@@ -268,6 +282,60 @@ public class DripAudioModule: Module {
     engine.attach(pitch)
     pitch.bypass = true   // 1x: pass-through, no time-stretch DSP
     wired = true
+  }
+
+  private func startEngine() throws {
+    try activateSession()
+    if !engine.isRunning { engine.prepare(); try engine.start() }
+    latency = AVAudioSession.sharedInstance().outputLatency
+  }
+
+  /// New engine and nodes for the current file, positioned at `seconds`.
+  private func rebuildEngine(at seconds: Double) {
+    generation += 1
+    engine.stop()
+    engine = AVAudioEngine(); node = AVAudioPlayerNode(); pitch = AVAudioUnitTimePitch()
+    wired = false
+    wireEngine()
+    pitch.rate = rate
+    pitch.bypass = abs(rate - 1) < 0.001
+    guard let f = file else { return }
+    engine.connect(node, to: pitch, format: f.processingFormat)
+    engine.connect(pitch, to: engine.mainMixerNode, format: f.processingFormat)
+    pausedAt = AVAudioFramePosition(max(0, min(seconds, duration)) * sampleRate)
+    lastGoodPos = Double(pausedAt) / sampleRate
+    schedule(from: pausedAt)
+  }
+
+  /// The one way to start sound (app, lock screen, headphones, after a call). Playing a node whose engine
+  /// didn't start is a crash, so a dead graph is rebuilt once, and false means nothing plays.
+  @discardableResult
+  private func playInternal() -> Bool {
+    guard file != nil else { return false }
+    idleStop?.cancel()
+    resumeAfterInterruption = false
+    let at = position
+    do { try startEngine() } catch {
+      rebuildEngine(at: at)
+      do { try startEngine() } catch { wantPlaying = false; updateNowPlayingTime(rate: 0); emit("paused"); return false }
+    }
+    if at >= duration - 0.05 { seekTo(0) }
+    wantPlaying = true
+    if !node.isPlaying { node.play() }
+    updateNowPlayingTime(rate: 1)
+    emit("playing")
+    return true
+  }
+
+  /// Nothing plays and nothing is about to: after a while the engine stops, so iOS can put the app to sleep.
+  private func stopEngineWhenIdle() {
+    idleStop?.cancel()
+    let w = DispatchWorkItem { [weak self] in
+      guard let self = self, !self.wantPlaying, !self.node.isPlaying else { return }
+      self.engine.pause()
+    }
+    idleStop = w
+    DispatchQueue.main.asyncAfter(deadline: .now() + 90, execute: w)
   }
 
   // AVAudioFile reads plain m4a/mp3/caf. SABR downloads are fragmented MP4, which it may refuse:
@@ -353,9 +421,17 @@ public class DripAudioModule: Module {
           self.schedule(from: at)
           self.updateNowPlayingTime(rate: 0)
           self.emit("paused")
+          // Not asked for: go on once iOS is done (the configuration-change handler usually does it first;
+          // an interruption clears wantPlaying).
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self = self, self.wantPlaying, !self.node.isPlaying else { return }
+            self.playInternal()
+          }
           return
         }
+        self.wantPlaying = false
         self.node.stop()
+        self.stopEngineWhenIdle()
         self.pausedAt = self.lengthFrames
         self.updateNowPlayingTime(rate: 0)
         self.emit("ended")
@@ -368,7 +444,8 @@ public class DripAudioModule: Module {
   private var position: Double {
     guard file != nil else { return 0 }
     if node.isPlaying, let nt = node.lastRenderTime, let pt = node.playerTime(forNodeTime: nt) {
-      let p = min(duration, Double(segmentStart + pt.sampleTime) / sampleRate)
+      // Right after a seek the last render time is older than the new start: never before the segment.
+      let p = min(duration, Double(segmentStart + max(0, pt.sampleTime)) / sampleRate)
       lastGoodPos = p
       return p
     }
@@ -376,32 +453,36 @@ public class DripAudioModule: Module {
     return Double(pausedAt) / sampleRate
   }
 
-  private func pauseInternal() {
+  private func pauseInternal(keepEngine: Bool = false) {
     guard file != nil else { return }
     let pos = position
-    let wasPlaying = node.isPlaying
+    let wasPlaying = node.isPlaying || wantPlaying
+    wantPlaying = false
     // Stop + reschedule from the same frame keeps position exact and avoids drift.
     generation += 1
     node.stop()
     pausedAt = AVAudioFramePosition(pos * sampleRate)
     lastGoodPos = pos
     schedule(from: pausedAt)
+    // iOS takes play/pause on the lock screen from whether the app makes sound: with the engine still
+    // running (silence) the button could stay on "playing".
+    if keepEngine { stopEngineWhenIdle() } else { idleStop?.cancel(); engine.pause() }
     updateNowPlayingTime(rate: 0)
-    stopLockTimer()
     if wasPlaying { emit("paused") }
   }
 
   private func seekTo(_ seconds: Double) {
     guard file != nil else { return }
-    let wasPlaying = node.isPlaying
+    let wasPlaying = node.isPlaying && engine.isRunning
     generation += 1
     node.stop()
     pausedAt = AVAudioFramePosition(max(0, min(seconds, duration)) * sampleRate)
     lastGoodPos = Double(pausedAt) / sampleRate
+    let to = lastGoodPos
     schedule(from: pausedAt)
     if wasPlaying { node.play() }
-    updateNowPlayingTime(rate: wasPlaying ? 1 : 0)
-    emit(wasPlaying ? "playing" : "paused")
+    updateNowPlayingTime(rate: wasPlaying ? 1 : 0, at: to)
+    emit(wasPlaying ? "playing" : "paused", ["position": to])
   }
 
   private func emit(_ state: String, _ extra: [String: Any] = [:]) {
@@ -412,27 +493,29 @@ public class DripAudioModule: Module {
 
   // MARK: - Lock screen / Control Center
 
+  // Our own copy (`nowPlaying`) is the only source and is always written whole. Reading the shared info back
+  // and adding to it kept whatever another player (expo-video) had left there: no time, wrong state.
   private func setNowPlayingInfo(_ meta: [String: Any]) {
-    var info: [String: Any] = [:]
+    var info: [String: Any] = [MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue]
     if let t = meta["title"] as? String { info[MPMediaItemPropertyTitle] = t }
     if let a = meta["artist"] as? String { info[MPMediaItemPropertyArtist] = a }
     if let al = meta["album"] as? String { info[MPMediaItemPropertyAlbumTitle] = al }
-    info[MPMediaItemPropertyPlaybackDuration] = duration
+    let art = meta["artwork"] as? String ?? ""
+    let sameArt = !art.isEmpty && art == artworkURL ? nowPlaying[MPMediaItemPropertyArtwork] : nil
+    if let sameArt = sameArt { info[MPMediaItemPropertyArtwork] = sameArt }
+    artworkURL = art
     nowPlaying = info
-    MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-    if let s = meta["artwork"] as? String, let url = URL(string: s) {
-      URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-        guard let self = self, let data = data, let img = UIImage(data: data) else { return }
-        let art = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
-        DispatchQueue.main.async {
-          self.nowPlaying[MPMediaItemPropertyArtwork] = art
-          var cur = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-          cur[MPMediaItemPropertyArtwork] = art
-          MPNowPlayingInfoCenter.default().nowPlayingInfo = cur
-          self.writeNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
-        }
-      }.resume()
-    }
+    writeNowPlayingTime(rate: node.isPlaying ? 1 : 0)
+    guard sameArt == nil, let url = URL(string: art) else { return }
+    URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+      guard let data = data, let img = UIImage(data: data) else { return }
+      let cover = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+      DispatchQueue.main.async {
+        guard let self = self, self.artworkURL == art else { return }   // the track changed meanwhile
+        self.nowPlaying[MPMediaItemPropertyArtwork] = cover
+        self.writeNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
+      }
+    }.resume()
   }
 
   // While playing, the lock screen's time and rate are rewritten every 5 s, so nothing (artwork arriving
@@ -450,18 +533,26 @@ public class DripAudioModule: Module {
   }
   private func stopLockTimer() { lockTimer?.cancel(); lockTimer = nil }
 
-  private func updateNowPlayingTime(rate: Double) {
-    writeNowPlayingTime(rate: rate)
+  private func updateNowPlayingTime(rate: Double, at: Double? = nil) {
+    writeNowPlayingTime(rate: rate, at: at)
     if rate > 0 { startLockTimer() } else { stopLockTimer() }
+    // Once more after it settled: the engine's clock right after a seek or start, and anything another
+    // player wrote in the same moment. While paused there is no timer to repair it.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+      guard let self = self, self.file != nil else { return }
+      self.writeNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
+    }
   }
-  private func writeNowPlayingTime(rate: Double) {
-    var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? nowPlaying
-    // Someone else (expo-video on release) may have cleared the info: start again from our own copy.
-    if info[MPMediaItemPropertyTitle] == nil { info = nowPlaying }
-    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position
+  private func writeNowPlayingTime(rate: Double, at: Double? = nil) {
+    guard !nowPlaying.isEmpty else { return }
+    var info = nowPlaying
+    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = at ?? position
     info[MPMediaItemPropertyPlaybackDuration] = duration
     info[MPNowPlayingInfoPropertyPlaybackRate] = rate * Double(self.rate)
-    MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = Double(self.rate)
+    let c = MPNowPlayingInfoCenter.default()
+    c.nowPlayingInfo = info
+    c.playbackState = rate > 0 ? .playing : .paused
   }
 
   private var remoteTokens: [(MPRemoteCommand, Any)] = []
@@ -486,10 +577,7 @@ public class DripAudioModule: Module {
     // Play/pause act natively at once (works with the JS thread asleep), then JS is told.
     add(c.playCommand) { [weak self] _ in
       guard let self = self, self.file != nil else { return .noActionableNowPlayingItem }
-      try? self.activateSession()
-      if !self.engine.isRunning { try? self.engine.start() }
-      self.node.play(); self.updateNowPlayingTime(rate: 1); self.emit("playing")
-      return send("play", [:])
+      return self.playInternal() ? send("play", [:]) : .commandFailed
     }
     add(c.pauseCommand) { [weak self] _ in
       self?.pauseInternal()
@@ -498,10 +586,7 @@ public class DripAudioModule: Module {
     add(c.togglePlayPauseCommand) { [weak self] _ in
       guard let self = self, self.file != nil else { return .noActionableNowPlayingItem }
       if self.node.isPlaying { self.pauseInternal(); return send("pause", [:]) }
-      try? self.activateSession()
-      if !self.engine.isRunning { try? self.engine.start() }
-      self.node.play(); self.updateNowPlayingTime(rate: 1); self.emit("playing")
-      return send("play", [:])
+      return self.playInternal() ? send("play", [:]) : .commandFailed
     }
     add(c.nextTrackCommand) { _ in send("next", [:]) }
     add(c.previousTrackCommand) { _ in send("previous", [:]) }
@@ -522,26 +607,52 @@ public class DripAudioModule: Module {
       guard let self = self, let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
             let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
       if type == .began {
+        let was = self.wantPlaying
         self.pauseInternal()
+        self.resumeAfterInterruption = was || self.resumeAfterInterruption
         self.sendEvent("onRemote", ["command": "interrupted"])
       } else if let o = n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
                 AVAudioSession.InterruptionOptions(rawValue: o).contains(.shouldResume) {
+        if self.resumeAfterInterruption { self.resumeAfterInterruption = false; self.playInternal() }
         self.sendEvent("onRemote", ["command": "resumeAllowed"])
+      } else {
+        self.resumeAfterInterruption = false
+        self.updateNowPlayingTime(rate: 0)
       }
     }
     nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
       guard let self = self, let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
             let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return }
+      self.latency = AVAudioSession.sharedInstance().outputLatency
       // Headphones / Bluetooth gone: pause, like every music app.
       if reason == .oldDeviceUnavailable { self.pauseInternal(); self.sendEvent("onRemote", ["command": "pause"]) }
     }
-    nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-      guard let self = self, self.file != nil else { return }
-      // The engine stopped itself (route/format change): resume where we were.
-      let pos = self.position, wasPlaying = self.node.isPlaying
-      try? self.engine.start()
-      self.seekTo(pos)
-      if wasPlaying { self.node.play(); self.updateNowPlayingTime(rate: 1) }
+    nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] n in
+      guard let self = self, self.file != nil, (n.object as? AVAudioEngine) === self.engine else { return }
+      // The engine stopped itself (route/format change): same place, and on again if we were playing.
+      let pos = self.position, go = self.wantPlaying
+      self.generation += 1
+      self.node.stop()
+      self.pausedAt = AVAudioFramePosition(pos * self.sampleRate)
+      self.lastGoodPos = pos
+      self.schedule(from: self.pausedAt)
+      if go { self.playInternal() }
+    }
+    // iOS restarted its audio services: every audio object is dead, the lock screen controls with them.
+    nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+      guard let self = self else { return }
+      let pos = self.lastGoodPos, go = self.wantPlaying
+      self.rebuildEngine(at: pos)
+      self.addRemoteCommands()
+      if go { self.playInternal() } else { self.updateNowPlayingTime(rate: 0) }
+    }
+    // Going out of the app and back: whatever happened to the lock screen meanwhile, it shows our state again.
+    for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification] {
+      nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        guard let self = self, self.file != nil else { return }
+        self.addRemoteCommands()
+        self.updateNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
+      }
     }
   }
 }

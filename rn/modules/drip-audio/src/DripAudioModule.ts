@@ -13,9 +13,12 @@ declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   load(uri: string, meta?: NowPlayingMeta): Promise<number>;
   play(): Promise<void>;
   pause(): Promise<void>;
+  /** iOS: pause for a track switch, with the audio engine kept alive in the background. */
+  hold?(): Promise<void>;
   seek(seconds: number): Promise<void>;
   stop(): Promise<void>;
-  getPosition(): { position: number; duration: number; playing: number };
+  /** latency: seconds between rendering and hearing (Bluetooth), iOS. */
+  getPosition(): { position: number; duration: number; playing: number; latency?: number };
   setNowPlaying(meta: NowPlayingMeta): Promise<void>;
   otaInfo(): { current: string; bad: string; runtime: string; build: string; boots: number };
   otaSet(build: string, runtime: string): void;

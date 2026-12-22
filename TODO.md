@@ -92,6 +92,10 @@ Zasady: tylko transform/opacity, natywny driver albo Skia ≤30 fps, nic nie dzi
 - [ ] Marquee tylko w widocznych wierszach (jeśli 54 naraz zacznie boleć)
 
 ## Do najbliższej IPA (natywne)
+- [ ] 22.12 na gałęzi `ipa-next` (do sprawdzenia na telefonie, potem merge do main RAZEM z wgraniem IPA — merge zmienia runtime, więc starsza IPA przestaje dostawać OTA):
+  - Ekran blokady: zapis zawsze z własnej kopii (koniec z dopisywaniem do cudzych danych), pauza zatrzymuje silnik (przycisk pokazuje prawdę), odświeżenie po seeku / pauzie / wyjściu i powrocie, start silnika z odbudową zamiast crasha, reset usług audio iOS, wznowienie po rozmowie.
+  - Puls BEAT czeka na opóźnienie Bluetooth (`latency` w getPosition).
+  - Po wgraniu usunąć obejście `lock-paused` w `rn/src/player/player.ts` (JS odświeża blokadę po powrocie do apki).
 - [x] 6.12 na `ipa-next` — drip-audio: pozycja po zmianie trasy audio (AirPods/głośnik/CarPlay) — engine zatrzymuje się zanim `position` zostanie odczytane, `pauseInternal`/`AVAudioEngineConfigurationChange` biorą stary `pausedAt` (często 0). Trzymać ostatnią dobrą pozycję w module (np. przy każdym `getPosition` / co 0,5 s) i używać jej, gdy `lastRenderTime` jest nil. 6.12: obejście w JS (strażnik pozycji w player.ts).
 - [x] 6.12 na `ipa-next` — Maska wygaszania krawędzi dla przewijanych tytułów (masked view).
 - [ ] 10.12 — Start odtwarzania przed końcem pobierania (iOS + Android). Dziś `run()` czeka na cały plik (`downloadTrack`), bo `AVAudioFile` / przeróbka fMP4 z SABR czyta tylko gotowy plik. Natywnie: grać od pierwszych ~10 s audio, dopisywać resztę w trakcie. Największy zysk przy pierwszym dotknięciu utworu z listy (przy następnym w kolejce pomaga już prefetch od 5 s).
