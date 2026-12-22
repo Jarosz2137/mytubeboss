@@ -1,11 +1,12 @@
 // Boss home shelves: quick picks (glass pages of 4 + "Odtwórz"), listen again (2-row tile grid)
 // and the cover-flow shelf (cards tilt and fade toward the edges while scrolling).
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { Animated, Dimensions, FlatList, Pressable, Text, View } from 'react-native';
 import { Marquee, MarqueeGroup } from './Marquee';
 
 import * as player from '../player/player';
 import type { Section, Track } from '../sources/MusicSource';
+import { recentTracks } from '../store/history';
 import { Cover, SectionTitle, TrackRow, st } from './bits';
 import { PlayIcon } from './icons';
 import { openItem } from './open';
@@ -41,10 +42,14 @@ export function QuickPicks({ s, c1, c2 }: { s: Section; c1?: string; c2?: string
   );
 }
 
+const AGAIN = 20; // cards on the listen again shelf
 export function ListenAgain({ s, c1, c2 }: { s: Section; c1?: string; c2?: string }) {
+  // YouTube fills this shelf from its own watch history, and plays in the app aren't reported to it, so the
+  // shelf shrank to a few cards. Topped up with what was really played here.
+  const items = useMemo(() => [...s.items, ...recentTracks(AGAIN - s.items.length, s.items.map((t) => t.id))], [s]);
   const cols: Track[][] = [];
-  for (let i = 0; i < s.items.length; i += 2) cols.push(s.items.slice(i, i + 2));
-  const tracks = s.items.filter(playable);
+  for (let i = 0; i < items.length; i += 2) cols.push(items.slice(i, i + 2));
+  const tracks = items.filter(playable);
   return (
     <View>
       {!!s.strapline && <Text style={{ fontSize: 12, color: C.dim, letterSpacing: 1, fontWeight: '700', marginTop: 26, marginBottom: -20, paddingHorizontal: 16 }}>{s.strapline.toUpperCase()}</Text>}

@@ -4,11 +4,23 @@
 import { useEffect, useState } from 'react';
 
 import * as player from '../player/player';
+import type { Track } from '../sources/MusicSource';
 import { jsonFile } from './jsonFile';
 
 export type HistoryRow = { id: string; title: string; subtitle: string; thumb: string; sec: number; at: number; session: string; qualified: boolean };
 const store = jsonFile<HistoryRow[]>('history_v2.json', []);
 export const readHistory = () => store.get();
+/** Songs really listened to (30 s+) on this phone, newest first, each once, without the given ids. */
+export function recentTracks(limit: number, skip: Iterable<string> = []): Track[] {
+  const seen = new Set(skip), rows = store.get(), out: Track[] = [];
+  for (let i = rows.length - 1; i >= 0 && out.length < limit; i--) {
+    const r = rows[i];
+    if (!r.qualified || !r.thumb || seen.has(r.id)) continue;
+    seen.add(r.id);
+    out.push({ id: r.id, title: r.title, artist: r.subtitle, artworkUrl: r.thumb, source: 'youtube', kind: 'song' });
+  }
+  return out;
+}
 export function useHistory() {
   const [v, setV] = useState(store.get);
   useEffect(() => store.subscribe(setV), []);
