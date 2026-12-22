@@ -19,11 +19,13 @@ type Profile = 'high' | 'normal' | 'low';
 const ORDER: Profile[] = ['low', 'normal', 'high'];
 let profile: Profile = 'normal', changedAt = 0, good = 0;
 
-// Screen refresh lock: 60 Hz on the normal and low profiles on every platform; only the high profile
+// Screen refresh lock: 60 Hz on the normal and low profiles on Android; only the high profile
 // (a strong phone with measured headroom) runs at the screen's maximum. Measured in the app on the S20
 // (6.12): player at 120 Hz 100 ms frames, at 60 Hz 18 ms. (The earlier "system rate" default came from
 // a GFXBench figure, not from the app.) The Diagnostics switch still flips it for an A/B check.
-let lock60 = true;
+// Android only: the iOS module has no setFrameRate (the lock did nothing there but read as on), iOS runs
+// ProMotion itself up to the screen's maximum.
+let lock60 = Platform.OS === 'android';
 const lockSubs = new Set<() => void>();
 export const screenLock60 = () => lock60;
 export const onScreenLock = (f: () => void) => { lockSubs.add(f); return () => { lockSubs.delete(f); }; };
