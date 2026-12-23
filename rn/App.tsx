@@ -18,6 +18,7 @@ import { Search } from './src/ui/Search';
 import { checkOta } from './src/ota';
 import './src/store/history';
 import { NightDim } from './src/ui/NightDim';
+import { Settings } from './src/ui/screens/Settings';
 import './src/store/beat';
 import './src/store/mix';
 import './src/store/diag';
@@ -70,6 +71,7 @@ function Shell() {
         {sc.type === 'dripped' && <Dripped />}
         {sc.type === 'dna' && <MusicDNA />}
         {sc.type === 'diag' && <Diagnostics />}
+        {sc.type === 'settings' && <Settings />}
       </>)} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: ins.bottom, backgroundColor: 'rgba(14,14,16,.94)' }}>
         <MiniPlayer onOpen={() => setNp(true)} />

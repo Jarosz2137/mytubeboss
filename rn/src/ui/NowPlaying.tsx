@@ -156,7 +156,7 @@ function Scrubber({ drop }: { drop?: number | null }) {
 // swipe runs on the native UI thread (gesture handler + Reanimated) like the card drag.
 function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: string }) {
   countRender('ArtStrip');
-  const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing }));
+  const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing, sliding: st.sliding }));
   const t = s.queue[s.index], prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
   const x = useSharedValue(0);
   const big = useRef(new Animated.Value(s.playing ? 1 : 0)).current;
@@ -189,6 +189,8 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   const step = width * .51;
   // The new track's cover takes the centre once it is current (no flash of the old one).
   useEffect(() => { x.value = 0; }, [t?.id]);
+  // A transition hands over: the same slide as a swipe, on its own.
+  useEffect(() => { if (s.sliding) x.value = withTiming(-step, { duration: 500 }); }, [s.sliding]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = (dir: number) => { tap(); void (dir < 0 ? player.next() : player.previous()); };
   const hasNext = !!nxt;
   const pan = usePanGesture({

@@ -1,0 +1,90 @@
+// Ustawienia: the modes (what each does), graphics quality, diagnostics. Opened from the home header and Library.
+import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+
+import { hasFx, slowLabel } from '../../store/fx';
+import { setMode, useModes } from '../../store/modes';
+import { setQuality, useQuality, type QualitySetting } from '../../store/quality';
+import { BackBar } from '../BackBar';
+import { BigTitle } from '../BigTitle';
+import { tap } from '../haptics';
+import { nav } from '../nav';
+import { C } from '../theme';
+
+function Group({ title, about, children }: { title: string; about: string; children: React.ReactNode }) {
+  return (
+    <View style={{ marginHorizontal: 16, marginTop: 22 }}>
+      <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>{title}</Text>
+      <Text style={{ color: C.sub, fontSize: 13, marginTop: 3, marginBottom: 10 }}>{about}</Text>
+      <View style={{ borderRadius: 16, backgroundColor: 'rgba(255,255,255,.05)', overflow: 'hidden' }}>{children}</View>
+    </View>
+  );
+}
+const line = { borderBottomWidth: .5, borderBottomColor: 'rgba(255,255,255,.08)' } as const;
+function Row({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: 14, ...line }}>
+      <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
+      <Switch value={value} onValueChange={(v) => { tap(); onChange(v); }} accessibilityLabel={label} trackColor={{ true: C.accent }} />
+    </View>
+  );
+}
+function Pick<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <View style={{ paddingHorizontal: 14, paddingVertical: 12, ...line }}>
+      <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600', marginBottom: 9 }}>{label}</Text>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {options.map(([v, name]) => {
+          const on = v === value;
+          return (
+            <Pressable key={String(v)} onPress={() => { tap(); onChange(v); }} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${label}: ${name}`}
+              style={({ pressed }) => ({ flex: 1, minHeight: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, backgroundColor: on ? '#fff' : pressed ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.08)' })}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: on ? '#000' : '#fff', fontSize: 13, fontWeight: '700' }}>{name}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const MIX = {
+  auto: 'Pasujące numery grają razem, równo w bit. Reszta zmienia się ostrym cięciem na uderzeniu.',
+  fade: 'Zawsze się nakładają, nawet gdy do siebie nie pasują.',
+  cut: 'Nigdy się nie nakładają, następny wchodzi na uderzeniu.',
+};
+export function Settings() {
+  const m = useModes(), q = useQuality();
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 170 }}>
+      <BackBar />
+      <BigTitle>Ustawienia</BigTitle>
+      {hasFx && <>
+        <Group title="OVERSTIMULATED" about="Co odpala przycisk „Wszystko naraz”. Zmiany działają od następnego włączenia.">
+          <Pick label="Tempo" value={m.over.slow} options={[[-.5, slowLabel(-.5).replace('SLOWED ', '')], [0, '1×'], [.2, slowLabel(.2).replace('NIGHTCORE ', '')], [.4, slowLabel(.4).replace('NIGHTCORE ', '')], [.8, slowLabel(.8).replace('NIGHTCORE ', '')]]} onChange={(slow) => setMode('over', { slow })} />
+          <Row label="Beat" value={m.over.beat} onChange={(beat) => setMode('over', { beat })} />
+          <Row label="8D" value={m.over.spin} onChange={(spin) => setMode('over', { spin })} />
+          <Row label="Bas w łapie" value={m.over.hand} onChange={(hand) => setMode('over', { hand })} />
+          <Row label="Winyl" value={m.over.vinyl} onChange={(vinyl) => setMode('over', { vinyl })} />
+          <Row label="Przejścia" value={m.over.cross} onChange={(cross) => setMode('over', { cross })} />
+          <Row label="Zza ściany, wjazd na dropie" value={m.over.wall} onChange={(wall) => setMode('over', { wall })} />
+        </Group>
+        <Group title="Spanko" about="Ciemno i bez ruchu. Dźwięku nie rusza.">
+          <Pick label="Jak ciemno" value={m.spanko.dim} options={[[.25, 'Lekko'], [.45, 'Ciemno'], [.7, 'Jak w dupie']]} onChange={(dim) => setMode('spanko', { dim })} />
+          <Pick label="Sam wyłącz muzykę po" value={m.spanko.timer} options={[[0, 'Nigdy'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '60 min']]} onChange={(timer) => setMode('spanko', { timer })} />
+        </Group>
+        <Group title="Przejścia" about={MIX[m.mix.how]}>
+          <Pick label="Jak" value={m.mix.how} options={[['auto', 'Samo dobiera'], ['fade', 'Nakładaj'], ['cut', 'Tnij']]} onChange={(how) => setMode('mix', { how })} />
+          {m.mix.how !== 'cut' && <Pick label="Jak długo razem" value={m.mix.beats} options={[[8, 'Krótko'], [16, 'Normalnie'], [32, 'Długo']]} onChange={(beats) => setMode('mix', { beats })} />}
+        </Group>
+      </>}
+      <Group title="Grafika" about={q.setting === 'auto' ? 'Dobiera się do telefonu i schodzi niżej, gdy się grzeje.' : 'Ustawiona na stałe.'}>
+        <Pick<QualitySetting> label="Jakość" value={q.setting} options={[['auto', 'Auto'], ['high', 'Wysoka'], ['medium', 'Średnia'], ['low', 'Niska']]} onChange={(v) => setQuality(v)} />
+      </Group>
+      <Pressable onPress={() => nav.open({ type: 'diag', id: 'diag', title: 'Diagnostyka' })} accessibilityRole="button"
+        style={({ pressed }) => ({ margin: 16, marginTop: 24, padding: 14, borderRadius: 16, backgroundColor: pressed ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.05)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' })}>
+        <View><Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>Diagnostyka zasilania</Text><Text style={{ color: C.sub, fontSize: 12.5, marginTop: 2 }}>CPU, bateria na godzinę, temperatura, logi</Text></View>
+        <Text style={{ color: C.sub, fontSize: 20 }}>›</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}

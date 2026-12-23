@@ -28,9 +28,10 @@ export type PlayerState = {
   rate: number;
   beat: boolean; // scenes pulse to the music
   mode: 'audio' | 'video';
+  sliding: boolean; // a transition is about to hand the screen over to the next track: the covers slide
 };
 
-let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off', shuffle: false, sleep: 0, radio: false, rate: 1, beat: false, mode: 'audio' };
+let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off', shuffle: false, sleep: 0, radio: false, rate: 1, beat: false, mode: 'audio', sliding: false };
 const subs = new Set<(s: PlayerState) => void>();
 const set = (patch: Partial<PlayerState>) => { state = { ...state, ...patch }; subs.forEach((f) => f(state)); };
 export const getState = () => state;
@@ -61,6 +62,7 @@ function loadIndex(i: number, autoplay = true, natural = false): Promise<void> {
   const seq = ++loadSeq;
   const delay = switchDelay(natural);
   aim.until = 0;
+  dropHold();
   set({ index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
   void (DripAudio.hold ? DripAudio.hold() : DripAudio.pause()).catch(() => {});
   if (loadTimer) clearTimeout(loadTimer);
@@ -126,16 +128,16 @@ function prefetch(i: number, tries = 0) {
 
 // Transitions: shortly before the current track's end the engine is told to fade into the next one (store/mix.ts
 // says when and how). If anything is not ready, nothing is planned and the switch goes the ordinary way.
-type Plan = import('../../modules/drip-audio/src/DripAudio.types').CrossPlan & { speed: number };
+type Plan = import('../../modules/drip-audio/src/DripAudio.types').CrossPlan & { speed: number; how: string };
 let mixer: ((cur: Track, next: Track, duration: number, position: number) => Plan | null) | null = null;
 export const setMixer = (f: typeof mixer) => { mixer = f; };
-let crossing: { id: string; from: string } | null = null;
+let crossing: { id: string; from: string; at: number; seconds: number; speed: number; how: string } | null = null;
 let crossFailed = -1; // loadSeq of the track whose fade broke: not asked again and again
 function maybeCross(pos: number) {
   const cur = current();
   const i = state.index + 1 < state.queue.length ? state.index + 1 : state.repeat === 'all' ? 0 : -1;
   const next = state.queue[i];
-  if (!mixer || !DripAudio.crossTo || crossing || crossFailed === loadSeq || !cur || !next || next.id === cur.id) return;
+  if (!mixer || !DripAudio.crossTo || crossing || hold || crossFailed === loadSeq || !cur || !next || next.id === cur.id) return;
   if (state.loading || !state.playing || state.mode !== 'audio' || state.repeat === 'one' || state.sleep === 'track') return;
   if (ready.id !== next.id) return;
   const plan = mixer(cur, next, state.duration, pos);
@@ -144,24 +146,44 @@ function maybeCross(pos: number) {
   if (!plan) return;
   const left = (plan.at - pos) / plan.speed;
   if (left > 1.5 || left < -plan.seconds / 2) return;
-  const { speed: _s, ...o } = plan, seq = loadSeq;
+  const { speed, how, ...o } = plan, seq = loadSeq;
   if (left < 0) o.seconds += left;
-  crossing = { id: next.id, from: cur.id };
+  crossing = { id: next.id, from: cur.id, at: Math.max(plan.at, pos), seconds: o.seconds, speed, how };
   DripAudio.crossTo(ready.file, { title: next.title, artist: next.artist, album: next.album, artwork: next.artworkUrl }, o)
     .catch(() => { crossFailed = seq; }) // 0 = paused or moved in the last moment: may be asked again
     .finally(() => { setTimeout(() => { crossing = null; }, 300); });
 }
-function crossed(position: number, duration: number) {
+// While two tracks sound at once the screen stays with the old one: its time runs on, then halfway through the
+// fade the covers slide and the new one takes over. (Switching at the start of the fade looked like the song was
+// cut off 10 s early and the next one had skipped its beginning.) The engine is on the new track all along.
+let hold: { id: string; pos: number; at: number; speed: number; timers: ReturnType<typeof setTimeout>[] } | null = null;
+const SLIDE = 520;
+function dropHold() { hold?.timers.forEach(clearTimeout); hold = null; if (state.sliding) set({ sliding: false }); }
+/** The track being played by the engine (during a transition: already the next one). */
+export const sounding = () => (hold ? state.queue.find((x) => x.id === hold!.id) : undefined) || current();
+const enginePos = () => (hold ? Math.min(state.duration, hold.pos + (Date.now() - hold.at) / 1000 * hold.speed) : DripAudio.getPosition().position);
+function takeOver() {
+  const h = hold;
+  if (!h) return;
+  h.timers.forEach(clearTimeout);
+  hold = null;
+  let i = state.queue.findIndex((x, j) => j > state.index && x.id === h.id);
+  if (i < 0) i = state.queue.findIndex((x) => x.id === h.id);
+  if (i < 0) { set({ sliding: false }); return; }
+  let g = { position: 0, duration: 0, playing: 1 };
+  try { g = DripAudio.getPosition(); } catch { /* */ }
+  set({ index: i, playing: !!g.playing, loading: false, position: g.position, duration: g.duration || state.queue[i].durationSec || 0, error: '', sliding: false });
+  if (!state.queue[i].artist) fillArtist(state.queue[i]);
+}
+function crossed(position: number) {
   const c = crossing;
   if (!c || state.loading) return;
-  let i = state.queue.findIndex((x, j) => j > state.index && x.id === c.id);
-  if (i < 0) i = state.queue.findIndex((x) => x.id === c.id);
-  if (i < 0) return;
   loadSeq++;
   aim.until = 0;
-  set({ index: i, playing: true, loading: false, position, duration, error: '' });
-  record(`[player] mix ${c.from} -> ${c.id}`);
-  if (!state.queue[i].artist) fillArtist(state.queue[i]);
+  dropHold();
+  const half = c.seconds * 500, slideAt = Math.max(0, half - SLIDE);
+  hold = { id: c.id, pos: c.at, at: Date.now(), speed: c.speed, timers: [setTimeout(() => set({ sliding: true }), slideAt), setTimeout(takeOver, slideAt + SLIDE)] };
+  record(`[player] mix ${c.from} -> ${c.id} ${c.how} ${c.seconds.toFixed(1)} s, starts at ${position.toFixed(1)}`);
 }
 
 export function playQueue(queue: Track[], start = 0) {
@@ -174,6 +196,7 @@ export function playQueue(queue: Track[], start = 0) {
 }
 export const toggle = () => (state.playing ? DripAudio.pause() : DripAudio.play());
 export const next = async (natural = false) => {
+  if (hold) return takeOver(); // the next one is already playing
   if (state.index + 1 < state.queue.length) return loadIndex(state.index + 1, true, natural);
   if (state.repeat === 'all' && state.queue.length) return loadIndex(0, true, natural);
   await extendRadio();
@@ -181,6 +204,7 @@ export const next = async (natural = false) => {
 };
 export const jump = (i: number) => loadIndex(i);
 export const previous = () => {
+  if (hold) { takeOver(); return seek(0); }
   if (state.position > 3 || state.index <= 0) return seek(0);
   return loadIndex(state.index - 1);
 };
@@ -200,6 +224,7 @@ const aimAt = (s: number) => {
   if (Platform.OS === 'ios') setTimeout(() => { void DripAudio.setRate?.(state.rate || 1)?.catch?.(() => {}); }, 350);
 };
 export const seek = (s: number): Promise<void> => {
+  if (hold) { takeOver(); return Promise.resolve(); }
   if (state.loading || !current()) return Promise.resolve(); // the engine still holds the previous track
   aimAt(s);
   return DripAudio.seek(aim.to);
@@ -242,6 +267,7 @@ export function cycleRate() {
 export const toggleBeat = () => set({ beat: !state.beat });
 export const setMode = (mode: 'audio' | 'video') => set({ mode });
 
+export const setSleep = (sleep: number | 'track') => set({ sleep });
 // Sleep timer cycle like Boss: off -> 15 -> 30 -> 45 -> 60 min -> end of track -> off.
 export function cycleSleep() {
   const cur = state.sleep;
@@ -277,7 +303,7 @@ export function shuffleRest() {
 
 /** Write the track, time and play state to the lock screen again (setRate carries the time and state). */
 export function restoreLockScreen() {
-  const t = current();
+  const t = sounding();
   if (!t || state.loading) return;
   DripAudio.setNowPlaying({ title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl })
     .then(() => DripAudio.setRate?.(state.rate || 1)).catch(() => {});
@@ -290,9 +316,11 @@ if (Platform.OS === 'ios') AppState.addEventListener('change', (s) => { if (s ==
 let pausedAtMs = 0, resumeAfterCall = false;
 
 DripAudio.addListener('onState', (e) => {
+  // Play, pause or a jump in the middle of a transition: the engine drops the old track, so does the screen.
+  if (hold && (e.state === 'playing' || e.state === 'paused' || e.state === 'ended')) takeOver();
   if (e.state === 'playing') set({ playing: true, position: settled(e.position), duration: e.duration || state.duration });
   else if (e.state === 'paused' || e.state === 'stopped') { pausedAtMs = Date.now(); set({ playing: false, position: settled(e.position) }); }
-  else if (e.state === 'crossed') crossed(e.position, e.duration);
+  else if (e.state === 'crossed') crossed(e.position);
   else if (e.state === 'ended') {
     if (state.sleep === 'track') { set({ sleep: 0, playing: false }); return; }
     if (state.repeat === 'one') { void DripAudio.seek(0).then(() => DripAudio.play()); return; }
@@ -323,9 +351,9 @@ setInterval(() => {
   if (!state.playing) return;
   // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update,
   // but read the position every 5 s for the listening history (it used to miss all background listening).
-  if (AppState.currentState === 'active') { try { const p = settled(DripAudio.getPosition().position); set({ position: p }); maybePrefetch(p); maybeCross(p); } catch { /* module missing */ } }
+  if (AppState.currentState === 'active') { try { const p = hold ? enginePos() : settled(enginePos()); set({ position: p }); maybePrefetch(p); maybeCross(p); } catch { /* module missing */ } }
   else if (++bgCount % 10 === 0 || (mixer && DripAudio.crossTo && ready.id)) {
-    try { const p = DripAudio.getPosition().position; maybeCross(p); if (bgCount % 10 === 0) { maybePrefetch(p); bgSubs.forEach((f) => f(p)); } } catch { /* module missing */ }
+    try { const p = enginePos(); maybeCross(p); if (bgCount % 10 === 0) { maybePrefetch(p); bgSubs.forEach((f) => f(p)); } } catch { /* module missing */ }
   }
   if (typeof state.sleep === 'number' && state.sleep && Date.now() >= state.sleep) { set({ sleep: 0 }); void DripAudio.pause(); }
   if (state.index >= state.queue.length - 2 && state.repeat === 'off') void extendRadio();

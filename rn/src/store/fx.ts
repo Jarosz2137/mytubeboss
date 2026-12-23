@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
 import { jsonFile } from './jsonFile';
+import { getModes } from './modes';
 import { setQuiet } from './prof';
 
 export const hasFx = typeof DripAudio.setFx === 'function';
@@ -57,8 +58,7 @@ export function toggleSaved(k: 'vinyl' | 'hand' | 'cross') {
   if (!state.mode && !(state.spanko && k === 'hand')) store.set({ ...store.get(), [k]: state[k] });
 }
 
-// OVERSTIMULATED: everything at once. Leaving it puts back what was set before; nothing it does is remembered.
-const ALL = { slow: .4, wall: false, spin: true, vinyl: true, hand: true, cross: true };
+// OVERSTIMULATED: everything at once (which things: Ustawienia, store/modes.ts). Leaving it puts back what was set before; nothing it does is remembered.
 const setBeat = (on: boolean) => { if (player.getState().beat !== on) player.toggleBeat(); };
 let before: { fx: Pick<FxState, 'wall' | 'spin' | 'vinyl' | 'hand' | 'cross'>; beat: boolean } | null = null;
 export function toggleOver() {
@@ -71,22 +71,26 @@ export function toggleOver() {
   }
   const { wall, spin, vinyl, hand, cross } = state;
   before = { fx: { wall, spin, vinyl, hand, cross }, beat: player.getState().beat };
-  set({ mode: 'over', inside: false, ...ALL }, .5);
-  setBeat(true);
+  const { beat, ...all } = getModes().over;
+  set({ mode: 'over', inside: false, ...all }, .5);
+  setBeat(beat);
 }
 
 // Spanko: the whole app dark and still (setQuiet). The sound stays exactly as it was set; only the beat visuals and
 // the vibration go, and come back afterwards.
-let awake = { hand: false, beat: false };
+let awake = { hand: false, beat: false, timer: 0 as number | 'track' };
 export function toggleSpanko() {
   if (state.spanko) {
     setQuiet(false);
+    if (awake.timer && player.getState().sleep === awake.timer) player.setSleep(0); // the timer it started, unless changed since
     set({ spanko: false, hand: awake.hand });
     setBeat(awake.beat);
     return;
   }
   if (state.mode) toggleOver();
-  awake = { hand: state.hand, beat: player.getState().beat };
+  awake = { hand: state.hand, beat: player.getState().beat, timer: 0 };
+  const min = getModes().spanko.timer;
+  if (min && !player.getState().sleep) { awake.timer = Date.now() + min * 60000; player.setSleep(awake.timer); }
   setQuiet(true);
   set({ spanko: true, hand: false });
   setBeat(false);

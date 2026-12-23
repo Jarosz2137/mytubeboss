@@ -28,7 +28,7 @@ const at = (a: Uint8Array, x: number) => { const i = Math.floor(x), f = x - i; r
 
 function tick() {
   const now = Date.now(), fk = Math.min(4, Math.max(.25, (now - (last || now - 33)) / 33)); last = now;
-  const t = player.current();
+  const t = player.sounding();
   let pos = 0;
   // On Bluetooth the sound is heard ~0.2 s after it is rendered: the pulse waits for it.
   try { const g = DripAudio.getPosition(); pos = Math.max(0, g.position + .03 - (g.latency || 0)); } catch { return; }
