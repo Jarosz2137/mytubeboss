@@ -42,7 +42,11 @@ const off = new Set<string>();
 // Low graphics quality drops the ambient blobs (set by src/store/quality.ts, read here without importing it).
 let lowQuality = false;
 export const setLowQuality = (v: boolean) => { if (v !== lowQuality) { lowQuality = v; emit(); } };
-export const isOff = (k: string) => off.has(k) || (k === 'scene' && level >= 3) || ((k === 'ambient' || k === 'wave') && level >= 2) || (k === 'ambient' && lowQuality);
+// Spanko (store/fx.ts): every effect and animation off, the whole app dimmed.
+let quiet = false;
+export const isQuiet = () => quiet;
+export const setQuiet = (v: boolean) => { if (v !== quiet) { quiet = v; emit(); } };
+export const isOff = (k: string) => quiet || off.has(k) || (k === 'scene' && level >= 3) || ((k === 'ambient' || k === 'wave') && level >= 2) || (k === 'ambient' && lowQuality);
 export function toggleEffect(k: string) { if (off.has(k)) off.delete(k); else off.add(k); emit(); }
 export function restoreEffects() { off.clear(); emit(); }
 
@@ -58,8 +62,9 @@ export function applyEnergy(thermal: number, lowPower: boolean) {
 
 const subs = new Set<() => void>();
 function emit() { subs.forEach((f) => f()); }
+export const onProf = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export function useProf() {
   const [, f] = useState(0);
   useEffect(() => { const g = () => f((x) => x + 1); subs.add(g); return () => { subs.delete(g); }; }, []);
-  return { enabled, level, off };
+  return { enabled, level, off, quiet };
 }

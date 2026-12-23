@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
 import { jsonFile } from './jsonFile';
+import { setQuiet } from './prof';
 
 export const hasFx = typeof DripAudio.setFx === 'function';
 
@@ -13,7 +14,7 @@ const store = jsonFile<Saved>('fx.json', { slow: {}, vinyl: false, hand: false, 
 /** wall: the party is next door; inside: the door flew open on the drop, until the next track.
  *  slow: -1 (deep slowed) .. 0 .. 1 (nightcore), of the current track. Wall and 8D last until turned off or the app closes. */
 export type FxState = { slow: number; wall: boolean; inside: boolean; spin: boolean; vinyl: boolean; hand: boolean; cross: boolean; mode: Mode };
-export type Mode = '' | 'over' | 'anti';
+export type Mode = '' | 'over' | 'spanko';
 let state: FxState = { mode: '', slow: 0, wall: false, inside: false, spin: false, vinyl: store.get().vinyl, hand: store.get().hand, cross: store.get().cross };
 const subs = new Set<() => void>();
 export const getFx = () => state;
@@ -57,15 +58,17 @@ export function toggleSaved(k: 'vinyl' | 'hand' | 'cross') {
   if (!state.mode) store.set({ ...store.get(), [k]: state[k] });
 }
 
-// OVERSTIMULATED: everything at once. ANTYOVERSTIMULATED: slowed and nothing else. Leaving a mode puts back
+// OVERSTIMULATED: everything at once. Spanko: slowed, nothing else, and the whole app
+// dark and still (setQuiet). Leaving a mode puts back
 // what was set before it; nothing a mode does is remembered.
 const MODES = {
   over: { slow: .4, wall: false, spin: true, vinyl: true, hand: true, cross: true },
-  anti: { slow: -.35, wall: false, spin: false, vinyl: false, hand: false, cross: false },
+  spanko: { slow: -.35, wall: false, spin: false, vinyl: false, hand: false, cross: false },
 };
 let before: { fx: Pick<FxState, 'wall' | 'spin' | 'vinyl' | 'hand' | 'cross'>; beat: boolean } | null = null;
-export function toggleMode(m: 'over' | 'anti') {
+export function toggleMode(m: 'over' | 'spanko') {
   const beat = (on: boolean) => { if (player.getState().beat !== on) player.toggleBeat(); };
+  setQuiet(m === 'spanko' && state.mode !== m);
   if (state.mode === m) {
     set({ mode: '', inside: false, slow: store.get().slow[player.current()?.id || ''] || 0, ...before?.fx }, .9);
     if (before) beat(before.beat);
@@ -91,4 +94,4 @@ player.subscribe((s) => {
 apply();
 
 /** What is on, for the energy log: "slow -0.4,spin,hand". */
-export const fxOn = () => [state.slow ? `slow ${state.slow.toFixed(2)}` : '', ...(['wall', 'spin', 'vinyl', 'hand', 'cross'] as const).filter((k) => state[k])].filter(Boolean).join(',') || '-';
+export const fxOn = () => [state.mode, state.slow ? `slow ${state.slow.toFixed(2)}` : '', ...(['wall', 'spin', 'vinyl', 'hand', 'cross'] as const).filter((k) => state[k])].filter(Boolean).join(',') || '-';

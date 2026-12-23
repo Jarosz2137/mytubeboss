@@ -1,11 +1,12 @@
 // OVERSTIMULATED: the player tab with every sound effect in one place. Speed bar (slowed .. nightcore, per track,
-// the same thing as dragging the cover), the two "everything / nothing" modes, a tile per effect.
+// the same thing as dragging the cover), one switch for everything at once, a tile per effect.
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Svg, { Path } from 'react-native-svg';
 
 import { getFx, setSlow, slowLabel, toggleMode, toggleSaved, toggleSpin, toggleWall, useFx } from '../store/fx';
+import { isOff } from '../store/prof';
 import { tap } from './haptics';
 import { pulse, useKick } from './kick';
 
@@ -71,24 +72,14 @@ export function FxPanel({ accent }: { accent: string }) {
   const k = useKick();
   // Keeps the kick loop going while the cover is not on screen: the title pulses and the hand still gets its bass.
   useEffect(() => { k.start(); return k.stop; }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const mode = (m: 'over' | 'anti', label: string) => {
-    const on = f.mode === m;
-    return (
-      <Pressable onPress={() => { tap(true); toggleMode(m); }} accessibilityRole="button" accessibilityState={{ selected: on }}
-        style={({ pressed }) => ({ flex: 1, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: on ? '#fff' : 'rgba(255,255,255,.28)', backgroundColor: on ? '#fff' : 'rgba(0,0,0,.35)', opacity: pressed ? .7 : 1 })}>
-        <Text numberOfLines={1} style={{ color: on ? '#000' : '#fff', fontSize: 13, fontWeight: '900' }}>{label}</Text>
-      </Pressable>
-    );
-  };
+  const all = f.mode === 'over';
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 10, paddingBottom: 12 }}>
-      <Animated.Text numberOfLines={1} adjustsFontSizeToFit style={{ color: '#fff', fontSize: f.mode === 'anti' ? 24 : 28, fontWeight: '900', textAlign: 'center', transform: [{ scale: f.mode === 'anti' ? 1 : pulse }] }}>
-        {f.mode === 'anti' ? 'ANTYOVERSTIMULATED' : 'OVERSTIMULATED'}
-      </Animated.Text>
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-        {mode('over', 'Wszystko naraz')}
-        {mode('anti', 'Bez psychozy')}
-      </View>
+      <Animated.Text numberOfLines={1} adjustsFontSizeToFit style={{ color: '#fff', fontSize: 28, fontWeight: '900', textAlign: 'center', transform: [{ scale: isOff('art') ? 1 : pulse }] }}>OVERSTIMULATED</Animated.Text>
+      <Pressable onPress={() => { tap(true); toggleMode('over'); }} accessibilityRole="switch" accessibilityState={{ checked: all }}
+        style={({ pressed }) => ({ marginTop: 12, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: all ? '#fff' : 'rgba(255,255,255,.28)', backgroundColor: all ? '#fff' : 'rgba(0,0,0,.35)', opacity: pressed ? .7 : 1 })}>
+        <Text style={{ color: all ? '#000' : '#fff', fontSize: 14, fontWeight: '900' }}>Wszystko naraz</Text>
+      </Pressable>
       <SpeedBar accent={accent} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
         <Tile d={WALL} name="Zza ściany" about={f.wall && f.inside ? 'jesteś w środku' : 'na dropie wjazd z drzwiami'} on={f.wall} accent={accent} onPress={toggleWall} />

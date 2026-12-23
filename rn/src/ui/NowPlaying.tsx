@@ -15,7 +15,7 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg'
 
 import * as player from '../player/player';
 import { motionAt, useBeat } from '../store/beat';
-import { getFx, hasFx, setSlow, slowLabel, speedOf, useFx } from '../store/fx';
+import { getFx, hasFx, setSlow, slowLabel, speedOf, toggleMode, useFx } from '../store/fx';
 import { countRender, isOff, loopOn, useProf } from '../store/prof';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
@@ -24,6 +24,7 @@ import { DiscoveryLink } from './Discovery';
 import { FX_ICON, FxPanel } from './FxPanel';
 import { CardSheet } from './CardSheet';
 import { tap } from './haptics';
+import { NightDim } from './NightDim';
 import { NextIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
 import { dropFlash, pulse, useKick } from './kick';
 import { Lyrics } from './Lyrics';
@@ -59,6 +60,7 @@ const D = {
   drop: 'm13 3-8 11h7l-1 7 8-11h-7z',
   rate: 'M4.2 18a9 9 0 1 1 15.6 0H4.2zM12 14l4-5M6 13h1M12 6v1M17 13h1',
   sleep: 'M20 15.5A8.8 8.8 0 0 1 8.5 4 8.8 8.8 0 1 0 20 15.5z',
+  zzz: 'M3 9h7l-7 8h7M13 4h5l-5 6h5M15 14h5l-5 6h5',
   car: 'm5 10 2-5h10l2 5M4 10h16l1 3v5H3v-5l1-3zM6 18v2M18 18v2M6 14h2M16 14h2',
 };
 
@@ -167,7 +169,12 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   const animOff = isOff('anim');
   const pace = useFx((f) => Math.round(speedOf(f.slow) * 5) / 5); // in steps: the loops restart only when it really changed
   useEffect(() => {
-    if (!s.playing || animOff) return;
+    if (animOff) { // off for good (Spanko, profiler): the cover settles straight instead of freezing tilted
+      Animated.timing(sway, { toValue: 0, duration: 600, useNativeDriver: true }).start();
+      Animated.timing(bob, { toValue: 0, duration: 600, useNativeDriver: true }).start();
+      return;
+    }
+    if (!s.playing) return;
     const ease = Easing.inOut(Easing.sin), slowT = 1 / (pace * pace); // slowed: the cover floats
     const a = Animated.loop(Animated.sequence([
       Animated.timing(sway, { toValue: 1, duration: 3000 * slowT, easing: ease, useNativeDriver: true }),
@@ -260,7 +267,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
             { translateY: Animated.multiply(held, pull.interpolate({ inputRange: [-1, 1], outputRange: [-46, 46] })) },
             { scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, .93] }) },
             { scale: isOff('art') ? 1 : pulse }] }}>
-            <View style={{ ...sh(c1, .55, 40, 0) }}>
+            <View style={isOff('anim') ? undefined : sh(c1, .55, 40, 0)}>
               <View style={{ ...sh('#000', .7, 30, 30), borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
                 <Cover uri={t.artworkUrl} size={base} radius={12} />
               </View>
@@ -352,6 +359,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   useEffect(() => { record('[view] player open'); setCovered(true); return () => { setCovered(false); record('[view] player close'); }; }, []);
   const t = s.queue[s.index];
   const prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
+  const calm = useFx((f) => f.mode === 'spanko'); // Spanko: a black, still player
   const pal = usePalette(t?.artworkUrl);
   const ins = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -359,11 +367,10 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   const [tools, setTools] = useState(false);
   const [art, setArt] = useState({ w: width - 48, h: 360 });
   const liked = useLiked(t?.id);
-  const calm = useFx((f) => f.mode === 'anti'); // ANTYOVERSTIMULATED: no scene behind the player at all
   useProf();
   const beatInfo = useBeat(t?.id);
   const drop = beatInfo?.drop ?? null;
-  const c1 = pal?.c1 || '#ff5e8a', c2 = pal?.c2 || '#b44dff', c3 = pal?.c3 || '#3a2a6a', accent = pal?.accent || C.accent;
+  const c1 = pal?.c1 || '#ff5e8a', c2 = pal?.c2 || '#b44dff', c3 = pal?.c3 || '#3a2a6a', accent = calm ? '#8d93a3' : pal?.accent || C.accent;
   // Decided once per song from what is known when it starts (the analysis of a first play comes later):
   // the scene does not switch to rain halfway through.
   const sceneWeather = useMemo(() => weatherFits(beatInfo?.bpm, [c1, c2, c3, accent]), [t?.id, !!pal]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -381,9 +388,9 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
         <Blob color={c2} size={width * 1.3} style={{ top: height * .3, right: -width * .45 }} dur={23000} delay={600} />
         <Blob color={c3} size={width * 1.3} style={{ bottom: -height * .08, left: -width * .05 }} dur={27000} delay={1200} />
         </>}
-        <Mood color={c1} />
-        {fg && <Grain width={width} height={height} />}
-        {t && fg && !calm && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
+        {!calm && <Mood color={c1} />}
+        {fg && !calm && <Grain width={width} height={height} />}
+        {t && fg && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         {panel === 'fx' && !calm && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,.6)' }} />}
         {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
         <View style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
@@ -458,6 +465,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                   <ConsoleKey d={D.drop} label={drop ? `Drop · ${fmt(drop)}` : 'Drop · …'} on={!!drop} disabled={!drop} onPress={() => { if (drop) { tap(true); void player.seek(Math.max(0, drop - 1.5)); } }} />
                   <ConsoleKey d={D.rate} label={`${s.rate}×`} on={s.rate !== 1} onPress={() => { tap(); player.cycleRate(); }} />
                   <SleepKey />
+                  {hasFx && <ConsoleKey d={D.zzz} label="Spanko" on={calm} onPress={() => { tap(); toggleMode('spanko'); }} />}
                   {onCar && <ConsoleKey d={D.car} label="WRUUM" onPress={() => { tap(); onCar(); }} />}
                 </View>
               ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing} c1={accent} c2={shiftHex(accent, -20, -6)} />}
@@ -491,6 +499,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
      </OnTop>
      </CardSheet>
      <SheetHost inPlayer c1={c1} />
+     <NightDim />
     </Modal>
   );
 }

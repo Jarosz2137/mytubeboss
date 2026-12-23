@@ -8,6 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { useDownloads } from '../store/downloads';
 import { useLocalLists } from '../store/local';
+import { isOff, useProf } from '../store/prof';
 import { DownloadIcon, PlusIcon } from './icons';
 import { C, sh } from './theme';
 
@@ -74,12 +75,14 @@ const Glyph = ({ c }: { c: string }) => <Text style={{ color: '#fff', fontSize: 
 export function LibraryTiles({ signedIn, onLiked, onDownloads, onImport, onNew, onDripped, onDna, c1 = C.c1, active = true }: {
   signedIn: boolean; active?: boolean; onLiked: () => void; onDownloads: () => void; onImport: () => void; onNew: () => void; onDripped: () => void; onDna: () => void; c1?: string;
 }) {
+  useProf();
+  const moving = active && !isOff('anim');
   const { width } = useWindowDimensions();
   const lists = useLocalLists();
   const dl = useDownloads();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, marginTop: 4, marginBottom: 8 }}>
-      {signedIn && <Tile wide big title="Polubione" sub="z Twojego konta YouTube" icon={<Heart active={active} />} onPress={onLiked}><LikedFx width={width - 32} active={active} /></Tile>}
+      {signedIn && <Tile wide big title="Polubione" sub="z Twojego konta YouTube" icon={<Heart active={moving} />} onPress={onLiked}><LikedFx width={width - 32} active={moving} /></Tile>}
       <Tile title="Pobrane" sub={dl.length ? `${dl.length} utw. w telefonie` : 'gra bez internetu'} icon={<DownloadIcon color="#fff" size={26} />} colors={['#1b7a63', '#163e6e']} onPress={onDownloads} />
       <Tile title="Import" sub="Spotify · Apple Music" icon={<Glyph c="⇄" />} colors={['#1db954', '#1a1a22', '#1a1a22', '#fa2d48']} onPress={onImport} />
       <Tile dashed title="Nowa playlista" sub="w telefonie" icon={<PlusIcon color="#fff" size={26} />} onPress={onNew} />

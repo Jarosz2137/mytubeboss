@@ -17,6 +17,7 @@ import { NowPlaying } from './src/ui/NowPlaying';
 import { Search } from './src/ui/Search';
 import { checkOta } from './src/ota';
 import './src/store/history';
+import { NightDim } from './src/ui/NightDim';
 import './src/store/beat';
 import './src/store/mix';
 import './src/store/diag';
@@ -93,5 +94,5 @@ function Shell() {
 }
 
 export default function App() {
-  return <GestureHandlerRootView style={{ flex: 1 }}><SafeAreaProvider><Shell /></SafeAreaProvider></GestureHandlerRootView>;
+  return <GestureHandlerRootView style={{ flex: 1 }}><SafeAreaProvider><Shell /><NightDim /></SafeAreaProvider></GestureHandlerRootView>;
 }

@@ -8,7 +8,7 @@ import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
 import { curves } from '../store/beat';
 import { getFx } from '../store/fx';
-import { loopOn } from '../store/prof';
+import { isQuiet, loopOn, onProf } from '../store/prof';
 
 export const pulse = new Animated.Value(1);   // cover scale, 1..~1.11
 export const kick = new Animated.Value(0);    // fast flash on each bass hit, 0..1
@@ -62,7 +62,7 @@ function tick() {
   kick.setValue(on ? k : 0);
 }
 function sync() {
-  const on = users > 0 && player.getState().playing && AppState.currentState === 'active';
+  const on = users > 0 && !isQuiet() && player.getState().playing && AppState.currentState === 'active';
   if (on && !timer) { last = 0; bassAvg = -1; fastE = 0; slowE = 0; timer = setInterval(tick, 33); kickOff = loopOn('kick.30Hz'); }
   if (!on && timer) {
     clearInterval(timer); timer = null; kickOff?.(); kickOff = null; cur = 1; k = 0; levels.fill(0);
@@ -71,6 +71,7 @@ function sync() {
 }
 player.subscribe(sync);
 AppState.addEventListener('change', sync);
+onProf(sync);
 export function useKick() {
   return { start() { users++; sync(); }, stop() { users = Math.max(0, users - 1); sync(); } };
 }
