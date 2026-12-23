@@ -220,7 +220,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
       }
       const winding = weather && !play && s.elapsed < s.pauseAt + wind;
       if (!play && !winding && s.drawn) return s;
-      if (play || winding) s.elapsed += dtMs / 1000 * (beatSV.value ? motionSV.value : 1);
+      if (play || winding) s.elapsed += dtMs / 1000 * motionSV.value;
       const reactive = beatSV.value && play;
       const L = lv.value;
       const b = reactive ? (L[0] + L[1]) / 2 : 0, m = reactive ? (L[2] + L[3] + L[4]) / 3 : 0, hi = reactive ? (L[5] + L[6] + L[7]) / 3 : 0;
