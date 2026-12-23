@@ -15,7 +15,7 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg'
 
 import * as player from '../player/player';
 import { motionAt, useBeat } from '../store/beat';
-import { getFx, hasFx, setSlow, slowLabel, speedOf, toggleSaved, toggleSpin, toggleWall, useFx } from '../store/fx';
+import { getFx, hasFx, setSlow, slowLabel, speedOf, toggleMode, toggleSaved, toggleSpin, toggleWall, useFx } from '../store/fx';
 import { countRender, isOff, loopOn, useProf } from '../store/prof';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
@@ -294,7 +294,13 @@ function SlowTag({ grabbed }: { grabbed: boolean }) {
 
 function FxKeys() {
   const f = useFx((x) => x);
-  return (
+  const mode = (m: 'over' | 'anti', label: string) => (
+    <Pressable onPress={() => { tap(true); toggleMode(m); }} accessibilityRole="button" accessibilityState={{ selected: f.mode === m }}
+      style={({ pressed }) => ({ flex: m === 'over' ? 1 : 1.25, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: f.mode === m ? '#fff' : 'rgba(255,255,255,.22)', backgroundColor: f.mode === m ? '#fff' : 'transparent', opacity: pressed ? .7 : 1 })}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: f.mode === m ? '#000' : 'rgba(255,255,255,.75)', fontSize: 11, fontWeight: '900', letterSpacing: .8, paddingHorizontal: 8 }}>{label}</Text>
+    </Pressable>
+  );
+  return (<>
     <View style={{ flexDirection: 'row', marginTop: 2 }}>
       <ConsoleKey d={D.wall} label="Zza ściany" on={f.wall} onPress={() => { tap(true); toggleWall(); }} />
       <ConsoleKey d={D.spin} label="8D" a11y="Dźwięk krąży wokół głowy" on={f.spin} onPress={() => { tap(true); toggleSpin(); }} />
@@ -302,7 +308,11 @@ function FxKeys() {
       <ConsoleKey d={D.hand} label="Bas w łapie" on={f.hand} onPress={() => { tap(true); toggleSaved('hand'); }} />
       <ConsoleKey d={D.mix} label="Przejścia" on={f.cross} onPress={() => { tap(true); toggleSaved('cross'); }} />
     </View>
-  );
+    <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+      {mode('over', 'OVERSTIMULATED')}
+      {mode('anti', 'ANTYOVERSTIMULATED')}
+    </View>
+  </>);
 }
 /** The whole player gets darker and denser when slowed, brighter in nightcore. */
 function Mood({ color }: { color: string }) {

@@ -12,8 +12,9 @@ type Saved = { slow: Record<string, number>; vinyl: boolean; hand: boolean; cros
 const store = jsonFile<Saved>('fx.json', { slow: {}, vinyl: false, hand: false, cross: false });
 /** wall: the party is next door; inside: the door flew open on the drop, until the next track.
  *  slow: -1 (deep slowed) .. 0 .. 1 (nightcore), of the current track. Wall and 8D last until turned off or the app closes. */
-export type FxState = { slow: number; wall: boolean; inside: boolean; spin: boolean; vinyl: boolean; hand: boolean; cross: boolean };
-let state: FxState = { slow: 0, wall: false, inside: false, spin: false, vinyl: store.get().vinyl, hand: store.get().hand, cross: store.get().cross };
+export type FxState = { slow: number; wall: boolean; inside: boolean; spin: boolean; vinyl: boolean; hand: boolean; cross: boolean; mode: Mode };
+export type Mode = '' | 'over' | 'anti';
+let state: FxState = { mode: '', slow: 0, wall: false, inside: false, spin: false, vinyl: store.get().vinyl, hand: store.get().hand, cross: store.get().cross };
 const subs = new Set<() => void>();
 export const getFx = () => state;
 export const useFx = <T,>(pick: (s: FxState) => T) => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => pick(state));
@@ -39,7 +40,7 @@ export function setSlow(v: number, keep = false, glide = .12) {
   const slow = Math.abs(v) < .04 ? 0 : Math.max(-1, Math.min(1, v));
   if (slow !== state.slow) set({ slow }, glide);
   const id = player.current()?.id;
-  if (!keep || !id) return;
+  if (!keep || !id || state.mode) return; // a mode's speed isn't the track's own
   const all = { ...store.get().slow };
   delete all[id];
   if (slow) all[id] = Math.round(slow * 100) / 100;
@@ -53,7 +54,30 @@ export const openDoor = () => { if (state.wall && !state.inside) set({ inside: t
 export const toggleSpin = () => set({ spin: !state.spin }, .9);
 export function toggleSaved(k: 'vinyl' | 'hand' | 'cross') {
   set({ [k]: !state[k] });
-  store.set({ ...store.get(), [k]: state[k] });
+  if (!state.mode) store.set({ ...store.get(), [k]: state[k] });
+}
+
+// OVERSTIMULATED: everything at once. ANTYOVERSTIMULATED: slowed and nothing else. Leaving a mode puts back
+// what was set before it; nothing a mode does is remembered.
+const MODES = {
+  over: { slow: .4, wall: false, spin: true, vinyl: true, hand: true, cross: true },
+  anti: { slow: -.35, wall: false, spin: false, vinyl: false, hand: false, cross: false },
+};
+let before: { fx: Pick<FxState, 'wall' | 'spin' | 'vinyl' | 'hand' | 'cross'>; beat: boolean } | null = null;
+export function toggleMode(m: 'over' | 'anti') {
+  const beat = (on: boolean) => { if (player.getState().beat !== on) player.toggleBeat(); };
+  if (state.mode === m) {
+    set({ mode: '', inside: false, slow: store.get().slow[player.current()?.id || ''] || 0, ...before?.fx }, .9);
+    if (before) beat(before.beat);
+    before = null;
+    return;
+  }
+  if (!state.mode) {
+    const { wall, spin, vinyl, hand, cross } = state;
+    before = { fx: { wall, spin, vinyl, hand, cross }, beat: player.getState().beat };
+  }
+  set({ mode: m, inside: false, ...MODES[m] }, m === 'over' ? .5 : 2);
+  beat(m === 'over');
 }
 
 // Every track comes with its own speed. While another one is still sounding (a crossfade) it glides over.
@@ -62,6 +86,6 @@ player.subscribe((s) => {
   const id = s.queue[s.index]?.id || '';
   if (id === last) return;
   last = id;
-  set({ slow: store.get().slow[id] || 0, inside: false }, s.playing ? 2.5 : .3);
+  set({ slow: state.mode ? MODES[state.mode].slow : store.get().slow[id] || 0, inside: false }, s.playing ? 2.5 : .3);
 });
 apply();
