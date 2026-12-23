@@ -1,8 +1,9 @@
 // Transitions: one track fades into the next with no silence between them. The player asks here when and how;
 // the BEAT analysis tells where the music really starts and ends (without it: the file's own ends).
 import * as player from '../player/player';
-import { analyse, curves, type Curves } from './beat';
-import { getFx, speedOf } from './fx';
+import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
+import { analyse, beatInfo, curves, type Curves } from './beat';
+import { getFx, openDoor, speedOf } from './fx';
 
 /** Seconds where the sound starts and ends: first/last moment louder than a tenth of the track's usual level. */
 export function soundEdges(c: Curves | null, duration: number) {
@@ -38,3 +39,23 @@ player.setMixer((cur, next, duration, position) => {
   const { start } = soundEdges(curves(next.id), next.durationSec || 0);
   return { at: end - seconds * speed, seconds, startAt: start, tempo: 1, glide: 0, swapBass: 1, speed };
 });
+
+// "Through the wall": the door opens exactly on the drop. The position comes every half a second (every 5 s in
+// the background), so the last stretch is a timer, checked against the engine when it fires.
+let door: ReturnType<typeof setTimeout> | null = null;
+function watchDoor(position: number) {
+  const f = getFx(), s = player.getState(), id = player.current()?.id;
+  if (!f.wall || f.inside || !id || !s.playing || s.loading) return;
+  learn(id);
+  const drop = beatInfo(id)?.drop;
+  if (!drop || door) return;
+  const speed = speedOf(f.slow) * s.rate, left = (drop - position) / speed;
+  if (left < 0 || left > 6) return;
+  door = setTimeout(() => {
+    door = null;
+    if (player.current()?.id !== id || !player.getState().playing) return;
+    try { if (Math.abs(DripAudio.getPosition().position - drop) < .5) openDoor(); } catch { /* */ }
+  }, Math.max(0, left * 1000 - 20));
+}
+player.subscribe((s) => watchDoor(s.position));
+player.onBackgroundTick(watchDoor);

@@ -10,9 +10,10 @@ export const hasFx = typeof DripAudio.setFx === 'function';
 
 type Saved = { slow: Record<string, number>; vinyl: boolean; hand: boolean; cross: boolean };
 const store = jsonFile<Saved>('fx.json', { slow: {}, vinyl: false, hand: false, cross: false });
-/** slow: -1 (deep slowed) .. 0 .. 1 (nightcore), of the current track. Wall and 8D last until turned off or the app closes. */
-export type FxState = { slow: number; wall: boolean; spin: boolean; vinyl: boolean; hand: boolean; cross: boolean };
-let state: FxState = { slow: 0, wall: false, spin: false, vinyl: store.get().vinyl, hand: store.get().hand, cross: store.get().cross };
+/** wall: the party is next door; inside: the door flew open on the drop, until the next track.
+ *  slow: -1 (deep slowed) .. 0 .. 1 (nightcore), of the current track. Wall and 8D last until turned off or the app closes. */
+export type FxState = { slow: number; wall: boolean; inside: boolean; spin: boolean; vinyl: boolean; hand: boolean; cross: boolean };
+let state: FxState = { slow: 0, wall: false, inside: false, spin: false, vinyl: store.get().vinyl, hand: store.get().hand, cross: store.get().cross };
 const subs = new Set<() => void>();
 export const getFx = () => state;
 export const useFx = <T,>(pick: (s: FxState) => T) => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => pick(state));
@@ -25,10 +26,10 @@ export function slowLabel(slow: number) {
 
 function apply(glide = .3) {
   if (!hasFx) return;
-  const deep = Math.max(0, -state.slow);
+  const deep = Math.max(0, -state.slow), out = state.wall && !state.inside;
   void DripAudio.setFx?.({
-    speed: speedOf(state.slow), reverb: Math.max(deep * .75, state.wall ? .3 : 0, state.spin ? .25 : 0), bass: deep * .6,
-    muffle: state.wall ? 1 : 0, spin: state.spin ? 1 : 0, glide, vinyl: state.vinyl ? 1 : 0,
+    speed: speedOf(state.slow), reverb: Math.max(deep * .75, out ? .3 : 0, state.spin ? .25 : 0), bass: Math.max(deep * .6, out ? .7 : 0), // a wall lets the bass through and hums with it
+    muffle: out ? 1 : 0, spin: state.spin ? 1 : 0, glide, vinyl: state.vinyl ? 1 : 0,
   })?.catch?.(() => {});
 }
 function set(patch: Partial<FxState>, glide?: number) { state = { ...state, ...patch }; subs.forEach((f) => f()); apply(glide); }
@@ -46,7 +47,9 @@ export function setSlow(v: number, keep = false, glide = .12) {
   ids.slice(0, Math.max(0, ids.length - 1000)).forEach((k) => delete all[k]);
   store.set({ ...store.get(), slow: all });
 }
-export const toggleWall = () => set({ wall: !state.wall }, .9);
+export const toggleWall = () => set({ wall: !state.wall, inside: false }, .9);
+/** The door is kicked in: full sound at once. */
+export const openDoor = () => { if (state.wall && !state.inside) set({ inside: true }, .06); };
 export const toggleSpin = () => set({ spin: !state.spin }, .9);
 export function toggleSaved(k: 'vinyl' | 'hand' | 'cross') {
   set({ [k]: !state[k] });
@@ -59,6 +62,6 @@ player.subscribe((s) => {
   const id = s.queue[s.index]?.id || '';
   if (id === last) return;
   last = id;
-  set({ slow: store.get().slow[id] || 0 }, s.playing ? 2.5 : .3);
+  set({ slow: store.get().slow[id] || 0, inside: false }, s.playing ? 2.5 : .3);
 });
 apply();

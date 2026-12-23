@@ -306,7 +306,7 @@ function FxKeys() {
 }
 /** The whole player gets darker and denser when slowed, brighter in nightcore. */
 function Mood({ color }: { color: string }) {
-  const slow = useFx((f) => f.slow), wall = useFx((f) => f.wall);
+  const slow = useFx((f) => f.slow), wall = useFx((f) => f.wall && !f.inside);
   if (!slow && !wall) return null;
   return <>
     {(slow < 0 || wall) && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: '#000', opacity: Math.max(-slow * .3, wall ? .5 : 0) }} />}
