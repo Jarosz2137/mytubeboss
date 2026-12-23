@@ -15,12 +15,13 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg'
 
 import * as player from '../player/player';
 import { motionAt, useBeat } from '../store/beat';
-import { getFx, hasFx, setSlow, slowLabel, speedOf, toggleMode, toggleSaved, toggleSpin, toggleWall, useFx } from '../store/fx';
+import { getFx, hasFx, setSlow, slowLabel, speedOf, useFx } from '../store/fx';
 import { countRender, isOff, loopOn, useProf } from '../store/prof';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
 import { shiftHex, usePalette } from './colors';
 import { DiscoveryLink } from './Discovery';
+import { FX_ICON, FxPanel } from './FxPanel';
 import { CardSheet } from './CardSheet';
 import { tap } from './haptics';
 import { NextIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
@@ -58,11 +59,6 @@ const D = {
   drop: 'm13 3-8 11h7l-1 7 8-11h-7z',
   rate: 'M4.2 18a9 9 0 1 1 15.6 0H4.2zM12 14l4-5M6 13h1M12 6v1M17 13h1',
   sleep: 'M20 15.5A8.8 8.8 0 0 1 8.5 4 8.8 8.8 0 1 0 20 15.5z',
-  wall: 'M3 5h18v14H3zM3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19',
-  spin: 'M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM20.5 9.5c1.6 3.2-2.2 6.5-8.5 6.5s-10.1-3.3-8.5-6.5M18 7.5l2.7 1.8 1.3-3',
-  vinyl: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM6.5 12A5.5 5.5 0 0 1 12 6.5',
-  hand: 'M8 4h8a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 16 20H8a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 8 4zM3.5 9v6M20.5 9v6M1.3 11v2M22.7 11v2',
-  mix: 'M3 17c7 0 11-10 18-10M3 7c7 0 11 10 18 10',
   car: 'm5 10 2-5h10l2 5M4 10h16l1 3v5H3v-5l1-3zM6 18v2M18 18v2M6 14h2M16 14h2',
 };
 
@@ -292,28 +288,6 @@ function SlowTag({ grabbed }: { grabbed: boolean }) {
   );
 }
 
-function FxKeys() {
-  const f = useFx((x) => x);
-  const mode = (m: 'over' | 'anti', label: string) => (
-    <Pressable onPress={() => { tap(true); toggleMode(m); }} accessibilityRole="button" accessibilityState={{ selected: f.mode === m }}
-      style={({ pressed }) => ({ flex: m === 'over' ? 1 : 1.25, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: f.mode === m ? '#fff' : 'rgba(255,255,255,.22)', backgroundColor: f.mode === m ? '#fff' : 'transparent', opacity: pressed ? .7 : 1 })}>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: f.mode === m ? '#000' : 'rgba(255,255,255,.75)', fontSize: 11, fontWeight: '900', letterSpacing: .8, paddingHorizontal: 8 }}>{label}</Text>
-    </Pressable>
-  );
-  return (<>
-    <View style={{ flexDirection: 'row', marginTop: 2 }}>
-      <ConsoleKey d={D.wall} label="Zza ściany" on={f.wall} onPress={() => { tap(true); toggleWall(); }} />
-      <ConsoleKey d={D.spin} label="8D" a11y="Dźwięk krąży wokół głowy" on={f.spin} onPress={() => { tap(true); toggleSpin(); }} />
-      <ConsoleKey d={D.vinyl} label="Winyl" on={f.vinyl} onPress={() => { tap(true); toggleSaved('vinyl'); }} />
-      <ConsoleKey d={D.hand} label="Bas w łapie" on={f.hand} onPress={() => { tap(true); toggleSaved('hand'); }} />
-      <ConsoleKey d={D.mix} label="Przejścia" on={f.cross} onPress={() => { tap(true); toggleSaved('cross'); }} />
-    </View>
-    <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-      {mode('over', 'OVERSTIMULATED')}
-      {mode('anti', 'ANTYOVERSTIMULATED')}
-    </View>
-  </>);
-}
 /** The whole player gets darker and denser when slowed, brighter in nightcore. */
 function Mood({ color }: { color: string }) {
   const slow = useFx((f) => f.slow), wall = useFx((f) => f.wall && !f.inside);
@@ -381,7 +355,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   const pal = usePalette(t?.artworkUrl);
   const ins = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const [panel, setPanel] = useState<'art' | 'lyrics' | 'queue'>('art');
+  const [panel, setPanel] = useState<'art' | 'lyrics' | 'queue' | 'fx'>('art');
   const [tools, setTools] = useState(false);
   const [art, setArt] = useState({ w: width - 48, h: 360 });
   const liked = useLiked(t?.id);
@@ -418,6 +392,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
             }} />
             <ConsoleKey d={D.video} label="Teledysk" on={s.mode === 'video'} onPress={() => { if (s.mode !== 'video') { tap(); setPanel('art'); player.setMode('video'); } }} />
             <ConsoleKey d={D.beat} label="Beat" on={s.beat} onPress={() => { tap(); player.toggleBeat(); }} />
+            {hasFx && <ConsoleKey d={FX_ICON} a11y="Overstimulated: efekty" on={panel === 'fx'} disabled={s.mode === 'video'} onPress={() => { tap(); setPanel(panel === 'fx' ? 'art' : 'fx'); }} />}
             <ConsoleKey d={D.lyrics} a11y="Tekst" on={panel === 'lyrics'} onPress={() => { tap(); setPanel(panel === 'lyrics' ? 'art' : 'lyrics'); }} />
             <ConsoleKey d={D.queue} a11y="Kolejka" on={panel === 'queue'} onPress={() => { tap(); setPanel(panel === 'queue' ? 'art' : 'queue'); }} />
           </View>
@@ -427,6 +402,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 {/* The clip stays mounted (hidden, paused) under the queue and lyrics: unmounting would swap the clip's audio back to the song's. */}
                 {s.mode === 'video' && <View style={{ flex: 1, display: panel === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} startAt={player.getState().position} isVideo={t.kind === 'video'} visible={panel === 'art'} /></View>}
                 {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></FadeIn>}
+                {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><FxPanel accent={accent} /></FadeIn>}
                 {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
                 {panel === 'queue' && (
                   <FadeIn style={{ flex: 1 }}><FlatList data={s.queue} keyExtractor={(q, i) => q.id + i} initialScrollIndex={Math.max(0, s.index - 1)} getItemLayout={(_, i) => ({ length: 64, offset: 64 * i, index: i })}
@@ -475,14 +451,13 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 </Pressable>
               </View>
               {!!s.error && <Text style={{ color: '#ff8a9c', fontSize: 13, marginTop: 6 }} numberOfLines={2}>{s.error}</Text>}
-              {tools && s.mode === 'audio' ? (<>
+              {tools && s.mode === 'audio' ? (
                 <View style={{ flexDirection: 'row', marginTop: 8 }}>
                   <ConsoleKey d={D.drop} label={drop ? `Drop · ${fmt(drop)}` : 'Drop · …'} on={!!drop} disabled={!drop} onPress={() => { if (drop) { tap(true); void player.seek(Math.max(0, drop - 1.5)); } }} />
                   <ConsoleKey d={D.rate} label={`${s.rate}×`} on={s.rate !== 1} onPress={() => { tap(); player.cycleRate(); }} />
                   <SleepKey />
                   {onCar && <ConsoleKey d={D.car} label="WRUUM" onPress={() => { tap(); onCar(); }} />}
                 </View>
-                {hasFx && <FxKeys />}</>
               ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing} c1={accent} c2={shiftHex(accent, -20, -6)} />}
               <Scrubber drop={drop} />
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
