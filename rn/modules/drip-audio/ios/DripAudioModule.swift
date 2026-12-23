@@ -26,6 +26,7 @@ public class DripAudioModule: Module {
   private var tempoGlide = 0.0
   private var ticker: DispatchSourceTimer?
   private var lastTick = 0.0
+  private var slowTicks = false
   // Vinyl: pause lets the record run down, play spins it up again. `disc` 1 = full speed, 0 = stopped.
   private var vinyl = false
   private var disc = 1.0, discDir = 0.0
@@ -436,6 +437,15 @@ public class DripAudioModule: Module {
   private func tick() {
     let now = CACurrentMediaTime(), dt = min(0.1, max(0, now - lastTick))
     lastTick = now
+    if fx == fxTo && fx.spin > 0 && discDir == 0 && cross == nil && tempoGlide == 0 {
+      // Only 8D left, for minutes on end: just the panner, at a third of the rate (battery).
+      guard node.isPlaying else { stopTicker(); return }
+      spinPhase = (spinPhase + dt * 2 * .pi / 8).truncatingRemainder(dividingBy: 2 * .pi)
+      rack.out.pan = Float(sin(spinPhase) * 0.9 * fx.spin)
+      if !slowTicks { slowTicks = true; ticker?.schedule(deadline: .now() + 0.05, repeating: 0.05, leeway: .milliseconds(5)) }
+      return
+    }
+    if slowTicks { slowTicks = false; ticker?.schedule(deadline: .now(), repeating: 1.0 / 60, leeway: .milliseconds(2)) }
     let moving = fx != fxTo
     let there = moving ? fx.ease(to: fxTo, 1 - exp(-dt * 4 / fxGlide)) : true
     if fx.spin > 0 { spinPhase = (spinPhase + dt * 2 * .pi / 8).truncatingRemainder(dividingBy: 2 * .pi) }
@@ -469,7 +479,7 @@ public class DripAudioModule: Module {
     let idle = there && fx.spin == 0 && discDir == 0 && cross == nil && tempoGlide == 0
     if idle || !node.isPlaying { stopTicker() }
   }
-  private func stopTicker() { ticker?.cancel(); ticker = nil }
+  private func stopTicker() { ticker?.cancel(); ticker = nil; slowTicks = false }
 
   /// Pause asked for by the user: with vinyl on the record runs down first (it counts as paused at once).
   private func pauseByHand() {
