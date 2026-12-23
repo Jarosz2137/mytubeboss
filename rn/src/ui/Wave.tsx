@@ -5,17 +5,16 @@ import { Canvas, Picture, Skia, vec, type SkPicture } from '@shopify/react-nativ
 
 import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { skiaStats, visualFrameMs } from './skiaStats';
 import { loopOn } from '../store/prof';
 
-import { levels, useKick } from './kick';
+import { levelsSV as lv, useKick } from './kick';
+import { useActive } from './useActive';
 
 const N = 41;
 export function Wave({ width, playing, c1, c2 }: { width: number; playing: boolean; c1: string; c2: string }) {
   const H = 34;
-  const lv = useSharedValue<number[]>([0, 0, 0, 0, 0, 0, 0, 0]);
   const lvl = useSharedValue<number[]>(new Array(N).fill(.08));
   const play = useSharedValue(playing);
   const cols = useSharedValue([c1, c2]);
@@ -27,15 +26,14 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
   useEffect(() => {
     if (!playing) return;
     k.start();
-    const i = setInterval(() => { if (AppState.currentState === 'active') lv.value = levels.slice(); }, 33);
-    const off = loopOn('wave.levels30Hz');
-    return () => { clearInterval(i); k.stop(); off(); };
+    return () => k.stop();
   }, [playing]);
   useEffect(() => loopOn('wave.frameCallback'), []);
   const lastT = useSharedValue(0);
   const prevPic = useSharedValue<SkPicture | null>(null);
   const own = useSharedValue(false);
-  useFrameCallback((f) => {
+  const active = useActive();
+  const frames = useFrameCallback((f) => {
     'worklet';
     if (f.timestamp - lastT.value < visualFrameMs.value - 1) return; // 30 fps cap (see Scene)
     lastT.value = f.timestamp;
@@ -71,6 +69,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     prevPic.value = own.value ? old : null; // never the shared empty picture (see Scene)
     own.value = true;
     skiaStats.value = { frames: skiaStats.value.frames + 1, ms: skiaStats.value.ms + (Date.now() - t0) };
-  }, true);
+  }, false);
+  useEffect(() => { frames.setActive(active); }, [active, frames]);
   return <Canvas style={{ width, height: H, marginTop: 14 }}><Picture picture={pic} /></Canvas>;
 }

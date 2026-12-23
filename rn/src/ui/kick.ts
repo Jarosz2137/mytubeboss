@@ -4,6 +4,8 @@
 // on the native driver. Without an analysis it falls back to the live engine levels.
 import { Animated, AppState } from 'react-native';
 
+import { makeMutable } from 'react-native-reanimated';
+
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
 import { curves } from '../store/beat';
@@ -15,7 +17,9 @@ export const kick = new Animated.Value(0);    // fast flash on each bass hit, 0.
 // Short flash of the whole scene when the music drops (energy jumps well above the last few seconds).
 export const dropFlash = new Animated.Value(0);
 let fastE = 0, slowE = 0, lastDrop = 0;
-export const levels: number[] = [0, 0, 0, 0, 0, 0, 0, 0]; // bands now, for scenes
+const levels: number[] = [0, 0, 0, 0, 0, 0, 0, 0]; // bands now
+/** The same on the UI thread, for the scene and the wave: sent once per tick (each had its own 30 Hz timer and copy). */
+export const levelsSV = makeMutable<number[]>([0, 0, 0, 0, 0, 0, 0, 0]);
 
 let armed = true, lastThump = 0;
 let kickOff: (() => void) | null = null;
@@ -44,6 +48,7 @@ function tick() {
       v = Math.max(0, Math.min(1, (bass - bassAvg - .02) * 7));
     } catch { /* */ }
   }
+  levelsSV.value = levels.slice();
   // Bass in the hand: one thud per hit, on its rising edge.
   if (getFx().hand && armed && v > .42 && now - lastThump > 130) { lastThump = now; armed = false; try { DripAudio.thump?.(.45 + v * .55, .25); } catch { /* */ } }
   if (v < .25) armed = true;
@@ -65,7 +70,7 @@ function sync() {
   const on = users > 0 && !isQuiet() && player.getState().playing && AppState.currentState === 'active';
   if (on && !timer) { last = 0; bassAvg = -1; fastE = 0; slowE = 0; timer = setInterval(tick, 33); kickOff = loopOn('kick.30Hz'); }
   if (!on && timer) {
-    clearInterval(timer); timer = null; kickOff?.(); kickOff = null; cur = 1; k = 0; levels.fill(0);
+    clearInterval(timer); timer = null; kickOff?.(); kickOff = null; cur = 1; k = 0; levels.fill(0); levelsSV.value = levels.slice();
     Animated.spring(pulse, { toValue: 1, useNativeDriver: true }).start(); kick.setValue(0);
   }
 }

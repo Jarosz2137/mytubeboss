@@ -6,12 +6,13 @@ import { Canvas, Picture, Skia, type SkCanvas, type SkPaint, type SkPicture } fr
 
 import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
-import { AppState, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { skiaStats, visualFrameMs } from './skiaStats';
 import { loopOn } from '../store/prof';
 
-import { levels, useKick } from './kick';
+import { levelsSV as lv, useKick } from './kick';
+import { useActive } from './useActive';
 
 // 'grid' stays out of the rotation, like in Boss.
 export const SCENES = ['drip', 'rings', 'tunnel', 'hex', 'dots', 'prism', 'rain', 'storm'] as const;
@@ -185,7 +186,6 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   const pic = useSharedValue<SkPicture>(empty);
   const st = useSharedValue<St>({ started: false, elapsed: HEAD, resumeAt: HEAD, pauseAt: -1e9, wasPlaying: false, drawn: false, kick: 0, bass: 0, mid: 0, lastBolt: -9, bolt: null });
   const playSV = useSharedValue(playing), beatSV = useSharedValue(beat), colSV = useSharedValue(color), col2SV = useSharedValue(color2);
-  const lv = useSharedValue<number[]>([0, 0, 0, 0, 0, 0, 0, 0]);
   const useKickRef = useKick();
   const motionSV = useSharedValue(motion);
   useEffect(() => { motionSV.value = motion; }, [motion]);
@@ -194,18 +194,17 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   useEffect(() => { colSV.value = color; col2SV.value = color2; st.modify((s) => { 'worklet'; s.drawn = false; return s; }); }, [color, color2]);
   // Band levels from the native engine, ~30 times a second, only while Beat is on and music plays.
   useEffect(() => {
-    if (!beat || !playing) { lv.value = [0, 0, 0, 0, 0, 0, 0, 0]; return; }
+    if (!beat || !playing) return;
     const k = useKickRef; k.start();
-    const i = setInterval(() => { if (AppState.currentState === 'active') lv.value = levels.slice(); }, 33);
-    const off = loopOn('scene.levels30Hz');
-    return () => { clearInterval(i); k.stop(); off(); };
+    return () => k.stop();
   }, [beat, playing]);
   useEffect(() => loopOn('scene.frameCallback'), []);
 
   const lastT = useSharedValue(0);
   const prevPic = useSharedValue<SkPicture | null>(null);
   const own = useSharedValue(false); // pic holds a picture recorded here
-  useFrameCallback((f) => {
+  const active = useActive();
+  const frames = useFrameCallback((f) => {
     'worklet';
     // Boss draws at the display rate; 30 fps is plenty for these scenes and halves the GPU/CPU work on 120 Hz.
     if (f.timestamp - lastT.value < visualFrameMs.value - 1) return;
@@ -245,7 +244,8 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
       skiaStats.value = { frames: skiaStats.value.frames + 1, ms: skiaStats.value.ms + (Date.now() - t0) };
       return s;
     });
-  }, true);
+  }, false);
+  useEffect(() => { frames.setActive(active); }, [active, frames]);
 
   return (
     <Canvas style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
