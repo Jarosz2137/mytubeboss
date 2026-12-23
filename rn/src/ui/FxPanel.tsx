@@ -5,7 +5,7 @@ import { Animated, Pressable, ScrollView, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Svg, { Path } from 'react-native-svg';
 
-import { getFx, setSlow, slowLabel, toggleMode, toggleSaved, toggleSpin, toggleWall, useFx } from '../store/fx';
+import { getFx, setSlow, slowLabel, toggleOver, toggleSaved, toggleSpin, toggleWall, useFx } from '../store/fx';
 import { isOff } from '../store/prof';
 import { tap } from './haptics';
 import { pulse, useKick } from './kick';
@@ -76,7 +76,7 @@ export function FxPanel({ accent }: { accent: string }) {
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 10, paddingBottom: 12 }}>
       <Animated.Text numberOfLines={1} adjustsFontSizeToFit style={{ color: '#fff', fontSize: 28, fontWeight: '900', textAlign: 'center', transform: [{ scale: isOff('art') ? 1 : pulse }] }}>OVERSTIMULATED</Animated.Text>
-      <Pressable onPress={() => { tap(true); toggleMode('over'); }} accessibilityRole="switch" accessibilityState={{ checked: all }}
+      <Pressable onPress={() => { tap(true); toggleOver(); }} accessibilityRole="switch" accessibilityState={{ checked: all }}
         style={({ pressed }) => ({ marginTop: 12, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: all ? '#fff' : 'rgba(255,255,255,.28)', backgroundColor: all ? '#fff' : 'rgba(0,0,0,.35)', opacity: pressed ? .7 : 1 })}>
         <Text style={{ color: all ? '#000' : '#fff', fontSize: 14, fontWeight: '900' }}>Wszystko naraz</Text>
       </Pressable>

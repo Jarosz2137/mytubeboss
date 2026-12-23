@@ -15,7 +15,7 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg'
 
 import * as player from '../player/player';
 import { motionAt, useBeat } from '../store/beat';
-import { getFx, hasFx, setSlow, slowLabel, speedOf, toggleMode, useFx } from '../store/fx';
+import { getFx, hasFx, setSlow, slowLabel, speedOf, toggleSpanko, useFx } from '../store/fx';
 import { countRender, isOff, isQuiet, loopOn, useProf } from '../store/prof';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
@@ -359,7 +359,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   useEffect(() => { record('[view] player open'); setCovered(true); return () => { setCovered(false); record('[view] player close'); }; }, []);
   const t = s.queue[s.index];
   const prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
-  const calm = useFx((f) => f.mode === 'spanko'); // Spanko: a black, still player
+  const calm = useFx((f) => f.spanko); // Spanko: a black, still player
   const pal = usePalette(t?.artworkUrl);
   const ins = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -465,7 +465,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                   <ConsoleKey d={D.drop} label={drop ? `Drop · ${fmt(drop)}` : 'Drop · …'} on={!!drop} disabled={!drop} onPress={() => { if (drop) { tap(true); void player.seek(Math.max(0, drop - 1.5)); } }} />
                   <ConsoleKey d={D.rate} label={`${s.rate}×`} on={s.rate !== 1} onPress={() => { tap(); player.cycleRate(); }} />
                   <SleepKey />
-                  {hasFx && <ConsoleKey d={D.zzz} label="Spanko" on={calm} onPress={() => { tap(); toggleMode('spanko'); }} />}
+                  {hasFx && <ConsoleKey d={D.zzz} label="Spanko" on={calm} onPress={() => { tap(); toggleSpanko(); }} />}
                   {onCar && <ConsoleKey d={D.car} label="WRUUM" onPress={() => { tap(); onCar(); }} />}
                 </View>
               ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing} c1={accent} c2={shiftHex(accent, -20, -6)} />}

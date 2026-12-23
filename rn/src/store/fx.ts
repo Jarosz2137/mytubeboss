@@ -13,9 +13,8 @@ type Saved = { slow: Record<string, number>; vinyl: boolean; hand: boolean; cros
 const store = jsonFile<Saved>('fx.json', { slow: {}, vinyl: false, hand: false, cross: false });
 /** wall: the party is next door; inside: the door flew open on the drop, until the next track.
  *  slow: -1 (deep slowed) .. 0 .. 1 (nightcore), of the current track. Wall and 8D last until turned off or the app closes. */
-export type FxState = { slow: number; wall: boolean; inside: boolean; spin: boolean; vinyl: boolean; hand: boolean; cross: boolean; mode: Mode };
-export type Mode = '' | 'over' | 'spanko';
-let state: FxState = { mode: '', slow: 0, wall: false, inside: false, spin: false, vinyl: store.get().vinyl, hand: store.get().hand, cross: store.get().cross };
+export type FxState = { slow: number; wall: boolean; inside: boolean; spin: boolean; vinyl: boolean; hand: boolean; cross: boolean; mode: '' | 'over'; spanko: boolean };
+let state: FxState = { mode: '', spanko: false, slow: 0, wall: false, inside: false, spin: false, vinyl: store.get().vinyl, hand: store.get().hand, cross: store.get().cross };
 const subs = new Set<() => void>();
 export const getFx = () => state;
 export const useFx = <T,>(pick: (s: FxState) => T) => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => pick(state));
@@ -55,32 +54,42 @@ export const openDoor = () => { if (state.wall && !state.inside) set({ inside: t
 export const toggleSpin = () => set({ spin: !state.spin }, .9);
 export function toggleSaved(k: 'vinyl' | 'hand' | 'cross') {
   set({ [k]: !state[k] });
-  if (!state.mode) store.set({ ...store.get(), [k]: state[k] });
+  if (!state.mode && !(state.spanko && k === 'hand')) store.set({ ...store.get(), [k]: state[k] });
 }
 
-// OVERSTIMULATED: everything at once. Spanko: slowed, nothing else, and the whole app
-// dark and still (setQuiet). Leaving a mode puts back
-// what was set before it; nothing a mode does is remembered.
-const MODES = {
-  over: { slow: .4, wall: false, spin: true, vinyl: true, hand: true, cross: true },
-  spanko: { slow: -.35, wall: false, spin: false, vinyl: false, hand: false, cross: false },
-};
+// OVERSTIMULATED: everything at once. Leaving it puts back what was set before; nothing it does is remembered.
+const ALL = { slow: .4, wall: false, spin: true, vinyl: true, hand: true, cross: true };
+const setBeat = (on: boolean) => { if (player.getState().beat !== on) player.toggleBeat(); };
 let before: { fx: Pick<FxState, 'wall' | 'spin' | 'vinyl' | 'hand' | 'cross'>; beat: boolean } | null = null;
-export function toggleMode(m: 'over' | 'spanko') {
-  const beat = (on: boolean) => { if (player.getState().beat !== on) player.toggleBeat(); };
-  setQuiet(m === 'spanko' && state.mode !== m);
-  if (state.mode === m) {
+export function toggleOver() {
+  if (state.spanko) toggleSpanko();
+  if (state.mode) {
     set({ mode: '', inside: false, slow: store.get().slow[player.current()?.id || ''] || 0, ...before?.fx }, .9);
-    if (before) beat(before.beat);
+    if (before) setBeat(before.beat);
     before = null;
     return;
   }
-  if (!state.mode) {
-    const { wall, spin, vinyl, hand, cross } = state;
-    before = { fx: { wall, spin, vinyl, hand, cross }, beat: player.getState().beat };
+  const { wall, spin, vinyl, hand, cross } = state;
+  before = { fx: { wall, spin, vinyl, hand, cross }, beat: player.getState().beat };
+  set({ mode: 'over', inside: false, ...ALL }, .5);
+  setBeat(true);
+}
+
+// Spanko: the whole app dark and still (setQuiet). The sound stays exactly as it was set; only the beat visuals and
+// the vibration go, and come back afterwards.
+let awake = { hand: false, beat: false };
+export function toggleSpanko() {
+  if (state.spanko) {
+    setQuiet(false);
+    set({ spanko: false, hand: awake.hand });
+    setBeat(awake.beat);
+    return;
   }
-  set({ mode: m, inside: false, ...MODES[m] }, m === 'over' ? .5 : 2);
-  beat(m === 'over');
+  if (state.mode) toggleOver();
+  awake = { hand: state.hand, beat: player.getState().beat };
+  setQuiet(true);
+  set({ spanko: true, hand: false });
+  setBeat(false);
 }
 
 // Every track comes with its own speed. While another one is still sounding (a crossfade) it glides over.
@@ -89,9 +98,9 @@ player.subscribe((s) => {
   const id = s.queue[s.index]?.id || '';
   if (id === last) return;
   last = id;
-  set({ slow: state.mode ? MODES[state.mode].slow : store.get().slow[id] || 0, inside: false }, s.playing ? 2.5 : .3);
+  set({ slow: state.mode ? state.slow : store.get().slow[id] || 0, inside: false }, s.playing ? 2.5 : .3);
 });
 apply();
 
 /** What is on, for the energy log: "slow -0.4,spin,hand". */
-export const fxOn = () => [state.mode, state.slow ? `slow ${state.slow.toFixed(2)}` : '', ...(['wall', 'spin', 'vinyl', 'hand', 'cross'] as const).filter((k) => state[k])].filter(Boolean).join(',') || '-';
+export const fxOn = () => [state.mode, state.spanko ? 'spanko' : '', state.slow ? `slow ${state.slow.toFixed(2)}` : '', ...(['wall', 'spin', 'vinyl', 'hand', 'cross'] as const).filter((k) => state[k])].filter(Boolean).join(',') || '-';
