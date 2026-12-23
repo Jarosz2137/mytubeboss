@@ -8,13 +8,14 @@ import { record } from '../store/log';
 import { ActivityIndicator, Animated, Easing, FlatList, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Marquee, MarqueeGroup, OnTop, setCovered } from './Marquee';
 import { AppState } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 
 import * as player from '../player/player';
 import { motionAt, useBeat } from '../store/beat';
+import { getFx, hasFx, setSlow, slowLabel, speedOf, toggleSaved, toggleSpin, toggleWall, useFx } from '../store/fx';
 import { countRender, isOff, loopOn, useProf } from '../store/prof';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
@@ -57,6 +58,11 @@ const D = {
   drop: 'm13 3-8 11h7l-1 7 8-11h-7z',
   rate: 'M4.2 18a9 9 0 1 1 15.6 0H4.2zM12 14l4-5M6 13h1M12 6v1M17 13h1',
   sleep: 'M20 15.5A8.8 8.8 0 0 1 8.5 4 8.8 8.8 0 1 0 20 15.5z',
+  wall: 'M3 5h18v14H3zM3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19',
+  spin: 'M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM20.5 9.5c1.6 3.2-2.2 6.5-8.5 6.5s-10.1-3.3-8.5-6.5M18 7.5l2.7 1.8 1.3-3',
+  vinyl: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM6.5 12A5.5 5.5 0 0 1 12 6.5',
+  hand: 'M8 4h8a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 16 20H8a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 8 4zM3.5 9v6M20.5 9v6M1.3 11v2M22.7 11v2',
+  mix: 'M3 17c7 0 11-10 18-10M3 7c7 0 11 10 18 10',
   car: 'm5 10 2-5h10l2 5M4 10h16l1 3v5H3v-5l1-3zM6 18v2M18 18v2M6 14h2M16 14h2',
 };
 
@@ -163,17 +169,18 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   useEffect(() => { Animated.spring(big, { toValue: s.playing ? 1 : 0, useNativeDriver: true, damping: 14, stiffness: 120 }).start(); }, [s.playing]);
   // Sway back and forth without end (Boss @keyframes sway); on pause it freezes where it is.
   const animOff = isOff('anim');
+  const pace = useFx((f) => Math.round(speedOf(f.slow) * 5) / 5); // in steps: the loops restart only when it really changed
   useEffect(() => {
     if (!s.playing || animOff) return;
-    const ease = Easing.inOut(Easing.sin);
+    const ease = Easing.inOut(Easing.sin), slowT = 1 / (pace * pace); // slowed: the cover floats
     const a = Animated.loop(Animated.sequence([
-      Animated.timing(sway, { toValue: 1, duration: 3000, easing: ease, useNativeDriver: true }),
-      Animated.timing(sway, { toValue: -1, duration: 6000, easing: ease, useNativeDriver: true }),
-      Animated.timing(sway, { toValue: 0, duration: 3000, easing: ease, useNativeDriver: true })]));
-    const b = Animated.loop(Animated.sequence([Animated.timing(bob, { toValue: 1, duration: 3750, easing: ease, useNativeDriver: true }), Animated.timing(bob, { toValue: 0, duration: 3750, easing: ease, useNativeDriver: true })]));
+      Animated.timing(sway, { toValue: 1, duration: 3000 * slowT, easing: ease, useNativeDriver: true }),
+      Animated.timing(sway, { toValue: -1, duration: 6000 * slowT, easing: ease, useNativeDriver: true }),
+      Animated.timing(sway, { toValue: 0, duration: 3000 * slowT, easing: ease, useNativeDriver: true })]));
+    const b = Animated.loop(Animated.sequence([Animated.timing(bob, { toValue: 1, duration: 3750 * slowT, easing: ease, useNativeDriver: true }), Animated.timing(bob, { toValue: 0, duration: 3750 * slowT, easing: ease, useNativeDriver: true })]));
     a.start(); b.start();
     return () => { a.stop(); b.stop(); };
-  }, [s.playing, animOff]);
+  }, [s.playing, animOff, pace]);
   // Boss .np-strip .np-cover: 82% of the strip width (70% paused); height only caps it on short screens.
   const base = Math.min(width * .82, height * .86);
   const step = width * .51;
@@ -195,6 +202,36 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
       } else x.value = withSpring(0, { damping: 12, stiffness: 180 });
     },
   });
+  // Slowed / nightcore: hold the cover, then drag it down (slower) or up (faster). The hold comes first, so a
+  // plain vertical drag still closes the card and a sideways one still changes the track. Double tap: back to 1x.
+  const held = useRef(new Animated.Value(0)).current, pull = useRef(new Animated.Value(0)).current;
+  const g = useRef({ from: 0, step: 0 });
+  const [grabbed, setGrabbed] = useState(false);
+  const grabMove = (dy: number) => {
+    const v = Math.max(-1, Math.min(1, g.current.from - dy / 150));
+    setSlow(v);
+    pull.setValue(-getFx().slow);
+    const step = Math.round(getFx().slow * 8);
+    if (step !== g.current.step) { tap(step === 0); g.current.step = step; }
+  };
+  const grab = usePanGesture({
+    disableReanimated: true, enabled: hasFx, activateAfterLongPress: 220,
+    onActivate: () => {
+      g.current = { from: getFx().slow, step: Math.round(getFx().slow * 8) };
+      tap(true); setGrabbed(true); pull.setValue(-getFx().slow);
+      Animated.spring(held, { toValue: 1, useNativeDriver: true, damping: 16, stiffness: 220 }).start();
+    },
+    onUpdate: (e) => grabMove(e.translationY),
+    onDeactivate: () => {
+      setSlow(getFx().slow, true); setGrabbed(false);
+      Animated.spring(held, { toValue: 0, useNativeDriver: true, damping: 12, stiffness: 160 }).start();
+    },
+  });
+  const twice = useTapGesture({
+    disableReanimated: true, enabled: hasFx, numberOfTaps: 2, maxDelay: 260,
+    onActivate: () => { if (getFx().slow) { tap(true); setSlow(0, true, .9); } },
+  });
+  const gestures = useCompetingGestures(grab, pan, twice);
   const coverMove = useAnimatedStyle(() => {
     const sp = Math.min(1, Math.abs(x.value) / step);
     return { transform: [{ translateX: x.value }, { scale: 1 - .34 * sp }] };
@@ -215,7 +252,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
     </Reanimated.View>
   );
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={gestures}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         {sideCover(prev, true)}
         {sideCover(nxt, false)}
@@ -224,6 +261,8 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
             { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
             { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
             { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
+            { translateY: Animated.multiply(held, pull.interpolate({ inputRange: [-1, 1], outputRange: [-46, 46] })) },
+            { scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, .93] }) },
             { scale: isOff('art') ? 1 : pulse }] }}>
             <View style={{ ...sh(c1, .55, 40, 0) }}>
               <View style={{ ...sh('#000', .7, 30, 30), borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
@@ -235,9 +274,44 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
             <View style={{ position: 'absolute', top: base, left: 0 }} pointerEvents="none"><Reflection uri={t.artworkUrl} size={base} /></View>
           </Animated.View>
         </Reanimated.View>
+        <SlowTag grabbed={grabbed} />
       </View>
     </GestureDetector>
   );
+}
+
+/** What the cover drag set: big while the finger holds it, a small tag afterwards, nothing at normal speed. */
+function SlowTag({ grabbed }: { grabbed: boolean }) {
+  const label = useFx((f) => (f.slow || grabbed ? slowLabel(f.slow) : ''));
+  if (!label) return null;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', zIndex: 5, bottom: 10, alignSelf: 'center', backgroundColor: 'rgba(0,0,0,.62)', borderRadius: 20, paddingHorizontal: grabbed ? 18 : 11, paddingVertical: grabbed ? 9 : 5 }}>
+      <Text style={{ color: '#fff', fontSize: grabbed ? 19 : 11, fontWeight: '800', letterSpacing: .6, fontVariant: ['tabular-nums'] }}>{label}</Text>
+      {grabbed && <Text style={{ color: 'rgba(255,255,255,.6)', fontSize: 11, textAlign: 'center', marginTop: 2 }}>dół wolniej · góra szybciej</Text>}
+    </View>
+  );
+}
+
+function FxKeys() {
+  const f = useFx((x) => x);
+  return (
+    <View style={{ flexDirection: 'row', marginTop: 2 }}>
+      <ConsoleKey d={D.wall} label="Zza ściany" on={f.wall} onPress={() => { tap(true); toggleWall(); }} />
+      <ConsoleKey d={D.spin} label="8D" a11y="Dźwięk krąży wokół głowy" on={f.spin} onPress={() => { tap(true); toggleSpin(); }} />
+      <ConsoleKey d={D.vinyl} label="Winyl" on={f.vinyl} onPress={() => { tap(true); toggleSaved('vinyl'); }} />
+      <ConsoleKey d={D.hand} label="Bas w łapie" on={f.hand} onPress={() => { tap(true); toggleSaved('hand'); }} />
+      <ConsoleKey d={D.mix} label="Przejścia" on={f.cross} onPress={() => { tap(true); toggleSaved('cross'); }} />
+    </View>
+  );
+}
+/** The whole player gets darker and denser when slowed, brighter in nightcore. */
+function Mood({ color }: { color: string }) {
+  const slow = useFx((f) => f.slow), wall = useFx((f) => f.wall);
+  if (!slow && !wall) return null;
+  return <>
+    {(slow < 0 || wall) && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: '#000', opacity: Math.max(-slow * .3, wall ? .5 : 0) }} />}
+    {!!slow && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: color, opacity: Math.abs(slow) * .14 }} />}
+  </>;
 }
 
 export function NowPlaying(props: { visible: boolean; onClose: () => void; onCar?: () => void }) {
@@ -322,6 +396,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
         <Blob color={c2} size={width * 1.3} style={{ top: height * .3, right: -width * .45 }} dur={23000} delay={600} />
         <Blob color={c3} size={width * 1.3} style={{ bottom: -height * .08, left: -width * .05 }} dur={27000} delay={1200} />
         </>}
+        <Mood color={c1} />
         {fg && <Grain width={width} height={height} />}
         {t && fg && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
@@ -390,13 +465,14 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 </Pressable>
               </View>
               {!!s.error && <Text style={{ color: '#ff8a9c', fontSize: 13, marginTop: 6 }} numberOfLines={2}>{s.error}</Text>}
-              {tools && s.mode === 'audio' ? (
+              {tools && s.mode === 'audio' ? (<>
                 <View style={{ flexDirection: 'row', marginTop: 8 }}>
                   <ConsoleKey d={D.drop} label={drop ? `Drop · ${fmt(drop)}` : 'Drop · …'} on={!!drop} disabled={!drop} onPress={() => { if (drop) { tap(true); void player.seek(Math.max(0, drop - 1.5)); } }} />
                   <ConsoleKey d={D.rate} label={`${s.rate}×`} on={s.rate !== 1} onPress={() => { tap(); player.cycleRate(); }} />
                   <SleepKey />
                   {onCar && <ConsoleKey d={D.car} label="WRUUM" onPress={() => { tap(); onCar(); }} />}
                 </View>
+                {hasFx && <FxKeys />}</>
               ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing} c1={accent} c2={shiftHex(accent, -20, -6)} />}
               <Scrubber drop={drop} />
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
@@ -435,7 +511,8 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
 // Position-driven leaves: each re-renders on its own, only when what it shows changes.
 function LiveScene({ beatInfo, ...p }: Omit<React.ComponentProps<typeof Scene>, 'motion'> & { beatInfo: ReturnType<typeof useBeat> }) {
   const motion = usePlayer((st) => (st.beat ? motionAt(beatInfo, st.position) : 1));
-  return <Scene {...p} motion={motion} />;
+  const speed = useFx((f) => speedOf(f.slow)); // the scene goes with the music: slowed rain, slowed rings
+  return <Scene {...p} motion={motion * speed * speed} />;
 }
 function LiveLyrics(p: Omit<React.ComponentProps<typeof Lyrics>, 'position'>) {
   const position = usePlayer((st) => Math.round(st.position * 4) / 4);

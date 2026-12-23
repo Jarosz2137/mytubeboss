@@ -5,6 +5,7 @@ import MediaPlayer
 import UIKit
 import Accelerate
 import AVKit
+import QuartzCore
 import Speech
 
 // Dripring native audio engine (iOS), step 3 of docs/NATIVE-PLAN.md.
@@ -14,8 +15,22 @@ import Speech
 public class DripAudioModule: Module {
   // Replaced as a whole when iOS resets media services or the graph won't start (rebuildEngine).
   private var engine = AVAudioEngine()
-  private var node = AVAudioPlayerNode()
-  private var pitch = AVAudioUnitTimePitch()   // playback speed without changing the key
+  private var rack = Rack()
+  private var deck = Deck()                    // the current track; a crossfade's old one is in `cross`
+  private var node: AVAudioPlayerNode { deck.node }
+  // Effects: where they are now and where they are going (moved by `ticker`, 60 times a second, only when needed).
+  private var fx = FxValues(), fxTo = FxValues()
+  private var fxGlide = 0.3
+  private var spinPhase = 0.0
+  private var cross: Crossfade?
+  private var tempoGlide = 0.0
+  private var ticker: DispatchSourceTimer?
+  private var lastTick = 0.0
+  // Vinyl: pause lets the record run down, play spins it up again. `disc` 1 = full speed, 0 = stopped.
+  private var vinyl = false
+  private var disc = 1.0, discDir = 0.0
+  private var stoppedByHand = false
+  private let thumper = Thumper()
   private var rate: Float = 1
   private let levels = LevelMeter()
   private let voice = VoiceSession()
@@ -84,7 +99,7 @@ public class DripAudioModule: Module {
       return [
         "engine": "AVAudioEngine",
         "platform": "ios",
-        "moduleVersion": 2,
+        "moduleVersion": 3,
         "sampleRate": AVAudioSession.sharedInstance().sampleRate
       ]
     }
@@ -107,6 +122,9 @@ public class DripAudioModule: Module {
           self.wireEngine()
           self.wantPlaying = false
           self.generation += 1
+          self.finishCross()
+          self.resetDisc()
+          self.stoppedByHand = false
           self.node.stop()
           self.file = f
           self.sampleRate = f.processingFormat.sampleRate
@@ -114,10 +132,10 @@ public class DripAudioModule: Module {
           self.segmentStart = 0
           self.pausedAt = 0
           self.lastGoodPos = 0
-          self.engine.disconnectNodeOutput(self.node)
-          self.engine.disconnectNodeOutput(self.pitch)
-          self.engine.connect(self.node, to: self.pitch, format: f.processingFormat)
-          self.engine.connect(self.pitch, to: self.engine.mainMixerNode, format: f.processingFormat)
+          self.deck.tempo = 1
+          self.fx = self.fxTo   // a new track starts with its own effects, no glide into them
+          self.deck.wire(self.engine, f.processingFormat)
+          self.applyFx()
           self.schedule(from: 0)
           do { try self.startEngine() } catch { self.rebuildEngine(at: 0); try self.startEngine() }
           self.stopEngineWhenIdle()
@@ -148,7 +166,7 @@ public class DripAudioModule: Module {
     }.runOnQueue(.main)
 
     AsyncFunction("pause") { () -> Void in
-      self.pauseInternal()
+      self.pauseByHand()
     }.runOnQueue(.main)
 
     AsyncFunction("seek") { (seconds: Double) -> Void in
@@ -158,6 +176,8 @@ public class DripAudioModule: Module {
     AsyncFunction("stop") { () -> Void in
       self.generation += 1
       self.wantPlaying = false
+      self.finishCross()
+      self.resetDisc()
       self.node.stop()
       self.engine.pause()
       self.file = nil
@@ -166,16 +186,50 @@ public class DripAudioModule: Module {
     }.runOnQueue(.main)
 
     Function("getPosition") { () -> [String: Double] in
-      return ["position": self.position, "duration": self.duration, "playing": self.node.isPlaying ? 1 : 0, "latency": self.latency]
+      return ["position": self.position, "duration": self.duration, "playing": self.isOn ? 1 : 0, "latency": self.latency]
     }
 
     // Playback speed (0.5 to 2), key kept by AVAudioUnitTimePitch.
     AsyncFunction("setRate") { (r: Double) -> Void in
       self.rate = Float(max(0.5, min(2, r)))
-      self.pitch.rate = self.rate
-      self.pitch.bypass = abs(self.rate - 1) < 0.001
-      self.updateNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
+      self.applyFx()
+      self.updateNowPlayingTime(rate: self.isOn ? 1 : 0)
     }.runOnQueue(.main)
+
+    // Live effects: speed (with the key, like a record), reverb, bass, muffle (through the wall), spin (8D),
+    // glide = seconds to get there, vinyl = pause and play run the record down and up.
+    AsyncFunction("setFx") { (o: [String: Double]) -> Void in
+      self.fxTo = FxValues(o)
+      self.fxGlide = max(0.05, min(6, o["glide"] ?? 0.3))
+      self.vinyl = (o["vinyl"] ?? 0) > 0
+      if self.node.isPlaying { self.startTicker() } else { self.fx = self.fxTo; self.applyFx() }
+    }.runOnQueue(.main)
+
+    // Fades from the playing track into another downloaded file. seconds = length of the fade; at = position in
+    // the playing track where it starts (now if past); startAt = where the new one begins; tempo = its speed
+    // while mixing (key kept), back to 1 over `glide` seconds; swapBass = 1 lets only one bass play at a time.
+    // Resolves with the new duration, or 0 when it didn't happen (paused, skipped or moved meanwhile).
+    // JS learns about the switch from the "crossed" state, in the moment it happens.
+    AsyncFunction("crossTo") { (uri: String, meta: [String: Any]?, o: [String: Double], promise: Promise) in
+      guard let url = URL(string: uri), url.isFileURL, let f = try? self.openReadable(url) else { promise.resolve(0.0); return }
+      DispatchQueue.main.async {
+        guard self.isOn else { promise.resolve(0.0); return }
+        let gen = self.generation
+        let go: () -> Void = {
+          guard gen == self.generation, self.isOn, self.engine.isRunning else { promise.resolve(0.0); return }
+          self.startCross(f, meta, o)
+          promise.resolve(self.duration)
+        }
+        let speed = Double(self.rate) * self.fx.speed
+        let wait = ((o["at"] ?? 0) - self.position) / max(0.1, speed)
+        if wait > 0.002 { DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: go) } else { go() }
+      }
+    }
+
+    // One thud in the hand (bass kick), strength and sharpness 0...1.
+    Function("thump") { (intensity: Double, sharpness: Double) in
+      self.thumper.hit(intensity, sharpness)
+    }
 
     // 8 band levels 0..1 (bass to highs) of what is playing right now, for beat-reactive visuals.
     // The FFT tap runs only while levels are being read (fallback before BEAT analysis exists);
@@ -262,7 +316,7 @@ public class DripAudioModule: Module {
     AsyncFunction("setNowPlaying") { (meta: [String: Any]) -> Void in
       self.addRemoteCommands()
       self.setNowPlayingInfo(meta)
-      self.updateNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
+      self.updateNowPlayingTime(rate: self.isOn ? 1 : 0)
     }.runOnQueue(.main)
 
     OnCreate {
@@ -288,9 +342,9 @@ public class DripAudioModule: Module {
 
   private func wireEngine() {
     if wired { return }
-    engine.attach(node)
-    engine.attach(pitch)
-    pitch.bypass = true   // 1x: pass-through, no time-stretch DSP
+    rack.attach(to: engine)
+    deck.attach(to: engine, bus: rack.bus, format: rack.format)
+    applyFx()
     wired = true
   }
 
@@ -304,14 +358,13 @@ public class DripAudioModule: Module {
   private func rebuildEngine(at seconds: Double) {
     generation += 1
     engine.stop()
-    engine = AVAudioEngine(); node = AVAudioPlayerNode(); pitch = AVAudioUnitTimePitch()
+    cross = nil   // its nodes belong to the old engine
+    disc = 1; discDir = 0
+    engine = AVAudioEngine(); rack = Rack(); deck = Deck()
     wired = false
     wireEngine()
-    pitch.rate = rate
-    pitch.bypass = abs(rate - 1) < 0.001
     guard let f = file else { return }
-    engine.connect(node, to: pitch, format: f.processingFormat)
-    engine.connect(pitch, to: engine.mainMixerNode, format: f.processingFormat)
+    deck.wire(engine, f.processingFormat)
     pausedAt = AVAudioFramePosition(max(0, min(seconds, duration)) * sampleRate)
     lastGoodPos = Double(pausedAt) / sampleRate
     schedule(from: pausedAt)
@@ -324,6 +377,13 @@ public class DripAudioModule: Module {
     guard file != nil else { return false }
     idleStop?.cancel()
     resumeAfterInterruption = false
+    if discDir < 0, node.isPlaying, engine.isRunning {   // still running down: spin it up again from there
+      discDir = 1
+      wantPlaying = true
+      updateNowPlayingTime(rate: 1)
+      emit("playing")
+      return true
+    }
     let at = position
     do { try startEngine() } catch {
       rebuildEngine(at: at)
@@ -331,10 +391,138 @@ public class DripAudioModule: Module {
     }
     if at >= duration - 0.05 { seekTo(0) }
     wantPlaying = true
-    if !node.isPlaying { node.play() }
+    if !node.isPlaying {
+      if vinyl && stoppedByHand { disc = 0; discDir = 1; applyFx() }
+      node.play()
+    }
+    stoppedByHand = false
+    startTicker()
     updateNowPlayingTime(rate: 1)
     emit("playing")
     return true
+  }
+
+  /// Sounding and meant to: a record running down after pause already counts as paused.
+  private var isOn: Bool { node.isPlaying && discDir >= 0 }
+
+  // MARK: - Effects, vinyl, crossfade
+
+  private func applyFx() {
+    let speed = Float(max(0.25, min(4, fx.speed * max(0.05, disc))))
+    for d in [deck, cross?.out].compactMap({ $0 }) {
+      d.vari.rate = speed
+      d.vari.bypass = abs(speed - 1) < 0.0005
+      let keyed = max(0.25, min(4, rate * d.tempo))
+      d.pitch.rate = keyed
+      d.pitch.bypass = abs(keyed - 1) < 0.001
+    }
+    rack.apply(fx)
+    rack.bus.outputVolume = Float(min(1, disc / 0.4))
+    rack.out.pan = Float(sin(spinPhase) * 0.9 * fx.spin)
+  }
+
+  /// Runs only while something moves: an effect on its way, 8D, the record, a fade.
+  private func startTicker() {
+    guard ticker == nil else { return }
+    if fx == fxTo && fx.spin == 0 && discDir == 0 && cross == nil && tempoGlide == 0 { return }
+    lastTick = CACurrentMediaTime()
+    let t = DispatchSource.makeTimerSource(queue: .main)
+    t.schedule(deadline: .now(), repeating: 1.0 / 60, leeway: .milliseconds(2))
+    t.setEventHandler { [weak self] in self?.tick() }
+    ticker = t
+    t.resume()
+  }
+
+  private func tick() {
+    let now = CACurrentMediaTime(), dt = min(0.1, max(0, now - lastTick))
+    lastTick = now
+    let moving = fx != fxTo
+    let there = moving ? fx.ease(to: fxTo, 1 - exp(-dt * 4 / fxGlide)) : true
+    if fx.spin > 0 { spinPhase = (spinPhase + dt * 2 * .pi / 8).truncatingRemainder(dividingBy: 2 * .pi) }
+    if discDir < 0 {
+      disc -= dt / 0.75
+      if disc <= 0 { pauseInternal(); stoppedByHand = true; stopTicker(); return }
+    } else if discDir > 0 {
+      disc = min(1, disc + dt / 0.5)
+      if disc >= 1 { discDir = 0 }
+    }
+    if var c = cross {
+      c.t += dt
+      cross = c
+      let p = min(1, c.t / c.seconds)
+      c.out.mix.outputVolume = Float(cos(p * .pi / 2))
+      deck.mix.outputVolume = Float(sin(p * .pi / 2))
+      if c.swapBass {
+        let s = Float(max(0, min(1, (p - 0.45) * 10)))
+        deck.setBass(-24 * (1 - s))
+        c.out.setBass(-24 * s)
+      }
+      if p >= 1 { tempoGlide = c.glide; finishCross() }
+    } else if tempoGlide > 0 {
+      let left = deck.tempo - 1
+      deck.tempo -= left * Float(min(1, dt / tempoGlide))
+      tempoGlide -= dt
+      if tempoGlide <= 0 || abs(left) < 0.0005 { deck.tempo = 1; tempoGlide = 0 }
+    }
+    applyFx()
+    if moving && there && file != nil { writeNowPlayingTime(rate: isOn ? 1 : 0) }   // the lock screen's clock runs at the new speed
+    let idle = there && fx.spin == 0 && discDir == 0 && cross == nil && tempoGlide == 0
+    if idle || !node.isPlaying { stopTicker() }
+  }
+  private func stopTicker() { ticker?.cancel(); ticker = nil }
+
+  /// Pause asked for by the user: with vinyl on the record runs down first (it counts as paused at once).
+  private func pauseByHand() {
+    guard vinyl, isOn, engine.isRunning else { if discDir >= 0 { pauseInternal() }; return }
+    wantPlaying = false
+    discDir = -1
+    startTicker()
+    updateNowPlayingTime(rate: 0)
+    emit("paused")
+  }
+  private func resetDisc() {
+    if disc == 1 && discDir == 0 { return }
+    disc = 1; discDir = 0
+    applyFx()
+  }
+
+  private func startCross(_ f: AVAudioFile, _ meta: [String: Any]?, _ o: [String: Double]) {
+    finishCross()
+    let old = deck, d = Deck()
+    generation += 1                    // the old track's end is no longer the end of playback
+    d.attach(to: engine, bus: rack.bus, format: rack.format)
+    d.wire(engine, f.processingFormat)
+    d.mix.outputVolume = 0
+    d.tempo = Float(max(0.7, min(1.4, o["tempo"] ?? 1)))
+    let swap = (o["swapBass"] ?? 0) > 0
+    if swap { d.setBass(-24) }
+    deck = d
+    file = f
+    sampleRate = f.processingFormat.sampleRate
+    lengthFrames = f.length
+    pausedAt = AVAudioFramePosition(max(0, min(o["startAt"] ?? 0, max(0, duration - 1))) * sampleRate)
+    lastGoodPos = Double(pausedAt) / sampleRate
+    let from = lastGoodPos
+    schedule(from: pausedAt)
+    tempoGlide = 0
+    cross = Crossfade(out: old, seconds: max(0.02, min(20, o["seconds"] ?? 6)), swapBass: swap, glide: max(0, min(30, o["glide"] ?? 0)))
+    applyFx()
+    d.node.play()
+    startTicker()
+    if let meta = meta { setNowPlayingInfo(meta) }
+    updateNowPlayingTime(rate: 1, at: from)
+    emit("crossed", ["position": from])
+  }
+
+  /// Ends a crossfade now: the old track goes, the new one is at full level.
+  private func finishCross() {
+    guard let c = cross else { return }
+    cross = nil
+    c.out.detach(from: engine)
+    deck.mix.outputVolume = 1
+    deck.setBass(0)
+    if tempoGlide == 0 { deck.tempo = 1 }
+    applyFx()
   }
 
   /// Nothing plays and nothing is about to: after a while the engine stops, so iOS can put the app to sleep.
@@ -421,9 +609,9 @@ public class DripAudioModule: Module {
     if count == 0 { return }
     node.scheduleSegment(f, startingFrame: start, frameCount: count, at: nil, completionCallbackType: .dataPlayedBack) { [weak self] _ in
       DispatchQueue.main.async {
-        guard let self = self, gen == self.generation else { return }
+        guard let self = self, gen == self.generation, self.discDir >= 0 else { return }
         // iOS also calls this when it stops the engine (route change, session reset): not an end.
-        if !self.engine.isRunning || self.lastGoodPos < self.duration - 8 {
+        if !self.engine.isRunning || self.lastGoodPos < self.duration - 2 - 8 * max(1, Double(self.rate) * self.fx.speed) {
           let at = AVAudioFramePosition(self.lastGoodPos * self.sampleRate)
           self.generation += 1
           self.node.stop()
@@ -468,12 +656,15 @@ public class DripAudioModule: Module {
     let pos = position
     let wasPlaying = node.isPlaying || wantPlaying
     wantPlaying = false
+    finishCross()
     // Stop + reschedule from the same frame keeps position exact and avoids drift.
     generation += 1
     node.stop()
     pausedAt = AVAudioFramePosition(pos * sampleRate)
     lastGoodPos = pos
     schedule(from: pausedAt)
+    resetDisc()
+    stoppedByHand = false
     // iOS takes play/pause on the lock screen from whether the app makes sound: with the engine still
     // running (silence) the button could stay on "playing".
     if keepEngine { stopEngineWhenIdle() } else { idleStop?.cancel(); engine.pause() }
@@ -483,14 +674,16 @@ public class DripAudioModule: Module {
 
   private func seekTo(_ seconds: Double) {
     guard file != nil else { return }
-    let wasPlaying = node.isPlaying && engine.isRunning
+    let wasPlaying = isOn && engine.isRunning
     generation += 1
+    finishCross()
+    resetDisc()
     node.stop()
     pausedAt = AVAudioFramePosition(max(0, min(seconds, duration)) * sampleRate)
     lastGoodPos = Double(pausedAt) / sampleRate
     let to = lastGoodPos
     schedule(from: pausedAt)
-    if wasPlaying { node.play() }
+    if wasPlaying { node.play(); startTicker() } else { stopEngineWhenIdle() }
     updateNowPlayingTime(rate: wasPlaying ? 1 : 0, at: to)
     emit(wasPlaying ? "playing" : "paused", ["position": to])
   }
@@ -515,7 +708,7 @@ public class DripAudioModule: Module {
     if let sameArt = sameArt { info[MPMediaItemPropertyArtwork] = sameArt }
     artworkURL = art
     nowPlaying = info
-    writeNowPlayingTime(rate: node.isPlaying ? 1 : 0)
+    writeNowPlayingTime(rate: isOn ? 1 : 0)
     guard sameArt == nil, let url = URL(string: art) else { return }
     URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
       guard let data = data, let img = UIImage(data: data) else { return }
@@ -523,7 +716,7 @@ public class DripAudioModule: Module {
       DispatchQueue.main.async {
         guard let self = self, self.artworkURL == art else { return }   // the track changed meanwhile
         self.nowPlaying[MPMediaItemPropertyArtwork] = cover
-        self.writeNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
+        self.writeNowPlayingTime(rate: self.isOn ? 1 : 0)
       }
     }.resume()
   }
@@ -536,7 +729,7 @@ public class DripAudioModule: Module {
     t.schedule(deadline: .now() + 5, repeating: 5, leeway: .seconds(1))
     t.setEventHandler { [weak self] in
       guard let self = self, self.file != nil else { return }
-      if self.node.isPlaying { try? self.activateSession(); self.writeNowPlayingTime(rate: 1) } else { self.stopLockTimer() }
+      if self.isOn { try? self.activateSession(); self.writeNowPlayingTime(rate: 1) } else { self.stopLockTimer() }
     }
     lockTimer = t
     t.resume()
@@ -550,7 +743,7 @@ public class DripAudioModule: Module {
     // player wrote in the same moment. While paused there is no timer to repair it.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
       guard let self = self, self.file != nil else { return }
-      self.writeNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
+      self.writeNowPlayingTime(rate: self.isOn ? 1 : 0)
     }
   }
   private func writeNowPlayingTime(rate: Double, at: Double? = nil) {
@@ -558,8 +751,8 @@ public class DripAudioModule: Module {
     var info = nowPlaying
     info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = at ?? position
     info[MPMediaItemPropertyPlaybackDuration] = duration
-    info[MPNowPlayingInfoPropertyPlaybackRate] = rate * Double(self.rate)
-    info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = Double(self.rate)
+    info[MPNowPlayingInfoPropertyPlaybackRate] = rate * Double(self.rate) * fx.speed
+    info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = Double(self.rate) * fx.speed
     let c = MPNowPlayingInfoCenter.default()
     c.nowPlayingInfo = info
     c.playbackState = rate > 0 ? .playing : .paused
@@ -590,12 +783,12 @@ public class DripAudioModule: Module {
       return self.playInternal() ? send("play", [:]) : .commandFailed
     }
     add(c.pauseCommand) { [weak self] _ in
-      self?.pauseInternal()
+      self?.pauseByHand()
       return send("pause", [:])
     }
     add(c.togglePlayPauseCommand) { [weak self] _ in
       guard let self = self, self.file != nil else { return .noActionableNowPlayingItem }
-      if self.node.isPlaying { self.pauseInternal(); return send("pause", [:]) }
+      if self.isOn { self.pauseByHand(); return send("pause", [:]) }
       return self.playInternal() ? send("play", [:]) : .commandFailed
     }
     add(c.nextTrackCommand) { _ in send("next", [:]) }
@@ -642,6 +835,8 @@ public class DripAudioModule: Module {
       // The engine stopped itself (route/format change): same place, and on again if we were playing.
       let pos = self.position, go = self.wantPlaying
       self.generation += 1
+      self.finishCross()
+      self.resetDisc()
       self.node.stop()
       self.pausedAt = AVAudioFramePosition(pos * self.sampleRate)
       self.lastGoodPos = pos
@@ -661,7 +856,7 @@ public class DripAudioModule: Module {
       nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
         guard let self = self, self.file != nil else { return }
         self.addRemoteCommands()
-        self.updateNowPlayingTime(rate: self.node.isPlaying ? 1 : 0)
+        self.updateNowPlayingTime(rate: self.isOn ? 1 : 0)
       }
     }
   }

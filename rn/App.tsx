@@ -18,6 +18,7 @@ import { Search } from './src/ui/Search';
 import { checkOta } from './src/ota';
 import './src/store/history';
 import './src/store/beat';
+import './src/store/mix';
 import './src/store/diag';
 import { StackView } from './src/ui/Stack';
 import { SheetHost } from './src/ui/sheets';

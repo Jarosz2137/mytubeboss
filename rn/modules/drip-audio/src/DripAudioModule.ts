@@ -1,6 +1,6 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
-import { DripAudioInfo, DripAudioModuleEvents, NowPlayingMeta } from './DripAudio.types';
+import { CrossPlan, DripAudioInfo, DripAudioModuleEvents, Fx, NowPlayingMeta } from './DripAudio.types';
 
 declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   info(): DripAudioInfo;
@@ -26,6 +26,12 @@ declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   /** Android: cap the app window's display rate (0 = the phone's maximum). Not on iOS. */
   setFrameRate?(hz: number): void;
   setRate(rate: number): Promise<void>;
+  /** iOS (module 3+): live effects, amounts 0..1, speed with the key like a record; glide in seconds; vinyl 1 = pause runs down. */
+  setFx?(fx: Fx): Promise<void>;
+  /** iOS (module 3+): fade from the playing track into this file. Resolves with its duration, 0 = didn't happen. */
+  crossTo?(uri: string, meta: NowPlayingMeta, o: CrossPlan): Promise<number>;
+  /** iOS (module 3+): one thud in the hand, 0..1. */
+  thump?(intensity: number, sharpness: number): void;
   getLevels(): number[];
   listen(): Promise<{ status: string; phrase?: string }>;
   analyseBeat(path: string): Promise<{ drop: number | null; bpm: number | null; structure: { duration: number; sections: { kind: string; start: number; end: number }[] } | null; env: string; bands: string[] } | null>;
