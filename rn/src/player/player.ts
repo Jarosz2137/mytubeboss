@@ -147,7 +147,7 @@ function maybeCross(pos: number) {
   const left = (plan.at - pos) / plan.speed;
   if (left > 1.5 || left < -plan.seconds / 2) return;
   const { speed, how, ...o } = plan, seq = loadSeq;
-  if (left < 0) o.seconds += left;
+  if (left < 0) o.seconds += left * 2; // starting late: the middle of the fade stays at the end of the song
   crossing = { id: next.id, from: cur.id, at: Math.max(plan.at, pos), seconds: o.seconds, speed, how };
   DripAudio.crossTo(ready.file, { title: next.title, artist: next.artist, album: next.album, artwork: next.artworkUrl }, o)
     .catch(() => { crossFailed = seq; }) // 0 = paused or moved in the last moment: may be asked again

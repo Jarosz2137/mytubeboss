@@ -2,25 +2,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
-import { engine } from '../engine/engine';
 import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
+import { loadLyrics, lyricsOf, type Ly } from '../store/lyrics';
 import { Loading } from './bits';
 
-type Ly = { synced: boolean; lines: { t?: number; text: string }[]; source: string } | null;
-const cache = new Map<string, Ly>();
 
 export function Lyrics({ t, position, accent }: { t: Track; position: number; accent: string }) {
-  const [ly, setLy] = useState<Ly | undefined>(cache.get(t.id));
+  const [ly, setLy] = useState<Ly | undefined>(lyricsOf(t.id));
   const box = useRef<any>(null);
   const ys = useRef<number[]>([]);
   const [h, setH] = useState(400);
   useEffect(() => {
-    if (cache.has(t.id)) { setLy(cache.get(t.id)); return; }
-    setLy(undefined);
+    setLy(lyricsOf(t.id));
+    if (lyricsOf(t.id) !== undefined) return;
     let live = true;
-    engine.call<Ly>('lyrics', { id: t.id, title: t.title, subtitle: t.artist, duration: t.durationSec || 0 })
-      .then((r) => { cache.set(t.id, r); if (live) setLy(r); }).catch(() => live && setLy(null));
+    loadLyrics(t).then((r) => { if (live) setLy(r); }).catch(() => live && setLy(null));
     return () => { live = false; };
   }, [t.id]);
   let cur = -1;

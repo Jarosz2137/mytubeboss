@@ -4,12 +4,13 @@ import * as player from '../player/player';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { analyse, beatInfo, curves, type Curves } from './beat';
 import { getFx, openDoor, speedOf } from './fx';
+import { loadLyrics, lyricsOf, singingEnds } from './lyrics';
 import { getModes, type Modes } from './modes';
 
 /** Seconds where the sound starts and ends: first/last moment louder than a whisper against the track's usual level. */
 export function soundEdges(c: Curves | null, duration: number) {
   const n = c ? Math.min(...c.bands.map((b) => b.length)) : 0;
-  if (!c || n < 500) return { start: 0, end: duration };
+  if (!c || n < 500) return { start: 0, end: duration, last: duration };
   const e = (i: number) => { let v = 0; for (const b of c.bands) v += b[i]; return v; };
   let sum = 0, k = 0;
   for (let i = 0; i < n; i += 10) { sum += e(i); k++; }
@@ -19,16 +20,16 @@ export function soundEdges(c: Curves | null, duration: number) {
   let a = 0, b = n - 1;
   while (a < n - 5 && !loud(a, 1)) a++;
   while (b > 5 && !loud(b, -1)) b--;
-  // A song that fades out by itself is already half gone when its last sound comes: laid under the next one it
-  // could not be heard, and the mix sounded like a cut. Its end is where it is still properly loud (2 s average).
+  // A song that fades out by itself is already gone for the ear a while before its last sound: `body` is where it
+  // is still properly there (2 s average), never more than 8 s before.
   let body = b;
-  for (let i = b; i > Math.max(150, b - 12 * 50); i -= 10) {
+  for (let i = b; i > Math.max(150, b - 8 * 50); i -= 10) {
     let v = 0;
     for (let j = 0; j < 100; j += 5) v += e(Math.max(0, i - j));
-    if (v / 20 > sum / k * .5) { body = i; break; }
+    if (v / 20 > sum / k * .3) { body = i; break; }
   }
   // Never cuts more than this off: a long quiet intro is part of the song.
-  return { start: Math.max(0, Math.min(a / 50 - .05, 6)), end: Math.min(duration, Math.max(body / 50 + .1, duration - 16)) };
+  return { start: Math.max(0, Math.min(a / 50 - .05, 6)), end: Math.min(duration, Math.max(body / 50 + .1, duration - 16)), last: Math.min(duration, b / 50 + .1) };
 }
 
 /** Beat grid around a place: exact period (s) and the time of one beat, or null when the pulse isn't clear there.
@@ -57,6 +58,7 @@ export function gridAt(c: Curves | null, bpm: number | null | undefined, from: n
 }
 const near = (g: { period: number; beat: number }, t: number) => g.beat + Math.round((t - g.beat) / g.period) * g.period;
 
+const asked = new Set<string>();
 const tried = new Set<string>();
 const learn = (id: string) => {
   if (tried.has(id) || curves(id)) return;
@@ -67,37 +69,39 @@ const learn = (id: string) => {
 
 player.setMixer((cur, next, duration, position) => {
   if (!getFx().cross || duration < 45) return null;
-  if (position > 12) { learn(cur.id); learn(next.id); }
+  if (position > 12) { learn(cur.id); learn(next.id); if (lyricsOf(cur.id) === undefined && !asked.has(cur.id)) { asked.add(cur.id); void loadLyrics(cur).catch(() => {}); } }
   const speed = speedOf(getFx().slow) * player.getState().rate;
   const a = curves(cur.id), b = curves(next.id);
-  const { end } = soundEdges(a, duration), { start } = soundEdges(b, next.durationSec || 0);
+  const tail = soundEdges(a, duration), { start } = soundEdges(b, next.durationSec || 0);
+  // Words sung over a quiet ending count as the song: where the timed lyrics are known, not before they are over.
+  const end = Math.min(tail.last, Math.max(tail.end, singingEnds(lyricsOf(cur.id))));
   return { ...planMix(a, beatInfo(cur.id)?.bpm, end, b, beatInfo(next.id)?.bpm, start, speed, getModes().mix), speed };
 });
 
-/** How two tracks meet: they always sound together (unless "Tnij" is chosen), starting on a beat. Tempos within 10%
- *  (half and double time count): the new one runs at the old one's tempo, beat on beat, then eases back. Others:
- *  the same without touching the tempo, shorter. Nothing known about them: a plain fade.
- *  (Cutting whenever tempos clashed was tried on 23.12: most pairs clash, so most switches sounded chopped.) */
+/** How two tracks meet. The engine fades with cos/sin, so in the middle of a fade both are at 71%: the middle is put
+ *  at the END of the old song. It plays its last word at practically full level while the new one comes in under it;
+ *  fading it out before its end swallowed words sung to the last second. Starts on a beat; tempos within 10% (half and
+ *  double time count) run together, the new one at the old one's tempo, then easing back; others overlap shorter.
+ *  Cuts only when "Tnij" is chosen: tried for clashing tempos on 23.12, most pairs clash and it sounded chopped. */
 export function planMix(a: Curves | null, bpmA: number | null | undefined, end: number, b: Curves | null, bpmB: number | null | undefined, start: number, speed: number, set: Modes['mix'] = { how: 'auto', beats: 16 }) {
   const ga = gridAt(a, bpmA, end - 20), gb = gridAt(b, bpmB, start);
+  let first = gb ? near(gb, start) : start;
+  if (gb && first < start - .03) first += gb.period;
+  first = Math.max(0, first);
+  if (set.how === 'cut') return { at: end - .2 * speed, seconds: .4, startAt: first, tempo: 1, glide: 0, swapBass: 0, how: 'cut' };
+  // together: seconds both can be heard before the old one is over
   if (!ga || !gb) {
-    const len = set.how === 'cut' ? .5 : { 8: 4, 16: 6, 32: 10 }[set.beats];
-    return { at: end - len * speed, seconds: len, startAt: start, tempo: 1, glide: 0, swapBass: set.how === 'cut' ? 0 : 1, how: 'fade' };
+    const together = { 8: 3, 16: 5, 32: 8 }[set.beats];
+    return { at: end - together * speed, seconds: together * 2, startAt: first, tempo: 1, glide: 0, swapBass: 1, how: 'fade' };
   }
   const ratio = [1, 2, .5].map((k) => gb.period * k / ga.period).sort((x, y) => Math.abs(x - 1) - Math.abs(y - 1))[0];
-  let first = near(gb, start);
-  if (first < start - .03) first += gb.period;
-  first = Math.max(0, first);
   const fits = Math.abs(ratio - 1) < .1;
-  if (set.how !== 'cut') {
-    let beats: number = set.beats;
-    // Clashing beats are laid over each other too, only shorter: the bass is never doubled, so it reads as a mix.
-    const most = (set.beats === 32 ? 17 : set.beats === 16 ? 9 : 5) * (fits ? 1 : .7);
-    while (beats > 4 && beats * ga.period / speed > most) beats /= 2;
-    const seconds = beats * ga.period / speed;
-    return { at: near(ga, end - beats * ga.period), seconds, startAt: first, tempo: fits ? ratio : 1, glide: fits ? 8 : 0, swapBass: 1, how: fits ? 'beat' : 'layer' };
-  }
-  return { at: near(ga, end - ga.period * 2), seconds: .5, startAt: first, tempo: 1, glide: 0, swapBass: 0, how: 'cut' };
+  const most = { 8: 4.5, 16: 8, 32: 10 }[set.beats] * (fits ? 1 : .7);
+  let beats: number = set.beats;
+  while (beats > 4 && beats * ga.period / speed > most) beats /= 2;
+  let last = near(ga, end);
+  if (last > end + .05) last -= ga.period;
+  return { at: last - beats * ga.period, seconds: beats * ga.period / speed * 2, startAt: first, tempo: fits ? ratio : 1, glide: fits ? 8 : 0, swapBass: 1, how: fits ? 'beat' : 'layer' };
 }
 
 // "Through the wall": the door opens exactly on the drop. The position comes every half a second (every 5 s in
