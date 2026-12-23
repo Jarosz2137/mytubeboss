@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
+import { fxOn } from './fx';
 import * as player from '../player/player';
 import { jsonFile } from './jsonFile';
 import { record } from './log';
@@ -37,7 +38,7 @@ async function sample(save: boolean) {
   live = { ...live, js, gfx: (d as any).gfx || 0, media: (d as any).media || 0, mem: d.mem, battery: d.battery, charging: d.charging, thermal: d.thermal, lowPower: d.lowPower };
   applyEnergy(d.thermal, d.lowPower);
   if (save) {
-    record(`[energy] ${JSON.stringify({ cpu: Math.round(live.cpuPct * 10) / 10, battery: d.battery, charging: d.charging, thermal: d.thermal, lowPower: d.lowPower, mem: Math.round(d.mem), js: Math.round(js), gfx: Math.round((d as any).gfx || 0), media: Math.round((d as any).media || 0), play: player.getState().playing, mq: counters.marquee })}`);
+    record(`[energy] ${JSON.stringify({ cpu: Math.round(live.cpuPct * 10) / 10, battery: d.battery, charging: d.charging, thermal: d.thermal, lowPower: d.lowPower, mem: Math.round(d.mem), js: Math.round(js), gfx: Math.round((d as any).gfx || 0), media: Math.round((d as any).media || 0), play: player.getState().playing, beat: player.getState().beat, fx: fxOn(), mq: counters.marquee })}`);
     perfLine(d as any);
     session.samples.push({ at: Date.now(), cpu: d.cpu, battery: d.battery, charging: d.charging, thermal: d.thermal, mem: d.mem, playing: player.getState().playing, fg: d.foreground });
     const all = store.get().filter((s) => s.id !== session.id);

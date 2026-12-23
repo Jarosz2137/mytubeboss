@@ -89,3 +89,6 @@ player.subscribe((s) => {
   set({ slow: state.mode ? MODES[state.mode].slow : store.get().slow[id] || 0, inside: false }, s.playing ? 2.5 : .3);
 });
 apply();
+
+/** What is on, for the energy log: "slow -0.4,spin,hand". */
+export const fxOn = () => [state.slow ? `slow ${state.slow.toFixed(2)}` : '', ...(['wall', 'spin', 'vinyl', 'hand', 'cross'] as const).filter((k) => state[k])].filter(Boolean).join(',') || '-';
