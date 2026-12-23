@@ -48,8 +48,8 @@ function Pick<T extends string | number>({ label, value, options, onChange }: { 
 }
 
 const MIX = {
-  auto: 'Pasujące numery grają razem, równo w bit. Reszta zmienia się ostrym cięciem na uderzeniu.',
-  fade: 'Zawsze się nakładają, nawet gdy do siebie nie pasują.',
+  auto: 'Numery nakładają się na siebie, a jak tempo na to pozwala, to równo w bit.',
+  fade: 'Numery nakładają się na siebie, a jak tempo na to pozwala, to równo w bit.',
   cut: 'Nigdy się nie nakładają, następny wchodzi na uderzeniu.',
 };
 export function Settings() {
@@ -73,7 +73,7 @@ export function Settings() {
           <Pick label="Sam wyłącz muzykę po" value={m.spanko.timer} options={[[0, 'Nigdy'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '60 min']]} onChange={(timer) => setMode('spanko', { timer })} />
         </Group>
         <Group title="Przejścia" about={MIX[m.mix.how]}>
-          <Pick label="Jak" value={m.mix.how} options={[['auto', 'Samo dobiera'], ['fade', 'Nakładaj'], ['cut', 'Tnij']]} onChange={(how) => setMode('mix', { how })} />
+          <Pick label="Jak" value={m.mix.how === 'cut' ? 'cut' : 'auto'} options={[['auto', 'Nakładaj'], ['cut', 'Tnij']]} onChange={(how) => setMode('mix', { how })} />
           {m.mix.how !== 'cut' && <Pick label="Jak długo razem" value={m.mix.beats} options={[[8, 'Krótko'], [16, 'Normalnie'], [32, 'Długo']]} onChange={(beats) => setMode('mix', { beats })} />}
         </Group>
       </>}

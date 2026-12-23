@@ -19,8 +19,16 @@ export function soundEdges(c: Curves | null, duration: number) {
   let a = 0, b = n - 1;
   while (a < n - 5 && !loud(a, 1)) a++;
   while (b > 5 && !loud(b, -1)) b--;
+  // A song that fades out by itself is already half gone when its last sound comes: laid under the next one it
+  // could not be heard, and the mix sounded like a cut. Its end is where it is still properly loud (2 s average).
+  let body = b;
+  for (let i = b; i > Math.max(150, b - 12 * 50); i -= 10) {
+    let v = 0;
+    for (let j = 0; j < 100; j += 5) v += e(Math.max(0, i - j));
+    if (v / 20 > sum / k * .5) { body = i; break; }
+  }
   // Never cuts more than this off: a long quiet intro is part of the song.
-  return { start: Math.max(0, Math.min(a / 50 - .05, 6)), end: Math.min(duration, Math.max(b / 50 + .1, duration - 12)) };
+  return { start: Math.max(0, Math.min(a / 50 - .05, 6)), end: Math.min(duration, Math.max(body / 50 + .1, duration - 16)) };
 }
 
 /** Beat grid around a place: exact period (s) and the time of one beat, or null when the pulse isn't clear there.
@@ -66,23 +74,26 @@ player.setMixer((cur, next, duration, position) => {
   return { ...planMix(a, beatInfo(cur.id)?.bpm, end, b, beatInfo(next.id)?.bpm, start, speed, getModes().mix), speed };
 });
 
-/** How two tracks meet. Tempos that fit (within 6%, half and double time count): 16 beats together, the new one
- *  sped to the old one's tempo and beat on beat, then easing back. Tempos that clash: no layering, a quick cut on
- *  the beat. Nothing known about them: a short plain fade. */
+/** How two tracks meet: they always sound together (unless "Tnij" is chosen), starting on a beat. Tempos within 10%
+ *  (half and double time count): the new one runs at the old one's tempo, beat on beat, then eases back. Others:
+ *  the same without touching the tempo, shorter. Nothing known about them: a plain fade.
+ *  (Cutting whenever tempos clashed was tried on 23.12: most pairs clash, so most switches sounded chopped.) */
 export function planMix(a: Curves | null, bpmA: number | null | undefined, end: number, b: Curves | null, bpmB: number | null | undefined, start: number, speed: number, set: Modes['mix'] = { how: 'auto', beats: 16 }) {
   const ga = gridAt(a, bpmA, end - 20), gb = gridAt(b, bpmB, start);
   if (!ga || !gb) {
-    const len = set.how === 'cut' ? .5 : 3;
+    const len = set.how === 'cut' ? .5 : { 8: 4, 16: 6, 32: 10 }[set.beats];
     return { at: end - len * speed, seconds: len, startAt: start, tempo: 1, glide: 0, swapBass: set.how === 'cut' ? 0 : 1, how: 'fade' };
   }
   const ratio = [1, 2, .5].map((k) => gb.period * k / ga.period).sort((x, y) => Math.abs(x - 1) - Math.abs(y - 1))[0];
   let first = near(gb, start);
   if (first < start - .03) first += gb.period;
   first = Math.max(0, first);
-  const fits = Math.abs(ratio - 1) < .06;
-  if (set.how !== 'cut' && (fits || set.how === 'fade')) {
+  const fits = Math.abs(ratio - 1) < .1;
+  if (set.how !== 'cut') {
     let beats: number = set.beats;
-    while (beats > 4 && beats * ga.period / speed > (set.beats === 32 ? 17 : 9)) beats /= 2;
+    // Clashing beats are laid over each other too, only shorter: the bass is never doubled, so it reads as a mix.
+    const most = (set.beats === 32 ? 17 : set.beats === 16 ? 9 : 5) * (fits ? 1 : .7);
+    while (beats > 4 && beats * ga.period / speed > most) beats /= 2;
     const seconds = beats * ga.period / speed;
     return { at: near(ga, end - beats * ga.period), seconds, startAt: first, tempo: fits ? ratio : 1, glide: fits ? 8 : 0, swapBass: 1, how: fits ? 'beat' : 'layer' };
   }
