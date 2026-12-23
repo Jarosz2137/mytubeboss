@@ -148,7 +148,7 @@ export function Library({ ready, active = true }: { ready: boolean; active?: boo
             <Text style={{ color: C.text, fontSize: 14, fontWeight: '600' }}>{ota.checking ? 'Sprawdzam…' : 'Sprawdź aktualizacje'}</Text>
           </Pressable>
         )}
-        <Text style={{ color: C.sub, fontSize: 12.5 }}>
+        <Text style={{ color: C.sub, fontSize: 12.5, textAlign: 'center', paddingHorizontal: 24 }}>
           {ota.ready ? `Nowa wersja ${ota.ready} pobrana` : ota.error ? `Nie udało się sprawdzić: ${ota.error}` : ota.upToDate ? 'Masz najnowszą wersję' : ' '}
         </Text>
         <Text onPress={() => setOtaBeta(!otaBeta())} accessibilityRole="button" style={{ color: otaBeta() ? '#ffd23f' : C.dim, fontSize: 12, marginTop: 6, paddingVertical: 4 }}>

@@ -24,7 +24,8 @@ function tick() {
   const now = Date.now(), fk = Math.min(4, Math.max(.25, (now - (last || now - 33)) / 33)); last = now;
   const t = player.current();
   let pos = 0;
-  try { pos = DripAudio.getPosition().position + .03; } catch { return; }
+  // On Bluetooth the sound is heard ~0.2 s after it is rendered: the pulse waits for it.
+  try { const g = DripAudio.getPosition(); pos = Math.max(0, g.position + .03 - (g.latency || 0)); } catch { return; }
   const c = curves(t?.id);
   let v = 0;
   if (c) {

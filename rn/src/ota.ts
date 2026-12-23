@@ -60,7 +60,7 @@ async function doCheck() {
     const m: Manifest = await get(`manifest-${info.runtime}.json`).catch(() => get('manifest.json'));
     const newest = [info.current, info.build].filter(Boolean).sort().pop() || '0';
     if (m.runtime !== info.runtime) {
-      setStatus({ ...status, checking: false, error: `ta aktualizacja wymaga nowej IPA (apka ${info.runtime || '?'}, OTA ${m.runtime})` });
+      setStatus({ ...status, checking: false, error: `aktualizacja z serwera jest dla innej wersji IPA (apka ${info.runtime || '?'}, serwer ${m.runtime})` });
       return cleanup(runningBuild, info.current);
     }
     if (m.build <= newest) {

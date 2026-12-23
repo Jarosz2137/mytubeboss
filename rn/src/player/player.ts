@@ -62,7 +62,7 @@ function loadIndex(i: number, autoplay = true, natural = false): Promise<void> {
   const delay = switchDelay(natural);
   aim.until = 0;
   set({ index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
-  void DripAudio.pause().catch(() => {});
+  void (DripAudio.hold ? DripAudio.hold() : DripAudio.pause()).catch(() => {});
   if (loadTimer) clearTimeout(loadTimer);
   return new Promise((resolve) => {
     if (!delay) { void run(t, i, seq, autoplay).finally(resolve); return; }
