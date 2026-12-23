@@ -16,7 +16,7 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg'
 import * as player from '../player/player';
 import { motionAt, useBeat } from '../store/beat';
 import { getFx, hasFx, setSlow, slowLabel, speedOf, toggleMode, useFx } from '../store/fx';
-import { countRender, isOff, loopOn, useProf } from '../store/prof';
+import { countRender, isOff, isQuiet, loopOn, useProf } from '../store/prof';
 import { toggleLike, useLiked } from '../store/likes';
 import { Cover } from './bits';
 import { shiftHex, usePalette } from './colors';
@@ -267,7 +267,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
             { translateY: Animated.multiply(held, pull.interpolate({ inputRange: [-1, 1], outputRange: [-46, 46] })) },
             { scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, .93] }) },
             { scale: isOff('art') ? 1 : pulse }] }}>
-            <View style={isOff('anim') ? undefined : sh(c1, .55, 40, 0)}>
+            <View style={isQuiet() ? { opacity: .5 } : isOff('anim') ? undefined : sh(c1, .55, 40, 0)}>{/* Spanko: a white cover would still light up the room */}
               <View style={{ ...sh('#000', .7, 30, 30), borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
                 <Cover uri={t.artworkUrl} size={base} radius={12} />
               </View>
