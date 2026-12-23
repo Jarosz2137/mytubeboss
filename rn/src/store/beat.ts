@@ -11,7 +11,7 @@ import { jsonFile } from './jsonFile';
 import { record } from './log';
 import { profJob } from './prof';
 
-export type BeatInfo = { drop: number | null; bpm: number | null; structure: { duration: number; sections: { kind: string; start: number; end: number }[] } | null };
+export type BeatInfo = { drop: number | null; bpm: number | null; structure: { duration: number; sections: { kind: string; start: number; end: number }[] } | null; energy?: number };
 // v2: results from before 6.12 were computed on partly-read files; analysed again.
 const store = jsonFile<Record<string, BeatInfo>>('beat2.json', {});
 const busy = new Set<string>();
@@ -39,13 +39,25 @@ export async function analyse(id: string) {
       record(`[beat] ${id} ${covered.toFixed(0)}/${dur ? dur.toFixed(0) : '?'} s, drop ${r.drop ?? '-'}, bpm ${r.bpm ? Math.round(r.bpm) : '-'}`);
       if (dur > 20 && covered < dur * .8) return;
       if (env && bands) saveCurves(id, env, bands);
-      const all = { ...store.get(), [id]: r };
+      const all = { ...store.get(), [id]: { ...r, energy: energyIn(curves(id)) ?? undefined } };
       const keys = Object.keys(all);
       if (keys.length > 400) keys.slice(0, keys.length - 400).forEach((k) => delete all[k]);
       store.set(all);
     }
   } catch (e: any) { console.warn('[beat] analysis', id, e?.message); } finally { busy.delete(id); done(); }
 }
+/** How full a track is, 0..1: mean level of its bands (each scaled to its own loudest moments, so a wall of sound
+ *  is high and a sparse ballad low) and how busy the bass is. An estimate, good for comparing tracks. */
+function energyIn(c: Curves | null) {
+  if (!c || !c.env.length) return null;
+  let sum = 0, k = 0;
+  for (const b of c.bands) for (let i = 0; i < b.length; i += 7) { sum += b[i]; k++; }
+  let hits = 0;
+  for (let i = 0; i < c.env.length; i += 3) hits += c.env[i];
+  return k ? Math.round(((sum / k) * .8 + hits / Math.ceil(c.env.length / 3) * .2) / 255 * 1000) / 1000 : null;
+}
+/** null = not analysed yet (results from before 23.12 have no energy: taken from the curves while they exist). */
+export function energyOf(id: string): number | null { const r = store.get()[id]; return r ? r.energy ?? energyIn(curves(id)) : null; }
 // Analyse the current track once it is loaded (only if its bytes are still in the engine).
 let last = '', beatWas = false;
 // Turning Beat on analyses the current track at once (if it wasn't yet).

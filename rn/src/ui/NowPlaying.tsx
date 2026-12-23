@@ -23,6 +23,8 @@ import { shiftHex, usePalette } from './colors';
 import { DiscoveryLink } from './Discovery';
 import { FX_ICON, FxPanel } from './FxPanel';
 import { CardSheet } from './CardSheet';
+import { SHAPES, cancelSet, makeSet, useSetNote, useSetWork } from '../store/set';
+import { choose } from './dialogs';
 import { tap } from './haptics';
 import { NightDim } from './NightDim';
 import { NextIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
@@ -285,6 +287,19 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   );
 }
 
+function QueueHeader() {
+  const w = useSetWork(), note = useSetNote();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, minHeight: 48, gap: 12 }}>
+      <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>Kolejka</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={w ? 'Przerwij układanie seta' : 'Ułóż mi seta'} hitSlop={6}
+        onPress={() => { tap(true); if (w) cancelSet(); else choose('Ułóż mi seta', SHAPES.map(([, label]) => ({ label })), (i) => void makeSet(SHAPES[i][0]), 'Najpierw pobiorę i przesłucham do 40 numerów z kolejki. Muzyka gra dalej.'); }}
+        style={({ pressed }) => ({ flexShrink: 1, minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: w ? 'rgba(255,255,255,.14)' : '#fff', opacity: pressed ? .7 : 1 })}>
+        <Text numberOfLines={1} style={{ color: w ? '#fff' : '#000', fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{w ? (w.total ? `Słucham ${w.done}/${w.total} · przerwij` : 'Szukam numerów…') : note || 'Ułóż mi seta'}</Text>
+      </Pressable>
+    </View>
+  );
+}
 /** What the cover drag set: big while the finger holds it, a small tag afterwards, nothing at normal speed. */
 function SlowTag({ grabbed }: { grabbed: boolean }) {
   const label = useFx((f) => (f.slow || grabbed ? slowLabel(f.slow) : ''));
@@ -417,7 +432,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
                 {panel === 'queue' && (
                   <FadeIn style={{ flex: 1 }}><FlatList data={s.queue} keyExtractor={(q, i) => q.id + i} initialScrollIndex={Math.max(0, s.index - 1)} getItemLayout={(_, i) => ({ length: 64, offset: 64 * i, index: i })}
-                    ListHeaderComponent={<Text style={{ color: '#fff', fontSize: 20, fontWeight: '800', paddingHorizontal: 24, marginVertical: 8 }}>Kolejka</Text>}
+                    ListHeaderComponent={<QueueHeader />}
                     renderItem={({ item, index }) => (
                       <Pressable onPress={() => { tap(); void player.jump(index); }} style={({ pressed }) => ({ height: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, opacity: index < s.index ? .45 : 1, backgroundColor: pressed ? 'rgba(255,255,255,.08)' : index === s.index ? 'rgba(255,255,255,.07)' : 'transparent' })}>
                         <Cover uri={item.artworkUrl} size={46} radius={6} />

@@ -279,9 +279,9 @@ export function cycleSleep() {
 
 // Radio: when the queue is about to run out, append YouTube's Up Next for the last track.
 let radioFor = '';
-async function extendRadio() {
+export async function extendRadio(asked = false) {
   const last = state.queue[state.queue.length - 1];
-  if (!last || radioFor === last.id || state.repeat !== 'off') return;
+  if (!last || radioFor === last.id || (state.repeat !== 'off' && !asked)) return;
   radioFor = last.id;
   set({ radio: true });
   try {
@@ -292,6 +292,15 @@ async function extendRadio() {
   } catch { radioFor = ''; } finally { set({ radio: false }); }
 }
 
+/** Put these tracks (by id) right after the current one, in this order; anything else ahead follows as it was. */
+export function reorderRest(ids: string[]) {
+  spring();
+  const head = state.queue.slice(0, state.index + 1), rest = state.queue.slice(state.index + 1);
+  const first: Track[] = [];
+  for (const id of ids) { const i = rest.findIndex((t) => t.id === id); if (i >= 0) first.push(rest.splice(i, 1)[0]); }
+  set({ queue: [...head, ...first, ...rest] });
+  prefetch(state.index + 1);
+}
 /** Shuffle what's left after the current track. */
 export function shuffleRest() {
   spring();
