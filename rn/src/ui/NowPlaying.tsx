@@ -359,6 +359,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   const [tools, setTools] = useState(false);
   const [art, setArt] = useState({ w: width - 48, h: 360 });
   const liked = useLiked(t?.id);
+  const calm = useFx((f) => f.mode === 'anti'); // ANTYOVERSTIMULATED: no scene behind the player at all
   useProf();
   const beatInfo = useBeat(t?.id);
   const drop = beatInfo?.drop ?? null;
@@ -382,7 +383,8 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
         </>}
         <Mood color={c1} />
         {fg && <Grain width={width} height={height} />}
-        {t && fg && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
+        {t && fg && !calm && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
+        {panel === 'fx' && !calm && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,.6)' }} />}
         {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
         <View style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
