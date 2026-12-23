@@ -8,15 +8,22 @@ on:
         description: 'Build on a Mac registered as a self-hosted runner instead of a GitHub cloud Mac'
         type: boolean
         default: false
+      runner:
+        description: 'GitHub cloud Mac to build on (the Intel ones are a separate pool: use them when the arm64 pool has no free machine)'
+        type: choice
+        default: macos-latest
+        options: [macos-latest, macos-26, macos-26-intel]
 jobs:
   build:
     # GitHub cloud Mac by default; a self-hosted Mac only when asked.
-    runs-on: ${{ inputs.own_mac && fromJSON('["self-hosted","macOS"]') || 'macos-latest' }}
+    runs-on: ${{ inputs.own_mac && fromJSON('["self-hosted","macOS"]') || inputs.runner || 'macos-latest' }}
     defaults:
       run:
         working-directory: rn
     steps:
       - uses: actions/checkout@v4
+      - run: sw_vers && uname -m && xcodebuild -version
+        working-directory: .
       - uses: actions/setup-node@v4
         with:
           node-version: 22
