@@ -1,11 +1,11 @@
 // Boss Visualizer (".viz.wave"): 41 thin bars growing from the middle line, bass in the centre and
 // highs to the sides, smoothed, tinted by the cover. Drawn by Skia on the UI thread; JS only hands
 // over the 8 band levels 30x a second.
-import { Canvas, Picture, Skia, vec, type SkPicture } from '@shopify/react-native-skia';
+import { Canvas, Skia, vec } from '@shopify/react-native-skia';
 
-import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
 import { useSharedValue } from 'react-native-reanimated';
+import { show, useDirectCanvas } from './directPicture';
 import { skiaStats, visualFrameMs } from './skiaStats';
 
 import { levelsSV as lv, useKick } from './kick';
@@ -17,8 +17,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
   const lvl = useSharedValue<number[]>(new Array(N).fill(.08));
   const play = useSharedValue(playing);
   const cols = useSharedValue([c1, c2]);
-  const empty = emptyPicture();
-  const pic = useSharedValue<SkPicture>(empty);
+  const { ref, id } = useDirectCanvas('wave');
   const k = useKick();
   useEffect(() => { play.value = playing; }, [playing]);
   useEffect(() => { cols.value = [c1, c2]; }, [c1, c2]);
@@ -28,10 +27,10 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     return () => k.stop();
   }, [playing]);
   const lastT = useSharedValue(0);
-  const prevPic = useSharedValue<SkPicture | null>(null);
-  const own = useSharedValue(false);
+  const own = useSharedValue(0); // the view that has had a first picture
   useVisualFrames('wave', (timestamp) => {
     'worklet';
+    if (!id.value) return;
     if (timestamp - lastT.value < visualFrameMs.value - 1) return; // 30 fps cap (see Scene)
     lastT.value = timestamp;
     const now = timestamp, L = lv.value, p = play.value, cur = lvl.value, mid = (N - 1) / 2;
@@ -46,7 +45,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
       next[j] = p ? cur[j] + (target - cur[j]) * (target > cur[j] ? .3 : .07) : cur[j] + (.08 - cur[j]) * .1;
       if (Math.abs(next[j] - cur[j]) > .002) moving = true;
     }
-    if (!moving && !p && own.value) return; // opened on pause: drawn once, not left empty
+    if (!moving && !p && own.value === id.value) return; // opened on pause: drawn once, not left empty
     lvl.value = next;
     const t0 = Date.now();
     const rec = Skia.PictureRecorder();
@@ -59,13 +58,10 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
       const h = Math.max(2, next[j] * H);
       c.drawRRect(Skia.RRectXY(Skia.XYWHRect(j * step, (H - h) / 2, 3, h), 1.5, 1.5), paint);
     }
-    const old = pic.value;
-    pic.value = rec.finishRecordingAsPicture();
+    show(id.value, rec.finishRecordingAsPicture());
     paint.dispose?.(); shader.dispose?.(); rec.dispose?.();
-    prevPic.value?.dispose?.();
-    prevPic.value = own.value ? old : null; // never the shared empty picture (see Scene)
-    own.value = true;
+    own.value = id.value;
     skiaStats.value = { frames: skiaStats.value.frames + 1, ms: skiaStats.value.ms + (Date.now() - t0) };
   });
-  return <Canvas style={{ width, height: H, marginTop: 14 }}><Picture picture={pic} /></Canvas>;
+  return <Canvas ref={ref} style={{ width, height: H, marginTop: 14 }} />;
 }

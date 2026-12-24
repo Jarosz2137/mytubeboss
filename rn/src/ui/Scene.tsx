@@ -2,12 +2,12 @@
 // Same rules as Boss: the scene is picked per song; particle scenes (rain, storm, drip, dots) let the
 // drops in flight finish on pause and come back gradually on play; geometric ones freeze. With Beat on,
 // band levels from the native audio engine make them pulse.
-import { Canvas, Picture, Skia, type SkCanvas, type SkPaint, type SkPicture } from '@shopify/react-native-skia';
+import { Canvas, Skia, type SkCanvas, type SkPaint } from '@shopify/react-native-skia';
 
-import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
+import { show, useDirectCanvas } from './directPicture';
 import { skiaStats, visualFrameMs } from './skiaStats';
 
 import { levelsSV as lv, useKick } from './kick';
@@ -181,8 +181,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   const weather = kind === 'rain' || kind === 'storm' || kind === 'drip' || kind === 'dots';
   const wind = WIND[kind] || 0;
   const natural = kind === 'rain' || kind === 'storm';
-  const empty = emptyPicture();
-  const pic = useSharedValue<SkPicture>(empty);
+  const { ref, id: view } = useDirectCanvas('scene');
   const st = useSharedValue<St>({ started: false, elapsed: HEAD, resumeAt: HEAD, pauseAt: -1e9, wasPlaying: false, drawn: false, kick: 0, bass: 0, mid: 0, lastBolt: -9, bolt: null });
   const playSV = useSharedValue(playing), beatSV = useSharedValue(beat), colSV = useSharedValue(color), col2SV = useSharedValue(color2);
   const useKickRef = useKick();
@@ -199,10 +198,9 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   }, [beat, playing]);
 
   const lastT = useSharedValue(0);
-  const prevPic = useSharedValue<SkPicture | null>(null);
-  const own = useSharedValue(false); // pic holds a picture recorded here
   useVisualFrames('scene', (timestamp) => {
     'worklet';
+    if (!view.value) return;
     // Boss draws at the display rate; 30 fps is plenty for these scenes and halves the GPU/CPU work on 120 Hz.
     if (timestamp - lastT.value < visualFrameMs.value - 1) return;
     const dtMs = Math.min(250, lastT.value ? timestamp - lastT.value : 16);
@@ -226,17 +224,9 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
       const c = rec.beginRecording(Skia.XYWHRect(0, 0, width, height));
       const bin: { dispose?: () => void }[] = [];
       drawScene(bin, c, kind, s, width, height, natural ? RAIN_COLOR : colSV.value, natural ? RAIN_COLOR : col2SV.value, reactive, hi, play, dtMs / 1000);
-      const old = pic.value;
-      pic.value = rec.finishRecordingAsPicture();
+      show(view.value, rec.finishRecordingAsPicture());
       for (const o of bin) o.dispose?.();
       rec.dispose?.();
-      // The previous frame's picture may still be on screen this frame: free the one before it.
-      // The first one is the shared empty picture, never ours to free: disposed, it broke every canvas mounted
-      // after it (no animation until some later render). Comparing with `empty` can't tell: here it is
-      // another wrapper of the same native object.
-      prevPic.value?.dispose?.();
-      prevPic.value = own.value ? old : null;
-      own.value = true;
       s.drawn = true;
       skiaStats.value = { frames: skiaStats.value.frames + 1, ms: skiaStats.value.ms + (Date.now() - t0) };
       return s;
@@ -244,8 +234,6 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
   });
 
   return (
-    <Canvas style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
-      <Picture picture={pic} />
-    </Canvas>
+    <Canvas ref={ref} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} />
   );
 }
