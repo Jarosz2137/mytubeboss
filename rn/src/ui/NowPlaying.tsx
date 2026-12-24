@@ -195,23 +195,23 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   // Boss .np-strip .np-cover: 82% of the strip width (70% paused); height only caps it on short screens.
   const base = Math.min(width * .82, height * .86);
   const step = width * .51;
-  // The strip has weight: it runs a little past the middle and brakes, and the cover there swings left, right, left,
-  // right, each time less, until only its slow sway is left. Also when the music is started. In Spanko it just glides.
+  // The strip has weight: it brakes past the middle, and the cover there slides left, right, left, right (sideways, not
+  // turning), each time less, until only its slow sway is left. Also when the music is started. In Spanko it just glides.
   const calm = isQuiet(), swing = useSharedValue(0), swungAt = useSharedValue(0);
-  const swingOut = (deg: number, ms: number) => {
+  const swingOut = (px: number, ms: number) => {
     'worklet';
     swungAt.value = Date.now();
-    swing.value = withSequence(withTiming(deg, { duration: ms, easing: REasing.out(REasing.quad) }), withSpring(0, { damping: 2.1, stiffness: 49, mass: 1 }));
+    swing.value = withSequence(withTiming(px, { duration: ms, easing: REasing.out(REasing.quad) }), withSpring(0, { damping: 2.1, stiffness: 49, mass: 1 }));
   };
   const roll = (to: number, velocity = 0) => {
     'worklet';
     const dir = Math.sign(to - at.value);
     goal.value = to;
     if (calm) { at.value = withTiming(to, { duration: 480, easing: REasing.inOut(REasing.cubic) }); return; }
-    at.value = withSpring(to, { damping: 15, stiffness: 125, mass: 1, velocity });
-    swingOut(-dir * 5, 280);
+    at.value = withSpring(to, { damping: 19, stiffness: 125, mass: 1, velocity });
+    swingOut(-dir * width * .065, 420);
   };
-  useEffect(() => { if (s.playing && !calm && Date.now() - swungAt.value > 2500) swingOut(3.5, 220); }, [s.playing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (s.playing && !calm && Date.now() - swungAt.value > 2500) swingOut(width * .04, 220); }, [s.playing]); // eslint-disable-line react-hooks/exhaustive-deps
   // After a swipe the strip is already on its way when the player changes the song. If the song did not change
   // after all (nothing to play next), the strip goes back to the one that plays.
   const swiped = useRef(0), settle = useRef<ReturnType<typeof setTimeout> | null>(null);

@@ -7,12 +7,11 @@ import { Canvas, Picture, Skia, type SkCanvas, type SkPaint, type SkPicture } fr
 import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
-import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
+import { useSharedValue } from 'react-native-reanimated';
 import { skiaStats, visualFrameMs } from './skiaStats';
-import { loopOn } from '../store/prof';
 
 import { levelsSV as lv, useKick } from './kick';
-import { useActive } from './useActive';
+import { useVisualFrames } from './useVisualFrames';
 
 // 'grid' stays out of the rotation, like in Boss.
 export const SCENES = ['drip', 'rings', 'tunnel', 'hex', 'dots', 'prism', 'rain', 'storm'] as const;
@@ -198,18 +197,16 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
     const k = useKickRef; k.start();
     return () => k.stop();
   }, [beat, playing]);
-  useEffect(() => loopOn('scene.frameCallback'), []);
 
   const lastT = useSharedValue(0);
   const prevPic = useSharedValue<SkPicture | null>(null);
   const own = useSharedValue(false); // pic holds a picture recorded here
-  const active = useActive();
-  const frames = useFrameCallback((f) => {
+  useVisualFrames('scene', (timestamp) => {
     'worklet';
     // Boss draws at the display rate; 30 fps is plenty for these scenes and halves the GPU/CPU work on 120 Hz.
-    if (f.timestamp - lastT.value < visualFrameMs.value - 1) return;
-    const dtMs = Math.min(250, lastT.value ? f.timestamp - lastT.value : 16);
-    lastT.value = f.timestamp;
+    if (timestamp - lastT.value < visualFrameMs.value - 1) return;
+    const dtMs = Math.min(250, lastT.value ? timestamp - lastT.value : 16);
+    lastT.value = timestamp;
     const play = playSV.value;
     st.modify((s) => {
       'worklet';
@@ -244,8 +241,7 @@ export function Scene({ id, playing, beat, motion = 1, color, color2, width, hei
       skiaStats.value = { frames: skiaStats.value.frames + 1, ms: skiaStats.value.ms + (Date.now() - t0) };
       return s;
     });
-  }, false);
-  useEffect(() => { frames.setActive(active); }, [active, frames]);
+  });
 
   return (
     <Canvas style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>

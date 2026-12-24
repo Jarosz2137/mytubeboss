@@ -5,12 +5,11 @@ import { Canvas, Picture, Skia, vec, type SkPicture } from '@shopify/react-nativ
 
 import { emptyPicture } from './emptyPicture';
 import { useEffect } from 'react';
-import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
+import { useSharedValue } from 'react-native-reanimated';
 import { skiaStats, visualFrameMs } from './skiaStats';
-import { loopOn } from '../store/prof';
 
 import { levelsSV as lv, useKick } from './kick';
-import { useActive } from './useActive';
+import { useVisualFrames } from './useVisualFrames';
 
 const N = 41;
 export function Wave({ width, playing, c1, c2 }: { width: number; playing: boolean; c1: string; c2: string }) {
@@ -28,16 +27,14 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     k.start();
     return () => k.stop();
   }, [playing]);
-  useEffect(() => loopOn('wave.frameCallback'), []);
   const lastT = useSharedValue(0);
   const prevPic = useSharedValue<SkPicture | null>(null);
   const own = useSharedValue(false);
-  const active = useActive();
-  const frames = useFrameCallback((f) => {
+  useVisualFrames('wave', (timestamp) => {
     'worklet';
-    if (f.timestamp - lastT.value < visualFrameMs.value - 1) return; // 30 fps cap (see Scene)
-    lastT.value = f.timestamp;
-    const now = f.timestamp, L = lv.value, p = play.value, cur = lvl.value, mid = (N - 1) / 2;
+    if (timestamp - lastT.value < visualFrameMs.value - 1) return; // 30 fps cap (see Scene)
+    lastT.value = timestamp;
+    const now = timestamp, L = lv.value, p = play.value, cur = lvl.value, mid = (N - 1) / 2;
     let moving = false;
     const next = cur.slice();
     for (let j = 0; j < N; j++) {
@@ -49,7 +46,7 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
       next[j] = p ? cur[j] + (target - cur[j]) * (target > cur[j] ? .3 : .07) : cur[j] + (.08 - cur[j]) * .1;
       if (Math.abs(next[j] - cur[j]) > .002) moving = true;
     }
-    if (!moving && !p) return;
+    if (!moving && !p && own.value) return; // opened on pause: drawn once, not left empty
     lvl.value = next;
     const t0 = Date.now();
     const rec = Skia.PictureRecorder();
@@ -69,7 +66,6 @@ export function Wave({ width, playing, c1, c2 }: { width: number; playing: boole
     prevPic.value = own.value ? old : null; // never the shared empty picture (see Scene)
     own.value = true;
     skiaStats.value = { frames: skiaStats.value.frames + 1, ms: skiaStats.value.ms + (Date.now() - t0) };
-  }, false);
-  useEffect(() => { frames.setActive(active); }, [active, frames]);
+  });
   return <Canvas style={{ width, height: H, marginTop: 14 }}><Picture picture={pic} /></Canvas>;
 }

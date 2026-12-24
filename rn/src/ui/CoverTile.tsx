@@ -13,7 +13,7 @@ import { sh } from './theme';
 export type Motion = { sway: Animated.Value; bob: Animated.Value; big: Animated.Value; held: Animated.Value; pull: Animated.Value; pulse: Animated.Value | null };
 
 export function CoverTile({ uri, slot, at, swing, main, motion, size, step, near, glow, dark, onPress }: {
-  uri?: string; slot: number; at: SharedValue<number>; /** degrees, only for the one in the middle */ swing: SharedValue<number>; main: boolean; motion: Motion; size: number; step: number;
+  uri?: string; slot: number; at: SharedValue<number>; /** px sideways, only for the one in the middle */ swing: SharedValue<number>; main: boolean; motion: Motion; size: number; step: number;
   /** in the middle or next to it: only these get a reflection */ near: boolean;
   glow?: string; /** Spanko */ dark: boolean; onPress?: () => void;
 }) {
@@ -21,7 +21,7 @@ export function CoverTile({ uri, slot, at, swing, main, motion, size, step, near
     const d = slot - at.value, a = Math.min(1, Math.abs(d));
     return {
       zIndex: 100 - Math.round(Math.min(9, Math.abs(d)) * 10),
-      transform: [{ perspective: 700 }, { translateX: d * step }, { rotateY: `${-28 * Math.max(-1, Math.min(1, d))}deg` }, { scale: 1 - .46 * a }, { rotate: `${a < 1 ? swing.value * (1 - a) : 0}deg` }],
+      transform: [{ perspective: 700 }, { translateX: d * step + (a < 1 ? swing.value * (1 - a) : 0) }, { rotateY: `${-28 * Math.max(-1, Math.min(1, d))}deg` }, { scale: 1 - .46 * a }],
     };
   });
   // Black on top, not opacity: covers overlap, and a see-through one shows the one behind it.
