@@ -25,7 +25,7 @@ export function FullIcon({ size = 20, color, out }: { size?: number; color: stri
   );
 }
 
-export function FullVideo({ onClose, height, children }: { onClose: () => void; /** of the picture now, 0 = none */ height: number; children: ReactNode }) {
+export function FullVideo({ onClose, height, best, children }: { onClose: () => void; /** of the picture now, 0 = none */ height: number; /** the most this clip has, 0 = not known */ best: number; children: ReactNode }) {
   const { width: w, height: h } = useWindowDimensions();
   const long = Math.max(w, h), short = Math.min(w, h), turn = h > w;
   return (
@@ -34,14 +34,14 @@ export function FullVideo({ onClose, height, children }: { onClose: () => void; 
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
         <View style={{ position: 'absolute', width: long, height: short, left: (w - long) / 2, top: (h - short) / 2, overflow: 'hidden', transform: turn ? [{ rotate: '90deg' }] : [] }}>
           {children}
-          <Controls onClose={onClose} height={height} />
+          <Controls onClose={onClose} height={height} best={best} />
         </View>
       </GestureHandlerRootView>
     </Modal>
   );
 }
 
-function Controls({ onClose, height }: { onClose: () => void; height: number }) {
+function Controls({ onClose, height, best }: { onClose: () => void; height: number; best: number }) {
   useKeepAwake('full-video');
   const s = usePlayer((st) => ({ t: st.queue[st.index], playing: st.playing, loading: st.loading }));
   const ins = useSafeAreaInsets();
@@ -66,9 +66,9 @@ function Controls({ onClose, height }: { onClose: () => void; height: number }) 
           <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,.75)', fontSize: 14, marginTop: 2, ...shadow }}>{s.t?.artist}</Text>
         </View>
         {menu
-          ? QUALITIES.map(([v, name]) => <Chip key={String(v)} text={name} on={v === q} onPress={act(() => { setMenu(false); if (v !== q) setClipPrefs({ q: v }); })} />)
+          ? QUALITIES.filter(([v], i) => v === 'auto' || !best || v <= best + 8 || (i > 0 && Number(QUALITIES[i - 1][0]) < best - 8)).map(([v, name], _, list) => <Chip key={String(v)} text={name} on={v === q || (q !== 'auto' && q > Number(list[list.length - 1][0]) && v === list[list.length - 1][0])} onPress={act(() => { setMenu(false); if (v !== q) setClipPrefs({ q: v }); })} />)
           : <>
-              <Chip text={`${q === 'auto' ? 'Auto' : 'Jakość'}${height ? ` · ${height}p` : ''}`} onPress={act(() => setMenu(true))} />
+              <Chip text={`${q === 'auto' ? 'Auto' : 'Jakość'}${height ? ` · ${height}p${q !== 'auto' && best && q > best + 8 ? ' (max klipu)' : ''}` : ''}`} onPress={act(() => setMenu(true))} />
               <Chip text={fill ? 'Cały kadr' : 'Rozciągnij'} onPress={act(() => setClipPrefs({ fill: !fill }))} />
             </>}
         <Pressable hitSlop={14} onPress={() => { tap(); onClose(); }} accessibilityLabel="Zamknij pełny ekran" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><FullIcon out size={24} color="#fff" /></Pressable>

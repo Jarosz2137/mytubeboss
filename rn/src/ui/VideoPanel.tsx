@@ -10,7 +10,7 @@ import { Image } from 'expo-image';
 import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
-import { openClip, type Feed, type Reel } from '../engine/clip';
+import { clipBest, openClip, type Feed, type Reel } from '../engine/clip';
 import { downloadTrack } from '../engine/download';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
@@ -44,11 +44,12 @@ export function VideoPanel({ id, isVideo, isSong, artwork, visible = true, art }
   // of the old one until its first frame, so the change can't be seen.
   const [views, setViews] = useState<View_[]>([]);
   const [shown, setShown] = useState('');
+  const [size, setSize] = useState(0); // of the picture that really plays, as YouTube names it (1080 = 1080p)
   const onPlayer = useCallback((uri: string, p: VideoPlayer | null) => setViews((v) => [...v.filter((x) => x.uri !== uri), ...(p ? [{ uri, p }] : [])]), []);
   const noneFor = useCallback(() => { noClip.add(id); setNone(true); setSrc(null); record(`[video] ${id}: no clip, only the cover`); }, [id]);
   useEffect(() => {
     let live = true;
-    setSrc(null); setVid(''); setErr(''); setWait('Szukam teledysku…'); setShown(''); setNone(noClip.has(id));
+    setSrc(null); setVid(''); setErr(''); setWait('Szukam teledysku…'); setShown(''); setSize(0); setNone(noClip.has(id));
     if (noClip.has(id)) return;
     (async () => {
       const cid = isVideo ? null : await engine.call<string | null>('counterpart', id).catch(() => null);
@@ -88,7 +89,7 @@ export function VideoPanel({ id, isVideo, isSong, artwork, visible = true, art }
           </>;
   return (
     <>
-      {src && !none && <Clip key={src.vid} src={src} feed={feed} trackId={id} visible={visible} shown={shown} onPlayer={onPlayer} onWait={setWait} onError={setErr} onStill={isVideo ? undefined : noneFor} />}
+      {src && !none && <Clip key={src.vid} src={src} feed={feed} trackId={id} visible={visible} shown={shown} onPlayer={onPlayer} onSize={setSize} onWait={setWait} onError={setErr} onStill={isVideo ? undefined : noneFor} />}
       {none
         ? <View style={{ flex: 1 }}>{!full && art}<Text pointerEvents="none" style={{ position: 'absolute', top: 0, alignSelf: 'center', color: 'rgba(255,255,255,.6)', fontSize: 13 }}>Ten numer nie ma teledysku</Text></View>
         : (
@@ -99,14 +100,14 @@ export function VideoPanel({ id, isVideo, isSong, artwork, visible = true, art }
             </Pressable>
           </View>
         )}
-      {full && <FullVideo onClose={() => setFull(false)} height={none ? 0 : feed?.height || 0}>{picture}</FullVideo>}
+      {full && <FullVideo onClose={() => setFull(false)} height={none ? 0 : size} best={clipBest(vid)}>{picture}</FullVideo>}
     </>
   );
 }
 const mid = { position: 'absolute' as const, inset: 0, alignItems: 'center' as const, justifyContent: 'center' as const };
 
 /** The clip's sound and player; what is seen of it is drawn by VideoPanel, in the tab or on the whole screen. */
-function Clip({ src, feed, trackId, visible, shown, onPlayer, onWait, onError, onStill }: { src: Src; feed: Feed | null; trackId: string; visible: boolean; shown: string; onPlayer: OnPlayer; onWait: (s: string) => void; onError: (s: string) => void; onStill?: () => void }) {
+function Clip({ src, feed, trackId, visible, shown, onPlayer, onSize, onWait, onError, onStill }: { src: Src; feed: Feed | null; trackId: string; visible: boolean; shown: string; onPlayer: OnPlayer; onSize: (p: number) => void; onWait: (s: string) => void; onError: (s: string) => void; onStill?: () => void }) {
   const swapped = useRef(false);
 
   // Clip's own audio into the engine at the same second (and the song's back on the way out).
@@ -205,12 +206,12 @@ function Clip({ src, feed, trackId, visible, shown, onPlayer, onWait, onError, o
     return () => clearTimeout(i);
   }, [newest, shown, failed]);
 
-  return <>{live && reels.map((r) => <Picture key={r.uri} reel={r} onPlayer={onPlayer} onError={failed} onStill={onStill} />)}</>;
+  return <>{live && reels.map((r) => <Picture key={r.uri} reel={r} onPlayer={onPlayer} onSize={onSize} onError={failed} onStill={onStill} />)}</>;
 }
 type OnPlayer = (uri: string, p: VideoPlayer | null) => void;
 
 /** The playing picture: created at the engine's second, kept in line with it, released (never paused). */
-function Picture({ reel, onPlayer, onError, onStill }: { reel: Reel; onPlayer: OnPlayer; onError: (r: Reel, why: string) => void; onStill?: () => void }) {
+function Picture({ reel, onPlayer, onSize, onError, onStill }: { reel: Reel; onPlayer: OnPlayer; onSize: (p: number) => void; onError: (r: Reel, why: string) => void; onStill?: () => void }) {
   const { uri, until } = reel;
   const p = useVideoPlayer(uri, (pl) => {
     pl.volume = 0;
@@ -233,6 +234,8 @@ function Picture({ reel, onPlayer, onError, onStill }: { reel: Reel; onPlayer: O
   const { videoTrack } = useEvent(p, 'videoTrackChange', { videoTrack: p.videoTrack });
   const size = videoTrack?.size, still = !!size?.height && Math.abs(size.width / size.height - 1) < .12;
   useEffect(() => { if (still) onStill?.(); }, [still, onStill]);
+  const w = size?.width || 0, h = size?.height || 0;
+  useEffect(() => { if (w && h) onSize(w >= h ? Math.max(h, Math.round(w * 9 / 16)) : w); }, [w, h, onSize]);
   const { status, error } = useEvent(p, 'statusChange', { status: p.status });
   useEffect(() => { if (status === 'error') onError(reel, error?.message || 'error'); }, [status, error, reel, onError]);
   return null;

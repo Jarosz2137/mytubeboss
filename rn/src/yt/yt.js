@@ -851,14 +851,17 @@ export const sabrAudioChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChu
 // with the audio engine.
 export const sabrVideoChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChunks(id, cbs, client, signal, true);
 const isAv1 = (f) => /av01/.test(f?.mimeType || '');
+// What YouTube calls the quality: a wide film in 1080p is 1920x800, an upright one 1080x1920.
+const level = (f) => { const w = f?.width || 0, h = f?.height || 0; return !w || !h ? h : w >= h ? Math.max(h, Math.round(w * 9 / 16)) : w; };
+// Playable here. AV1 without the 10-bit (HDR) versions: they would come out grey or too bright next to the rest of the app.
+const playable = (formats, av1) => formats.filter((f) => /video\/mp4/.test(f.mimeType || '') && (/avc1/.test(f.mimeType) || (av1 && isAv1(f) && !/av01\.[\w.]*\.10/.test(f.mimeType))));
 const pickVideo = (max, av1) => (formats) => {
-  // AV1 without the 10-bit (HDR) versions: they would come out grey or too bright next to the rest of the app.
-  const mp4 = formats.filter((f) => /video\/mp4/.test(f.mimeType || '') && (/avc1/.test(f.mimeType) || (av1 && isAv1(f) && !/av01\.[\w.]*\.10/.test(f.mimeType))));
-  const ok = mp4.filter((f) => (f.height || 0) <= max);
-  const pool = ok.length ? ok : mp4.length ? mp4.sort((a, b) => (a.height || 0) - (b.height || 0)).slice(0, 1) : formats.filter((f) => /video\/mp4/.test(f.mimeType || ''));
+  const mp4 = playable(formats, av1);
+  const ok = mp4.filter((f) => level(f) <= max + 8);
+  const pool = ok.length ? ok : mp4.length ? mp4.sort((a, b) => level(a) - level(b)).slice(0, 1) : formats.filter((f) => /video\/mp4/.test(f.mimeType || ''));
   // The tallest, then 30 fps over 60, then the best bitrate. (30 fps first gave 480p on every 60 fps clip.)
   const fps = (f) => ((f.fps || 30) > 30 ? 1 : 0);
-  return pool.sort((a, b) => (b.height || 0) - (a.height || 0) || fps(a) - fps(b) || Number(isAv1(b)) - Number(isAv1(a)) || (b.bitrate || 0) - (a.bitrate || 0))[0];
+  return pool.sort((a, b) => level(b) - level(a) || fps(a) - fps(b) || Number(isAv1(b)) - Number(isAv1(a)) || (b.bitrate || 0) - (a.bitrate || 0))[0];
 };
 async function sabrChunks(id, { onMeta, onChunk, onProgress, maxHeight = 720, av1 = false } = {}, client = 'WEB', signal, video = false) {
   const check = () => checkAbort(signal);
@@ -966,7 +969,9 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress, maxHeight = 720, av
     });
     if (!meta) {
       const fmt = video ? selectedFormats?.videoFormat : selectedFormats?.audioFormat;
-      meta = { mime: fmt?.mimeType || (video ? 'video/mp4' : 'audio/mp4; codecs="mp4a.40.2"'), durationMs: Number(fmt?.approxDurationMs) || durationMsTotal, height: fmt?.height || 0, fps: fmt?.fps || 0, av1: video && isAv1(fmt) };
+      meta = { mime: fmt?.mimeType || (video ? 'video/mp4' : 'audio/mp4; codecs="mp4a.40.2"'), durationMs: Number(fmt?.approxDurationMs) || durationMsTotal, height: video ? level(fmt) : 0, fps: fmt?.fps || 0, av1: video && isAv1(fmt),
+        // The best of this clip that plays here, and the best YouTube has at all.
+        best: video ? Math.max(0, ...playable(formats, av1).map(level)) : 0, top: video ? Math.max(0, ...formats.map(level)) : 0 };
       onMeta?.(meta);
     }
     const other = video ? audioStream : videoStream;
