@@ -4,31 +4,46 @@
 // while the clip is on, the engine plays the clip's own audio (videos often have intros and skits, so
 // the song's audio would not line up), and the song's file comes back where the clip was when you leave.
 import { useEvent } from 'expo';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useRef, useState } from 'react';
+import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image } from 'expo-image';
-import { ActivityIndicator, AppState, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import { downloadTrack, downloadVideo } from '../engine/download';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
 import { record } from '../store/log';
+import { FullIcon, FullVideo } from './FullVideo';
+import { tap } from './haptics';
 
 let lastVideoTime = 0;
 export const videoTime = () => lastVideoTime;
 
 type Src = { uri: string; vid: string; swapAudio?: string };
 
-export function VideoPanel({ id, isVideo, visible = true }: { id: string; startAt?: number; isVideo?: boolean; visible?: boolean }) {
+// Songs found to have no clip: YouTube serves the still, square cover as their "video".
+const noClip = new Set<string>();
+
+/** `art`: what the tab shows for a song without a clip. */
+export function VideoPanel({ id, isVideo, isSong, artwork, visible = true, art }: { id: string; isVideo?: boolean; isSong?: boolean; artwork?: string; visible?: boolean; art: ReactNode }) {
   const [src, setSrc] = useState<Src | null>(null);
   const [err, setErr] = useState('');
   const [mb, setMb] = useState(0);
+  const [none, setNone] = useState(noClip.has(id));
+  const [full, setFull] = useState(false);
+  const [pl, setPl] = useState<VideoPlayer | null>(null);
+  const [started, setStarted] = useState(false); // the first frame is on screen: the thumbnail under it goes
+  useEffect(() => { setStarted(false); }, [pl]);
+  const noneFor = useCallback(() => { noClip.add(id); setNone(true); setSrc(null); record(`[video] ${id}: no clip, only the cover`); }, [id]);
   useEffect(() => {
     let live = true;
-    setSrc(null); setErr(''); setMb(0);
+    setSrc(null); setErr(''); setMb(0); setNone(noClip.has(id));
+    if (noClip.has(id)) return;
     (async () => {
       const cid = isVideo ? null : await engine.call<string | null>('counterpart', id).catch(() => null);
+      if (!live) return;
+      if (!cid && isSong) { setNone(true); return; } // not remembered: the lookup may also have failed
       const vid = cid || id;
       // The clip's own audio, when the clip is a different upload than the playing song.
       const swapAudio = vid !== id ? (await downloadTrack(vid)).file : undefined;
@@ -37,17 +52,42 @@ export function VideoPanel({ id, isVideo, visible = true }: { id: string; startA
     })().catch((e) => { if (live) setErr(e?.message || String(e)); });
     return () => { live = false; };
   }, [id]);
-  if (err) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}><Text style={{ color: 'rgba(255,255,255,.7)', textAlign: 'center' }}>Nie udało się wczytać teledysku.{'\n'}{err.slice(0, 220)}</Text></View>;
-  if (!src) return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-      <ActivityIndicator color="#fff" />
-      <Text style={{ color: 'rgba(255,255,255,.6)', fontSize: 13 }}>{mb > 0 ? `Pobieram teledysk… ${mb.toFixed(1)} MB` : 'Szukam teledysku…'}</Text>
-    </View>
-  );
-  return <Clip src={src} trackId={id} visible={visible} />;
-}
 
-function Clip({ src, trackId, visible }: { src: Src; trackId: string; visible: boolean }) {
+  const picture = err
+    ? <View style={mid}><Text style={{ color: 'rgba(255,255,255,.7)', textAlign: 'center', padding: 24 }}>Nie udało się wczytać teledysku.{'\n'}{err.slice(0, 220)}</Text></View>
+    : none
+      ? <View style={mid}>
+          <Image source={artwork ? { uri: artwork } : undefined} blurRadius={40} style={{ position: 'absolute', inset: 0, opacity: .5 }} contentFit="cover" cachePolicy="memory-disk" />
+          <Image source={artwork ? { uri: artwork } : undefined} style={{ height: '100%', aspectRatio: 1 }} contentFit="contain" cachePolicy="memory-disk" />
+        </View>
+      : !src
+        ? <View style={[mid, { gap: 10 }]}><ActivityIndicator color="#fff" /><Text style={{ color: 'rgba(255,255,255,.6)', fontSize: 13 }}>{mb > 0 ? `Pobieram teledysk… ${mb.toFixed(1)} MB` : 'Szukam teledysku…'}</Text></View>
+        : <>
+            {/* hqdefault is 4:3 with black bars above and below: cropped to the 16:9 that is the clip */}
+            {!(pl && started) && <View style={mid}><Image source={{ uri: `https://i.ytimg.com/vi/${src.vid}/hqdefault.jpg` }} style={{ width: '100%', aspectRatio: 16 / 9, maxHeight: '100%' }} contentFit="cover" cachePolicy="memory-disk" /></View>}
+            {pl && <VideoView player={pl} style={{ position: 'absolute', inset: 0 }} nativeControls={false} contentFit="contain" onFirstFrameRender={() => setStarted(true)} />}
+          </>;
+  return (
+    <>
+      {src && !none && <Clip key={src.vid} src={src} trackId={id} visible={visible} onPlayer={setPl} onStill={isVideo ? undefined : noneFor} />}
+      {none
+        ? <View style={{ flex: 1 }}>{!full && art}<Text pointerEvents="none" style={{ position: 'absolute', top: 0, alignSelf: 'center', color: 'rgba(255,255,255,.6)', fontSize: 13 }}>Ten numer nie ma teledysku</Text></View>
+        : (
+          <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 12 }}>
+            <Pressable onPress={() => { tap(); setFull(true); }} accessibilityLabel="Teledysk na pełnym ekranie" style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' }}>
+              {!full && picture}
+              {!err && <View pointerEvents="none" style={{ position: 'absolute', right: 8, bottom: 8, width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(0,0,0,.5)', alignItems: 'center', justifyContent: 'center' }}><FullIcon color="#fff" size={19} /></View>}
+            </Pressable>
+          </View>
+        )}
+      {full && <FullVideo onClose={() => setFull(false)}>{picture}</FullVideo>}
+    </>
+  );
+}
+const mid = { position: 'absolute' as const, inset: 0, alignItems: 'center' as const, justifyContent: 'center' as const };
+
+/** The clip's sound and player; what is seen of it is drawn by VideoPanel, in the tab or on the whole screen. */
+function Clip({ src, trackId, visible, onPlayer, onStill }: { src: Src; trackId: string; visible: boolean; onPlayer: (p: VideoPlayer | null) => void; onStill?: () => void }) {
   const swapped = useRef(false);
 
   // Clip's own audio into the engine at the same second (and the song's back on the way out).
@@ -99,18 +139,11 @@ function Clip({ src, trackId, visible }: { src: Src; trackId: string; visible: b
     return () => clearInterval(i);
   }, [awake]);
 
-  return (
-    <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 12 }}>
-      <View style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' }}>
-        <Image source={{ uri: `https://i.ytimg.com/vi/${src.vid}/hqdefault.jpg` }} style={{ position: 'absolute', inset: 0 }} contentFit="contain" cachePolicy="memory-disk" />
-        {live && <Picture uri={src.uri} />}
-      </View>
-    </View>
-  );
+  return live ? <Picture uri={src.uri} onPlayer={onPlayer} onStill={onStill} /> : null;
 }
 
 /** The playing picture: created at the engine's second, kept in line with it, released (never paused). */
-function Picture({ uri }: { uri: string }) {
+function Picture({ uri, onPlayer, onStill }: { uri: string; onPlayer: (p: VideoPlayer | null) => void; onStill?: () => void }) {
   const p = useVideoPlayer(uri, (pl) => {
     pl.volume = 0;
     pl.audioMixingMode = 'doNotMix';
@@ -127,11 +160,12 @@ function Picture({ uri }: { uri: string }) {
     }, 500);
     return () => { clearInterval(i); setTimeout(player.restoreLockScreen, 400); setTimeout(player.restoreLockScreen, 1500); };
   }, [p]);
-  const status = useEvent(p, 'statusChange', { status: p.status });
-  return (
-    <>
-      <VideoView player={p} style={{ position: 'absolute', inset: 0 }} nativeControls={false} contentFit="contain" />
-      {status?.status === 'error' && <Text style={{ position: 'absolute', bottom: 8, alignSelf: 'center', color: 'rgba(255,255,255,.7)' }}>Nie udało się odtworzyć teledysku.</Text>}
-    </>
-  );
+  useEffect(() => { onPlayer(p); return () => onPlayer(null); }, [p, onPlayer]);
+  // A square picture on a song is its cover, not a clip.
+  const { videoTrack } = useEvent(p, 'videoTrackChange', { videoTrack: p.videoTrack });
+  const size = videoTrack?.size, still = !!size?.height && Math.abs(size.width / size.height - 1) < .12;
+  useEffect(() => { if (still) onStill?.(); }, [still, onStill]);
+  const { status, error } = useEvent(p, 'statusChange', { status: p.status });
+  useEffect(() => { if (status === 'error') record(`[video] ${uri.split('/').pop()}: ${error?.message || 'error'}`, true); }, [status, error, uri]);
+  return null;
 }
