@@ -850,15 +850,17 @@ export const sabrAudioChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChu
 // and the direct-URL clients are refused now), the video track kept (H.264 MP4 up to 720p). The sound stays
 // with the audio engine.
 export const sabrVideoChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChunks(id, cbs, client, signal, true);
-const pickVideo = (max) => (formats) => {
-  const mp4 = formats.filter((f) => /video\/mp4/.test(f.mimeType || '') && /avc1/.test(f.mimeType || ''));
+const isAv1 = (f) => /av01/.test(f?.mimeType || '');
+const pickVideo = (max, av1) => (formats) => {
+  // AV1 without the 10-bit (HDR) versions: they would come out grey or too bright next to the rest of the app.
+  const mp4 = formats.filter((f) => /video\/mp4/.test(f.mimeType || '') && (/avc1/.test(f.mimeType) || (av1 && isAv1(f) && !/av01\.[\w.]*\.10/.test(f.mimeType))));
   const ok = mp4.filter((f) => (f.height || 0) <= max);
   const pool = ok.length ? ok : mp4.length ? mp4.sort((a, b) => (a.height || 0) - (b.height || 0)).slice(0, 1) : formats.filter((f) => /video\/mp4/.test(f.mimeType || ''));
   // The tallest, then 30 fps over 60, then the best bitrate. (30 fps first gave 480p on every 60 fps clip.)
   const fps = (f) => ((f.fps || 30) > 30 ? 1 : 0);
-  return pool.sort((a, b) => (b.height || 0) - (a.height || 0) || fps(a) - fps(b) || (b.bitrate || 0) - (a.bitrate || 0))[0];
+  return pool.sort((a, b) => (b.height || 0) - (a.height || 0) || fps(a) - fps(b) || Number(isAv1(b)) - Number(isAv1(a)) || (b.bitrate || 0) - (a.bitrate || 0))[0];
 };
-async function sabrChunks(id, { onMeta, onChunk, onProgress, maxHeight = 720 } = {}, client = 'WEB', signal, video = false) {
+async function sabrChunks(id, { onMeta, onChunk, onProgress, maxHeight = 720, av1 = false } = {}, client = 'WEB', signal, video = false) {
   const check = () => checkAbort(signal);
   check();
   // Where the time of a download went, one log line each: our network (net) or YouTube telling us to wait
@@ -957,14 +959,14 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress, maxHeight = 720 } =
     const { audioStream, videoStream, selectedFormats } = sabr.start({
       ...(video
         // SABR no longer serves video alone: video + the smallest audio, the audio part is thrown away.
-        ? { enabledTrackTypes: EnabledTrackTypes.VIDEO_AND_AUDIO, videoFormat: pickVideo(maxHeight), audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' } }
+        ? { enabledTrackTypes: EnabledTrackTypes.VIDEO_AND_AUDIO, videoFormat: pickVideo(maxHeight, av1), audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' } }
         : { enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY, audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' } }),
       isPostLiveDvr: false,
       ...(snapshot ? { snapshot } : { startTimeMs }),
     });
     if (!meta) {
       const fmt = video ? selectedFormats?.videoFormat : selectedFormats?.audioFormat;
-      meta = { mime: fmt?.mimeType || (video ? 'video/mp4' : 'audio/mp4; codecs="mp4a.40.2"'), durationMs: Number(fmt?.approxDurationMs) || durationMsTotal, height: fmt?.height || 0, fps: fmt?.fps || 0 };
+      meta = { mime: fmt?.mimeType || (video ? 'video/mp4' : 'audio/mp4; codecs="mp4a.40.2"'), durationMs: Number(fmt?.approxDurationMs) || durationMsTotal, height: fmt?.height || 0, fps: fmt?.fps || 0, av1: video && isAv1(fmt) };
       onMeta?.(meta);
     }
     const other = video ? audioStream : videoStream;

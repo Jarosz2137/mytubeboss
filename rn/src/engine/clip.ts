@@ -3,14 +3,14 @@
 // blocks). The finished ones are kept, the last 3.
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { clipHeight, clipPrefs, noteSpeed, type ClipQuality } from '../store/clipPrefs';
+import { clipHeight, clipPrefs, noteSpeed, wantAv1, type ClipQuality } from '../store/clipPrefs';
 import { record } from '../store/log';
 import { sabrVideoChunks } from '../yt/yt.js';
 import { mp4Parts } from './mp4Parts';
 
 export type Reel = { uri: string; /** seconds it can be played to; Infinity = the whole clip */ until: number };
 export type Feed = {
-  /** Seconds ready so far. */ until: number; done: boolean; err: string; bytes: number; height: number;
+  /** Seconds ready so far. */ until: number; done: boolean; err: string; bytes: number; height: number; av1: boolean;
   take: () => Reel | null; close: () => void;
 };
 const files = () => { try { return new Directory(Paths.cache).list().filter((x): x is File => x instanceof File && /^video-/.test(x.name)); } catch { return []; } };
@@ -18,19 +18,19 @@ const drop = (f: File) => { try { if (f.exists) f.delete(); } catch { /* */ } };
 let serial = 0;
 
 export function openClip(vid: string, q?: ClipQuality): Feed {
-  const max = clipHeight(q);
+  const max = clipHeight(q), av1 = wantAv1(), tag = av1 ? '-av1' : '';
   // One already here? A quality picked by hand means exactly that one; on Auto a better one will do.
-  for (const h of [1080, 720, 480, 360].filter((x) => ((q ?? clipPrefs().q) === 'auto' ? x >= max : x === max))) {
-    const f = new File(Paths.cache, `video-${vid}-${h}.mp4`);
-    if (f.exists && (f.size ?? 0) > 100000) return { until: Infinity, done: true, err: '', bytes: f.size ?? 0, height: h, take: () => ({ uri: f.uri, until: Infinity }), close: () => {} };
+  for (const h of [1440, 1080, 720, 480, 360].filter((x) => ((q ?? clipPrefs().q) === 'auto' ? x >= max : x === max))) {
+    const f = new File(Paths.cache, `video-${vid}-${h}${tag}.mp4`);
+    if (f.exists && (f.size ?? 0) > 100000) return { until: Infinity, done: true, err: '', bytes: f.size ?? 0, height: h, av1, take: () => ({ uri: f.uri, until: Infinity }), close: () => {} };
   }
-  const key = `video-${vid}-${max}`, run = ++serial;
+  const key = `video-${vid}-${max}${tag}`, run = ++serial;
   for (const f of files()) if (!f.name.startsWith(key) && /\.(part|cut)/.test(f.name)) drop(f); // left by an earlier run
   const part = new File(Paths.cache, `${key}.${run}.part`), whole = new File(Paths.cache, `${key}.mp4`);
   const ctrl = new AbortController(), copies: File[] = [];
   let closed = false;
   const feed: Feed = {
-    until: 0, done: false, err: '', bytes: 0, height: 0,
+    until: 0, done: false, err: '', bytes: 0, height: 0, av1: false,
     take() {
       if (feed.done) return { uri: whole.uri, until: Infinity };
       if (!feed.until) return null;
@@ -52,8 +52,8 @@ export function openClip(vid: string, q?: ClipQuality): Feed {
       try {
         const parts = mp4Parts((u8) => h.writeBytesSync(u8));
         const r: any = await sabrVideoChunks(vid, {
-          maxHeight: max,
-          onMeta: (m: any) => { feed.height = m.height || 0; },
+          maxHeight: max, av1,
+          onMeta: (m: any) => { feed.height = m.height || 0; feed.av1 = !!m.av1; },
           onChunk: (u8: Uint8Array) => { parts.push(u8); feed.until = parts.until; if (!firstAt && parts.until > 0) firstAt = Date.now() - t0; },
           onProgress: (b: number) => { feed.bytes = b; },
         }, client, ctrl.signal);
@@ -66,8 +66,8 @@ export function openClip(vid: string, q?: ClipQuality): Feed {
         part.moveSync(whole);
         feed.done = true;
         noteSpeed(r.bytes, r.netMs);
-        record(`[video] ${vid} ${size} B ${r.height || '?'}p${r.fps || ''} (max ${max}) SABR ${client}, playable after ${firstAt} ms, whole after ${Date.now() - t0} ms`);
-        files().filter((x) => /-\d+\.mp4$/.test(x.name) && x.name !== `${key}.mp4`).sort((a, b) => (b.modificationTime || 0) - (a.modificationTime || 0)).slice(2).forEach(drop);
+        record(`[video] ${vid} ${size} B ${r.height || '?'}p${r.fps || ''} ${r.av1 ? 'AV1' : 'H.264'} (max ${max}) SABR ${client}, playable after ${firstAt} ms, whole after ${Date.now() - t0} ms`);
+        files().filter((x) => /-\d+(-av1)?\.mp4$/.test(x.name) && x.name !== `${key}.mp4`).sort((a, b) => (b.modificationTime || 0) - (a.modificationTime || 0)).slice(2).forEach(drop);
         return;
       } catch (e: any) {
         try { h.close(); } catch { /* */ }

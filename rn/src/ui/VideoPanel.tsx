@@ -14,7 +14,7 @@ import { openClip, type Feed, type Reel } from '../engine/clip';
 import { downloadTrack } from '../engine/download';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
-import { useClipPrefs } from '../store/clipPrefs';
+import { av1Failed, useClipPrefs, wantAv1 } from '../store/clipPrefs';
 import { record } from '../store/log';
 import { FullIcon, FullVideo } from './FullVideo';
 import { tap } from './haptics';
@@ -39,7 +39,7 @@ export function VideoPanel({ id, isVideo, isSong, artwork, visible = true, art }
   const [wait, setWait] = useState(''); // what is still missing: shown over the picture
   const [none, setNone] = useState(noClip.has(id));
   const [full, setFull] = useState(false);
-  const { q, fill } = useClipPrefs();
+  const { q, fill, noAv1 } = useClipPrefs();
   // The players of the clip, the newest last. A longer piece of the file is a new player: it lies invisible on top
   // of the old one until its first frame, so the change can't be seen.
   const [views, setViews] = useState<View_[]>([]);
@@ -68,7 +68,7 @@ export function VideoPanel({ id, isVideo, isSong, artwork, visible = true, art }
     const f = openClip(vid, q);
     setErr(''); setFeed(f);
     return () => { f.close(); setFeed(null); };
-  }, [vid, q]);
+  }, [vid, q, noAv1]);
 
   const on = views.some((v) => v.uri === shown);
   const picture = err
@@ -187,11 +187,23 @@ function Clip({ src, feed, trackId, visible, shown, onPlayer, onWait, onError, o
   // The newer piece is on screen: the one under it goes.
   useEffect(() => { setReels((l) => { const i = l.findIndex((r) => r.uri === shown); return i > 0 ? l.slice(i) : l; }); }, [shown]);
   const failed = useCallback((r: Reel, why: string) => {
+    // The new format first: without it everything is fetched again in the old one.
+    const f = reelsNow.current.find((x) => x.uri === r.uri)?.from;
+    if (f?.av1 && wantAv1()) { setReels((l) => l.filter((x) => x.uri !== r.uri)); av1Failed(why); return; }
+    if (f?.av1) { setReels((l) => l.filter((x) => x.uri !== r.uri)); return; }
     if (r.until === Infinity) { onError(why); return; }
     partsPlay = false;
     record(`[video] a piece up to ${r.until.toFixed(1)} s does not play (${why}): whole clips from now on`, true);
     setReels((l) => l.filter((x) => x.uri !== r.uri));
   }, [onError]);
+
+  // A format the phone can't decode may also just stay black, without an error.
+  const newest = reels[reels.length - 1];
+  useEffect(() => {
+    if (!newest?.from.av1 || shown === newest.uri) return;
+    const i = setTimeout(() => failed(newest, 'no picture in 7 s'), 7000);
+    return () => clearTimeout(i);
+  }, [newest, shown, failed]);
 
   return <>{live && reels.map((r) => <Picture key={r.uri} reel={r} onPlayer={onPlayer} onError={failed} onStill={onStill} />)}</>;
 }
