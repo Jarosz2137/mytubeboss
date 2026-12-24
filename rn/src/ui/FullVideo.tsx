@@ -54,11 +54,14 @@ function Controls({ onClose, height }: { onClose: () => void; height: number }) 
   useEffect(() => { if (!on || !s.playing || menu || hold) return; const t = setTimeout(() => setOn(false), 3200); return () => clearTimeout(t); }, [on, touched, menu, hold, s.playing]);
   const act = (f: () => void) => () => { tap(); setTouched((n) => n + 1); f(); };
   const shadow = { textShadowColor: 'rgba(0,0,0,.6)', textShadowRadius: 6 };
-  if (!on) return <Pressable onPress={() => setOn(true)} accessibilityLabel="Pokaż sterowanie" style={{ position: 'absolute', inset: 0 }} />;
+  const toggle = () => { if (!on) setOn(true); else if (menu) setMenu(false); else setOn(false); };
   return (
-    <Pressable onPress={() => { if (menu) setMenu(false); else setOn(false); }} accessibilityLabel="Ukryj sterowanie" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,.42)', paddingHorizontal: side, paddingVertical: 18, justifyContent: 'space-between' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-        <View style={{ flex: 1 }}>
+    <>
+    {on && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,.42)' }} />}
+    <Taps onTap={toggle} label={on ? 'Ukryj sterowanie' : 'Pokaż sterowanie'} />
+    {on && <View pointerEvents="box-none" style={{ position: 'absolute', inset: 0, paddingHorizontal: side, paddingVertical: 18, justifyContent: 'space-between' }}>
+      <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+        <View pointerEvents="none" style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ color: '#fff', fontSize: 18, fontWeight: '800', ...shadow }}>{s.t?.title}</Text>
           <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,.75)', fontSize: 14, marginTop: 2, ...shadow }}>{s.t?.artist}</Text>
         </View>
@@ -70,7 +73,7 @@ function Controls({ onClose, height }: { onClose: () => void; height: number }) 
             </>}
         <Pressable hitSlop={14} onPress={() => { tap(); onClose(); }} accessibilityLabel="Zamknij pełny ekran" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><FullIcon out size={24} color="#fff" /></Pressable>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 56 }}>
+      <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 56 }}>
         <Pressable hitSlop={16} onPress={act(() => void player.previous())} accessibilityLabel="Poprzedni"><PrevIcon size={38} color="#fff" /></Pressable>
         <Pressable hitSlop={16} onPress={act(() => void player.toggle())} accessibilityLabel={s.playing ? 'Pauza' : 'Graj'} style={{ width: 54, height: 54, alignItems: 'center', justifyContent: 'center' }}>
           {s.loading ? <ActivityIndicator color="#fff" size="large" /> : <PlayPause playing={s.playing} color="#fff" size={52} />}
@@ -78,7 +81,55 @@ function Controls({ onClose, height }: { onClose: () => void; height: number }) 
         <Pressable hitSlop={16} onPress={act(() => void player.next())} accessibilityLabel="Następny"><NextIcon size={38} color="#fff" /></Pressable>
       </View>
       <Bar onHold={setHold} />
-    </Pressable>
+    </View>}
+    </>
+  );
+}
+
+const STEP = 5;
+/** The picture itself: one tap shows or hides the controls; two on a side jump 5 s that way, and every further one 5 s
+ *  more. The song moves once, after the last tap. */
+function Taps({ onTap, label }: { onTap: () => void; label: string }) {
+  const [jump, setJump] = useState(0); // seconds so far, for the bubble
+  const g = useRef({ dir: 0, at: 0, sum: 0, from: 0 }).current;
+  const single = useRef<ReturnType<typeof setTimeout> | null>(null), go = useRef<ReturnType<typeof setTimeout> | null>(null), hide = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tapNow = useRef(onTap);
+  tapNow.current = onTap;
+  useEffect(() => () => { for (const t of [single, go, hide]) if (t.current) clearTimeout(t.current); }, []);
+  const hit = (dir: number) => () => {
+    const now = Date.now(), again = g.dir === dir && now - g.at < (g.sum ? 700 : 320);
+    if (single.current) { clearTimeout(single.current); single.current = null; }
+    if (!again) {
+      g.dir = dir; g.at = now; g.sum = 0;
+      single.current = setTimeout(() => { single.current = null; tapNow.current(); }, 320); // unless a second one comes
+      return;
+    }
+    const st = player.getState();
+    if (!st.duration) return;
+    g.at = now;
+    if (!g.sum) g.from = st.position;
+    const to = Math.max(0, Math.min(st.duration - 1, g.from + g.sum + dir * STEP));
+    g.sum += dir * STEP;
+    tap(); setJump(g.sum);
+    if (go.current) clearTimeout(go.current);
+    go.current = setTimeout(() => { go.current = null; void player.seek(to); }, 260);
+    if (hide.current) clearTimeout(hide.current);
+    hide.current = setTimeout(() => { g.sum = 0; setJump(0); }, 750);
+  };
+  const zone = { position: 'absolute' as const, top: 0, bottom: 0 };
+  return (
+    <>
+      <Pressable onPress={hit(-1)} accessibilityLabel={`${label}. Dwa stuknięcia: ${STEP} sekund wstecz`} style={{ ...zone, left: 0, width: '36%' }} />
+      <Pressable onPress={() => { if (single.current) { clearTimeout(single.current); single.current = null; } onTap(); }} accessibilityLabel={label} style={{ ...zone, left: '36%', width: '28%' }} />
+      <Pressable onPress={hit(1)} accessibilityLabel={`${label}. Dwa stuknięcia: ${STEP} sekund do przodu`} style={{ ...zone, right: 0, width: '36%' }} />
+      {!!jump && (
+        <View pointerEvents="none" style={{ ...zone, width: '36%', alignItems: 'center', justifyContent: 'center', ...(jump > 0 ? { right: 0 } : { left: 0 }) }}>
+          <View style={{ paddingVertical: 10, paddingHorizontal: 18, borderRadius: 16, backgroundColor: 'rgba(0,0,0,.65)' }}>
+            <Text style={{ color: '#fff', fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{jump > 0 ? `+${jump} s  »` : `«  −${-jump} s`}</Text>
+          </View>
+        </View>
+      )}
+    </>
   );
 }
 
