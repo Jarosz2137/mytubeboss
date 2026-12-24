@@ -41,12 +41,14 @@ export function FullVideo({ onClose, height, best, children }: { onClose: () => 
   );
 }
 
-function Controls({ onClose, height, best }: { onClose: () => void; height: number; best: number }) {
+function Controls({ onClose, height, best: known }: { onClose: () => void; height: number; best: number }) {
   useKeepAwake('full-video');
   const s = usePlayer((st) => ({ t: st.queue[st.index], playing: st.playing, loading: st.loading }));
   const ins = useSafeAreaInsets();
   const side = Math.max(24, ins.top, ins.bottom); // on its side, the notch is on the left
   const { q, fill } = useClipPrefs();
+  // Asked for more than it got: this is all the clip has. Qualities above it are not offered.
+  const best = known || (q !== 'auto' && height && q > height + 8 ? height : 0);
   const [menu, setMenu] = useState(false);
   const [hold, setHold] = useState(false); // the bar is under the finger
   const [on, setOn] = useState(true);
@@ -68,7 +70,7 @@ function Controls({ onClose, height, best }: { onClose: () => void; height: numb
         {menu
           ? QUALITIES.filter(([v], i) => v === 'auto' || !best || v <= best + 8 || (i > 0 && Number(QUALITIES[i - 1][0]) < best - 8)).map(([v, name], _, list) => <Chip key={String(v)} text={name} on={v === q || (q !== 'auto' && q > Number(list[list.length - 1][0]) && v === list[list.length - 1][0])} onPress={act(() => { setMenu(false); if (v !== q) setClipPrefs({ q: v }); })} />)
           : <>
-              <Chip text={`${q === 'auto' ? 'Auto' : 'Jakość'}${height ? ` · ${height}p${q !== 'auto' && best && q > best + 8 ? ' (max klipu)' : ''}` : ''}`} onPress={act(() => setMenu(true))} />
+              <Chip text={`${q === 'auto' ? 'Auto' : 'Jakość'}${height ? ` · ${height}p` : ''}`} onPress={act(() => setMenu(true))} />
               <Chip text={fill ? 'Cały kadr' : 'Rozciągnij'} onPress={act(() => setClipPrefs({ fill: !fill }))} />
             </>}
         <Pressable hitSlop={14} onPress={() => { tap(); onClose(); }} accessibilityLabel="Zamknij pełny ekran" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><FullIcon out size={24} color="#fff" /></Pressable>

@@ -4,6 +4,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
 import { clipHeight, clipPrefs, noteSpeed, wantAv1, type ClipQuality } from '../store/clipPrefs';
+import { jsonFile } from '../store/jsonFile';
 import { record } from '../store/log';
 import { sabrVideoChunks } from '../yt/yt.js';
 import { mp4Parts } from './mp4Parts';
@@ -16,9 +17,14 @@ export type Feed = {
 const files = () => { try { return new Directory(Paths.cache).list().filter((x): x is File => x instanceof File && /^video-/.test(x.name)); } catch { return []; } };
 const drop = (f: File) => { try { if (f.exists) f.delete(); } catch { /* */ } };
 let serial = 0;
-/** The best quality of a clip that plays here, once it was looked up (this run of the app). */
-const best = new Map<string, number>();
-export const clipBest = (vid: string) => best.get(vid) || 0;
+/** The best quality of a clip that plays here, once it was looked up. Kept on disk: a clip already downloaded isn't looked up again. */
+const best = jsonFile<Record<string, number>>('clip-best.json', {});
+export const clipBest = (vid: string) => best.get()[vid] || 0;
+function keepBest(vid: string, p: number) {
+  if (!p || best.get()[vid] === p) return;
+  const all = Object.entries(best.get()).filter(([k]) => k !== vid).slice(-200);
+  best.set(Object.fromEntries([...all, [vid, p]]));
+}
 
 export function openClip(vid: string, q?: ClipQuality): Feed {
   const max = clipHeight(q), av1 = wantAv1(), tag = av1 ? '-av1' : '';
@@ -56,7 +62,7 @@ export function openClip(vid: string, q?: ClipQuality): Feed {
         const parts = mp4Parts((u8) => h.writeBytesSync(u8));
         const r: any = await sabrVideoChunks(vid, {
           maxHeight: max, av1,
-          onMeta: (m: any) => { feed.av1 = !!m.av1; if (m.best) best.set(vid, m.best); },
+          onMeta: (m: any) => { feed.av1 = !!m.av1; keepBest(vid, m.best); },
           onChunk: (u8: Uint8Array) => { parts.push(u8); feed.until = parts.until; if (!firstAt && parts.until > 0) firstAt = Date.now() - t0; },
           onProgress: (b: number) => { feed.bytes = b; },
         }, client, ctrl.signal);
