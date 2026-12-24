@@ -59,7 +59,7 @@ function energyIn(c: Curves | null) {
 /** null = not analysed yet (results from before 23.12 have no energy: taken from the curves while they exist). */
 export function energyOf(id: string): number | null { const r = store.get()[id]; return r ? r.energy ?? energyIn(curves(id)) : null; }
 // Analyse the current track once it is loaded (only if its bytes are still in the engine).
-let last = '', beatWas = false;
+let last = '', beatWas = false, soon: ReturnType<typeof setTimeout> | undefined;
 // Turning Beat on analyses the current track at once (if it wasn't yet).
 player.subscribe((s) => {
   if (s.beat && !beatWas) { const t = s.queue[s.index]; if (t && !s.loading) void analyse(t.id); }
@@ -69,8 +69,11 @@ player.subscribe((s) => {
   const t = s.queue[s.index];
   if (!t || s.loading || t.id === last) return;
   last = t.id;
-  // Like Boss: analysis only with Beat on (and then right away). Beat off = no analysis at all.
+  clearTimeout(soon);
+  // Beat on: right away. Beat off: a moment later (a skipped song costs nothing), because the Drop key and the
+  // transitions need it too. Left to the transitions alone it came after 12 s, so the first song had no drop for 15 s.
   if (s.beat) void analyse(t.id);
+  else soon = setTimeout(() => { if (player.current()?.id === t.id) void analyse(t.id); }, 800);
 });
 export const SECTION_LABEL: Record<string, string> = { intro: 'Spokojny początek', build: 'Narastanie', peak: 'Wysoka energia', break: 'Wyciszenie', outro: 'Spokojne zakończenie', steady: 'Stabilna energia' };
 export const SECTION_COLOR: Record<string, string> = { intro: '#6b8298', build: '#e8ac69', peak: '#d8a0f4', break: '#5d9caa', outro: '#6b8298', steady: '#8c8d9f' };
