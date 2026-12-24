@@ -9,7 +9,7 @@ import { ActivityIndicator, Animated, Easing, FlatList, Modal, Pressable, Text, 
 import { Marquee, MarqueeGroup, OnTop, setCovered } from './Marquee';
 import { AppState } from 'react-native';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
-import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { Easing as REasing, runOnJS, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 
@@ -169,6 +169,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   const at = useSharedValue(slot), goal = useSharedValue(slot), from = useSharedValue(0);
   const big = useRef(new Animated.Value(s.playing ? 1 : 0)).current;
   const sway = useRef(new Animated.Value(0)).current;
+  const bob = useRef(new Animated.Value(0)).current;
   const k = useKick();
   useEffect(() => { k.start(); return k.stop; }, []);
   useEffect(() => { Animated.spring(big, { toValue: s.playing ? 1 : 0, useNativeDriver: true, damping: 14, stiffness: 120 }).start(); }, [s.playing]);
@@ -178,6 +179,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   useEffect(() => {
     if (animOff) { // off for good (Spanko, profiler): the cover settles straight instead of freezing tilted
       Animated.timing(sway, { toValue: 0, duration: 600, useNativeDriver: true }).start();
+      Animated.timing(bob, { toValue: 0, duration: 600, useNativeDriver: true }).start();
       return;
     }
     if (!s.playing) return;
@@ -186,24 +188,22 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
       Animated.timing(sway, { toValue: 1, duration: 3000 * slowT, easing: ease, useNativeDriver: true }),
       Animated.timing(sway, { toValue: -1, duration: 6000 * slowT, easing: ease, useNativeDriver: true }),
       Animated.timing(sway, { toValue: 0, duration: 3000 * slowT, easing: ease, useNativeDriver: true })]));
-    a.start();
-    return () => a.stop();
+    const b = Animated.loop(Animated.sequence([Animated.timing(bob, { toValue: 1, duration: 3750 * slowT, easing: ease, useNativeDriver: true }), Animated.timing(bob, { toValue: 0, duration: 3750 * slowT, easing: ease, useNativeDriver: true })]));
+    a.start(); b.start();
+    return () => { a.stop(); b.stop(); };
   }, [s.playing, animOff, pace]);
   // Boss .np-strip .np-cover: 82% of the strip width (70% paused); height only caps it on short screens.
   const base = Math.min(width * .82, height * .86);
   const step = width * .51;
-  // The strip has weight: it leans back as it sets off, tips forward when it brakes, runs a little past the middle
-  // and rocks until it settles. In Spanko it just glides over.
-  const calm = isQuiet(), rock = useSharedValue(0);
+  // The strip has weight: it runs a little past the middle and brakes, and the cover there eases into its sway.
+  // In Spanko it just glides over.
+  const calm = isQuiet();
   const roll = (to: number, velocity = 0) => {
     'worklet';
-    const dir = Math.sign(to - at.value);
     goal.value = to;
     if (calm) { at.value = withTiming(to, { duration: 480, easing: REasing.inOut(REasing.cubic) }); return; }
     at.value = withSpring(to, { damping: 15, stiffness: 125, mass: 1, velocity });
-    rock.value = withSequence(withTiming(dir * 2, { duration: 130 }), withTiming(-dir * 4.5, { duration: 210, easing: REasing.out(REasing.quad) }), withSpring(0, { damping: 4.5, stiffness: 75, mass: 1 }));
   };
-  const rocking = useAnimatedStyle(() => ({ transform: [{ rotate: `${rock.value}deg` }] }));
   // After a swipe the strip is already on its way when the player changes the song. If the song did not change
   // after all (nothing to play next), the strip goes back to the one that plays.
   const swiped = useRef(0), settle = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -276,25 +276,17 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   });
   const gestures = useCompetingGestures(grab, pan, twice);
   if (!t || !slots.current) return null;
+  const motion = { sway, bob, big, held, pull, pulse: isOff('art') ? null : pulse };
   return (
     <GestureDetector gesture={gestures}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <Reanimated.View style={[{ transformOrigin: 'bottom' }, rocking]}>
-        {/* Sway, pulse and the hold move the whole strip: on the middle cover alone they jumped to the next one at each switch */}
-        <Animated.View renderToHardwareTextureAndroid style={{ width, height: base, alignItems: 'center', justifyContent: 'center', transform: [
-          { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
-          { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
-          { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
-          { translateY: Animated.multiply(held, pull.interpolate({ inputRange: [-1, 1], outputRange: [-46, 46] })) },
-          { scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, .93] }) },
-          { scale: isOff('art') ? 1 : pulse }] }}>
+        <View style={{ width, height: base, alignItems: 'center', justifyContent: 'center' }}>
           {covers(slots.current, s.wraps).map((c) => {
             const d = c.slot - slot;
-            return <CoverTile key={c.key} uri={c.track.artworkUrl} slot={c.slot} at={at} size={base} step={step} near={Math.abs(d) < 2} dark={isQuiet()}
+            return <CoverTile key={c.key} uri={c.track.artworkUrl} slot={c.slot} at={at} main={!d} motion={motion} size={base} step={step} near={Math.abs(d) < 2} dark={isQuiet()}
               glow={!d && !isQuiet() && !isOff('anim') ? c1 : undefined} onPress={Math.abs(d) === 1 ? () => press(d) : undefined} />;
           })}
-        </Animated.View>
-        </Reanimated.View>
+        </View>
         <SlowTag grabbed={grabbed} />
       </View>
     </GestureDetector>
