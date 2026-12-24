@@ -9,7 +9,7 @@ import { ActivityIndicator, Animated, Easing, FlatList, Modal, Pressable, Text, 
 import { Marquee, MarqueeGroup, OnTop, setCovered } from './Marquee';
 import { AppState } from 'react-native';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
-import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 
@@ -31,7 +31,8 @@ import { NextIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
 import { dropFlash, pulse, useKick } from './kick';
 import { Lyrics } from './Lyrics';
 import { Grain, NpBackdrop } from './NpBackdrop';
-import { Reflection } from './Reflection';
+import { CoverTile } from './CoverTile';
+import { covers, place, type Slots } from './coverSlots';
 import { RouteButton } from './RouteButton';
 import { Scene, weatherFits } from './Scene';
 import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
@@ -158,12 +159,16 @@ function Scrubber({ drop }: { drop?: number | null }) {
 // swipe runs on the native UI thread (gesture handler + Reanimated) like the card drag.
 function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: string }) {
   countRender('ArtStrip');
-  const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing, sliding: st.sliding }));
-  const t = s.queue[s.index], prev = s.queue[s.index - 1], nxt = s.queue[s.index + 1];
-  const x = useSharedValue(0);
+  const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing, sliding: st.sliding, wraps: st.repeat === 'all' }));
+  const t = s.queue[s.index];
+  const slots = useRef<Slots | null>(null);
+  slots.current = place(slots.current, s.queue, s.index, s.wraps);
+  const slot = slots.current?.slot ?? 0;
+  const [, redraw] = useState(0);
+  // `at`: which slot is in the middle now (in between while moving); `goal`: where it is heading.
+  const at = useSharedValue(slot), goal = useSharedValue(slot), from = useSharedValue(0);
   const big = useRef(new Animated.Value(s.playing ? 1 : 0)).current;
   const sway = useRef(new Animated.Value(0)).current;
-  const bob = useRef(new Animated.Value(0)).current;
   const k = useKick();
   useEffect(() => { k.start(); return k.stop; }, []);
   useEffect(() => { Animated.spring(big, { toValue: s.playing ? 1 : 0, useNativeDriver: true, damping: 14, stiffness: 120 }).start(); }, [s.playing]);
@@ -173,7 +178,6 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   useEffect(() => {
     if (animOff) { // off for good (Spanko, profiler): the cover settles straight instead of freezing tilted
       Animated.timing(sway, { toValue: 0, duration: 600, useNativeDriver: true }).start();
-      Animated.timing(bob, { toValue: 0, duration: 600, useNativeDriver: true }).start();
       return;
     }
     if (!s.playing) return;
@@ -182,31 +186,52 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
       Animated.timing(sway, { toValue: 1, duration: 3000 * slowT, easing: ease, useNativeDriver: true }),
       Animated.timing(sway, { toValue: -1, duration: 6000 * slowT, easing: ease, useNativeDriver: true }),
       Animated.timing(sway, { toValue: 0, duration: 3000 * slowT, easing: ease, useNativeDriver: true })]));
-    const b = Animated.loop(Animated.sequence([Animated.timing(bob, { toValue: 1, duration: 3750 * slowT, easing: ease, useNativeDriver: true }), Animated.timing(bob, { toValue: 0, duration: 3750 * slowT, easing: ease, useNativeDriver: true })]));
-    a.start(); b.start();
-    return () => { a.stop(); b.stop(); };
+    a.start();
+    return () => a.stop();
   }, [s.playing, animOff, pace]);
   // Boss .np-strip .np-cover: 82% of the strip width (70% paused); height only caps it on short screens.
   const base = Math.min(width * .82, height * .86);
   const step = width * .51;
-  // The new track's cover takes the centre once it is current (no flash of the old one).
-  useEffect(() => { x.value = 0; }, [t?.id]);
+  const roll = (to: number, ms = 380) => { goal.value = to; at.value = withTiming(to, { duration: ms, easing: REasing.inOut(REasing.cubic) }); };
+  // After a swipe the strip is already on its way when the player changes the song. If the song did not change
+  // after all (nothing to play next), the strip goes back to the one that plays.
+  const swiped = useRef(0), settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleSoon = () => {
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(() => { const now = slots.current?.slot ?? 0; if (goal.value !== now) roll(now); }, 600);
+  };
+  useEffect(() => () => { if (settle.current) clearTimeout(settle.current); }, []);
+  const drawn = useRef(slot);
+  useEffect(() => {
+    if (drawn.current === slot) return;
+    drawn.current = slot;
+    if (Date.now() - swiped.current < 400) settleSoon(); else if (goal.value !== slot) roll(slot);
+    if (!slots.current?.ghost) return;
+    const id = setTimeout(() => { if (slots.current?.ghost) { slots.current = { ...slots.current, ghost: null }; redraw((n) => n + 1); } }, 500);
+    return () => clearTimeout(id);
+  }, [slot]); // eslint-disable-line react-hooks/exhaustive-deps
   // A transition hands over: the same slide as a swipe, on its own.
-  useEffect(() => { if (s.sliding) x.value = withTiming(-step, { duration: 500 }); }, [s.sliding]); // eslint-disable-line react-hooks/exhaustive-deps
-  const go = (dir: number) => { tap(); void (dir < 0 ? player.next() : player.previous()); };
-  const hasNext = !!nxt;
+  useEffect(() => { if (s.sliding) roll(slot + 1, 500); else settleSoon(); }, [s.sliding]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A swipe shows the previous cover, so it plays that song (the button first goes back to the start of this one).
+  const go = (dir: number) => { swiped.current = Date.now(); tap(); settleSoon(); void (dir > 0 ? player.next() : player.jump(player.getState().index - 1)); };
+  const press = (dir: number) => { roll(slot + dir, 320); go(dir); };
+  const hasNext = s.index + 1 < s.queue.length || (s.wraps && s.queue.length > 1), hasPrev = s.index > 0;
   const pan = usePanGesture({
     activeOffsetX: [-8, 8],
     failOffsetY: [-8, 8],
-    onUpdate: (e) => { 'worklet'; x.value = e.translationX; },
+    onActivate: () => { 'worklet'; from.value = at.value; },
+    onUpdate: (e) => {
+      'worklet';
+      const v = from.value - e.translationX / step, over = v - goal.value;
+      // Past the first or the last song the strip gives way only a little.
+      at.value = (over > 0 && !hasNext) || (over < 0 && !hasPrev) ? goal.value + over * .25 : v;
+    },
     onDeactivate: (e) => {
       'worklet';
-      const dx = e.translationX;
-      const ok = (Math.abs(dx) > 70 || Math.abs(e.velocityX) > 600) && (dx > 0 || hasNext);
-      if (ok) {
-        const dir = dx < 0 ? -1 : 1;
-        x.value = withTiming(dir * step, { duration: 240 }, (done) => { if (done) runOnJS(go)(dir); });
-      } else x.value = withSpring(0, { damping: 12, stiffness: 180 });
+      const dx = e.translationX, dir = dx < 0 ? 1 : -1;
+      const ok = !e.canceled && (Math.abs(dx) > 70 || Math.abs(e.velocityX) > 600) && (dir > 0 ? hasNext : hasPrev);
+      if (ok) { goal.value += dir; runOnJS(go)(dir); }
+      at.value = withSpring(goal.value, { damping: 26, stiffness: 190, mass: 1, velocity: -e.velocityX / step });
     },
   });
   // Slowed / nightcore: hold the cover, then drag it down (slower) or up (faster). The hold comes first, so a
@@ -239,51 +264,24 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
     onActivate: () => { if (getFx().slow) { tap(true); setSlow(0, true, .9); } },
   });
   const gestures = useCompetingGestures(grab, pan, twice);
-  const coverMove = useAnimatedStyle(() => {
-    const sp = Math.min(1, Math.abs(x.value) / step);
-    return { transform: [{ translateX: x.value }, { scale: 1 - .34 * sp }] };
-  });
-  const sideStyle = (left: boolean) => useAnimatedStyle(() => {
-    const p = left ? Math.max(0, Math.min(1, x.value / step)) : Math.max(0, Math.min(1, -x.value / step));
-    return { opacity: .55 + .45 * p, zIndex: p > 0 ? 3 : 1,
-      transform: [{ perspective: 700 }, { rotateY: `${(left ? 28 : -28) * (1 - p)}deg` }, { scale: .82 + .7 * p }] };
-  });
-  const leftStyle = sideStyle(true), rightStyle = sideStyle(false);
-  if (!t) return null;
-  const side = width * .54;
-  // Spanko: a white cover would still light up the room. Black on top, not opacity: a see-through cover shows the side ones behind it
-  const shade = (r: number) => isQuiet() ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: r, backgroundColor: 'rgba(0,0,0,.5)' }} /> : null;
-  const sideCover = (tr: typeof t, left: boolean) => tr && (
-    <Reanimated.View style={[{ position: 'absolute', left: left ? -width * .32 : width * .74, width: side, ...sh('#000', .5, 20, 18) }, left ? leftStyle : rightStyle]}>
-      <Animated.View renderToHardwareTextureAndroid style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }] }}>
-        <Pressable onPress={() => go(left ? 1 : -1)}><Cover uri={tr.artworkUrl} size={side} radius={10} />{shade(10)}</Pressable>
-      </Animated.View>
-    </Reanimated.View>
-  );
+  if (!t || !slots.current) return null;
   return (
     <GestureDetector gesture={gestures}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        {sideCover(prev, true)}
-        {sideCover(nxt, false)}
-        <Reanimated.View style={[{ alignItems: 'center', zIndex: 2 }, coverMove]}>
-          <Animated.View renderToHardwareTextureAndroid style={{ alignItems: 'center', transform: [
-            { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
-            { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
-            { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
-            { translateY: Animated.multiply(held, pull.interpolate({ inputRange: [-1, 1], outputRange: [-46, 46] })) },
-            { scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, .93] }) },
-            { scale: isOff('art') ? 1 : pulse }] }}>
-            <View style={isQuiet() || isOff('anim') ? undefined : sh(c1, .55, 40, 0)}>
-              <View style={{ ...sh('#000', .7, 30, 30), borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
-                <Cover uri={t.artworkUrl} size={base} radius={12} />
-                {shade(12)}
-              </View>
-            </View>
-            {/* -webkit-box-reflect takes no layout space in Boss: the cover itself is centred, the
-                reflection hangs below it */}
-            <View style={{ position: 'absolute', top: base, left: 0 }} pointerEvents="none"><Reflection uri={t.artworkUrl} size={base} /></View>
-          </Animated.View>
-        </Reanimated.View>
+        {/* Sway, pulse and the hold move the whole strip: on the middle cover alone they jumped to the next one at each switch */}
+        <Animated.View renderToHardwareTextureAndroid style={{ width, height: base, alignItems: 'center', justifyContent: 'center', transform: [
+          { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
+          { rotate: sway.interpolate({ inputRange: [-1, 1], outputRange: ['-2.5deg', '2.5deg'] }) },
+          { scale: big.interpolate({ inputRange: [0, 1], outputRange: [70 / 82, 1] }) },
+          { translateY: Animated.multiply(held, pull.interpolate({ inputRange: [-1, 1], outputRange: [-46, 46] })) },
+          { scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, .93] }) },
+          { scale: isOff('art') ? 1 : pulse }] }}>
+          {covers(slots.current, s.wraps).map((c) => {
+            const d = c.slot - slot;
+            return <CoverTile key={c.key} uri={c.track.artworkUrl} slot={c.slot} at={at} size={base} step={step} near={Math.abs(d) < 2} dark={isQuiet()}
+              glow={!d && !isQuiet() && !isOff('anim') ? c1 : undefined} onPress={Math.abs(d) === 1 ? () => press(d) : undefined} />;
+          })}
+        </Animated.View>
         <SlowTag grabbed={grabbed} />
       </View>
     </GestureDetector>
