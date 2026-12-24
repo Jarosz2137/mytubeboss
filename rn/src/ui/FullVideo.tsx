@@ -2,8 +2,9 @@
 // on). A tap shows the controls for a moment. Stays open from song to song.
 import { useKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -30,12 +31,12 @@ export function FullVideo({ onClose, height, children }: { onClose: () => void; 
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} presentationStyle="overFullScreen" supportedOrientations={['portrait']} statusBarTranslucent>
       <StatusBar hidden />
-      <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
         <View style={{ position: 'absolute', width: long, height: short, left: (w - long) / 2, top: (h - short) / 2, overflow: 'hidden', transform: turn ? [{ rotate: '90deg' }] : [] }}>
           {children}
           <Controls onClose={onClose} height={height} />
         </View>
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -47,9 +48,10 @@ function Controls({ onClose, height }: { onClose: () => void; height: number }) 
   const side = Math.max(24, ins.top, ins.bottom); // on its side, the notch is on the left
   const { q, fill } = useClipPrefs();
   const [menu, setMenu] = useState(false);
+  const [hold, setHold] = useState(false); // the bar is under the finger
   const [on, setOn] = useState(true);
   const [touched, setTouched] = useState(0); // every use of a button keeps them up a little longer
-  useEffect(() => { if (!on || !s.playing || menu) return; const t = setTimeout(() => setOn(false), 3200); return () => clearTimeout(t); }, [on, touched, menu, s.playing]);
+  useEffect(() => { if (!on || !s.playing || menu || hold) return; const t = setTimeout(() => setOn(false), 3200); return () => clearTimeout(t); }, [on, touched, menu, hold, s.playing]);
   const act = (f: () => void) => () => { tap(); setTouched((n) => n + 1); f(); };
   const shadow = { textShadowColor: 'rgba(0,0,0,.6)', textShadowRadius: 6 };
   if (!on) return <Pressable onPress={() => setOn(true)} accessibilityLabel="Pokaż sterowanie" style={{ position: 'absolute', inset: 0 }} />;
@@ -75,7 +77,7 @@ function Controls({ onClose, height }: { onClose: () => void; height: number }) 
         </Pressable>
         <Pressable hitSlop={16} onPress={act(() => void player.next())} accessibilityLabel="Następny"><NextIcon size={38} color="#fff" /></Pressable>
       </View>
-      <Bar onSeek={() => setTouched((n) => n + 1)} />
+      <Bar onHold={setHold} />
     </Pressable>
   );
 }
@@ -88,20 +90,60 @@ function Chip({ text, on, onPress }: { text: string; on?: boolean; onPress: () =
   );
 }
 
-function Bar({ onSeek }: { onSeek: () => void }) {
+// Drag it from anywhere (it moves by as much as the finger, no jump), or tap a spot to go there. Wide touch area,
+// and while it is held the time under the finger is shown big.
+function Bar({ onHold }: { onHold: (on: boolean) => void }) {
   const position = usePlayer((st) => Math.floor(st.position)), duration = usePlayer((st) => st.duration);
   const [w, setW] = useState(1);
-  const time = { color: 'rgba(255,255,255,.8)', fontSize: 13, fontVariant: ['tabular-nums' as const] };
+  const [drag, setDrag] = useState<number | null>(null);
+  const g = useRef({ x: 0, val: 0, now: 0, moved: false, on: false });
+  const max = duration || 1, clamp = (v: number) => Math.max(0, Math.min(max, v));
+  const end = (seek: boolean) => {
+    const c = g.current;
+    if (!c.on) return;
+    c.on = false;
+    onHold(false);
+    if (seek) { tap(c.moved); void player.seek(c.moved ? c.now : clamp((c.x / w) * max)); }
+    setDrag(null);
+  };
+  // `x` is measured along the bar itself. The translation is not: it is in the phone's upright axes, and the bar lies on its side.
+  const pan = usePanGesture({
+    disableReanimated: true, minDistance: 1,
+    onBegin: (e) => { const val = player.getState().position; g.current = { x: e.x, val, now: val, moved: false, on: duration > 0 }; if (duration > 0) onHold(true); },
+    onUpdate: (e) => {
+      const c = g.current, dx = e.x - c.x;
+      if (!c.on || (!c.moved && Math.abs(dx) < 4)) return;
+      if (!c.moved) { c.moved = true; tap(); }
+      c.now = clamp(c.val + (dx / w) * max);
+      setDrag(c.now);
+    },
+    onDeactivate: (e) => end(!e.canceled),
+    onFinalize: () => end(true), // a tap never activates the pan
+  });
+  const held = drag != null, val = drag ?? position, x = (val / max) * w;
+  const time = { color: held ? '#fff' : 'rgba(255,255,255,.8)', fontSize: 13, fontVariant: ['tabular-nums' as const], minWidth: 38 };
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-      <Text style={time}>{fmt(position)}</Text>
-      <Pressable onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel={`Pozycja ${fmt(position)} z ${fmt(duration)}`} style={{ flex: 1, height: 36, justifyContent: 'center' }}
-        onPress={(e) => { if (!duration) return; tap(); onSeek(); void player.seek(Math.max(0, Math.min(1, e.nativeEvent.locationX / w)) * duration); }}>
-        <View pointerEvents="none" style={{ height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.28)', overflow: 'hidden' }}>
-          <Animated.View style={{ height: '100%', width: w, backgroundColor: '#fff', transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-w / 2, 0] }) }, { scaleX: progress }] }} />
+    // Takes the touch, so that a tap here doesn't also hide the controls.
+    <View onStartShouldSetResponder={() => true} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Text style={time}>{fmt(val)}</Text>
+      <GestureDetector gesture={pan}>
+        <View collapsable={false} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityRole="adjustable" accessibilityLabel={`Pozycja ${fmt(val)} z ${fmt(duration)}`} style={{ flex: 1, height: 52, justifyContent: 'center' }}>
+          <View pointerEvents="none" style={{ height: held ? 10 : 5, borderRadius: 5, backgroundColor: 'rgba(255,255,255,.28)', overflow: 'hidden' }}>
+            {held
+              ? <View style={{ height: '100%', width: x, backgroundColor: '#fff' }} />
+              : <Animated.View style={{ height: '100%', width: w, backgroundColor: '#fff', transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-w / 2, 0] }) }, { scaleX: progress }] }} />}
+          </View>
+          {held
+            ? <>
+                <View pointerEvents="none" style={{ position: 'absolute', left: x - 11, width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff' }} />
+                <View pointerEvents="none" style={{ position: 'absolute', bottom: 50, left: Math.max(0, Math.min(w - 84, x - 42)), width: 84, alignItems: 'center', paddingVertical: 5, borderRadius: 11, backgroundColor: 'rgba(0,0,0,.7)' }}>
+                  <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{fmt(val)}</Text>
+                </View>
+              </>
+            : <Animated.View pointerEvents="none" style={{ position: 'absolute', left: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: '#fff', transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, w] }) }] }} />}
         </View>
-      </Pressable>
-      <Text style={time}>{fmt(duration)}</Text>
+      </GestureDetector>
+      <Text style={[time, { textAlign: 'right' }]}>{fmt(duration)}</Text>
     </View>
   );
 }
