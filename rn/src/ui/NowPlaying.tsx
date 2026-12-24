@@ -9,7 +9,7 @@ import { ActivityIndicator, Animated, Easing, FlatList, Modal, Pressable, Text, 
 import { Marquee, MarqueeGroup, OnTop, setCovered } from './Marquee';
 import { AppState } from 'react-native';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
-import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 
@@ -192,7 +192,18 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   // Boss .np-strip .np-cover: 82% of the strip width (70% paused); height only caps it on short screens.
   const base = Math.min(width * .82, height * .86);
   const step = width * .51;
-  const roll = (to: number, ms = 380) => { goal.value = to; at.value = withTiming(to, { duration: ms, easing: REasing.inOut(REasing.cubic) }); };
+  // The strip has weight: it leans back as it sets off, tips forward when it brakes, runs a little past the middle
+  // and rocks until it settles. In Spanko it just glides over.
+  const calm = isQuiet(), rock = useSharedValue(0);
+  const roll = (to: number, velocity = 0) => {
+    'worklet';
+    const dir = Math.sign(to - at.value);
+    goal.value = to;
+    if (calm) { at.value = withTiming(to, { duration: 480, easing: REasing.inOut(REasing.cubic) }); return; }
+    at.value = withSpring(to, { damping: 15, stiffness: 125, mass: 1, velocity });
+    rock.value = withSequence(withTiming(dir * 2, { duration: 130 }), withTiming(-dir * 4.5, { duration: 210, easing: REasing.out(REasing.quad) }), withSpring(0, { damping: 4.5, stiffness: 75, mass: 1 }));
+  };
+  const rocking = useAnimatedStyle(() => ({ transform: [{ rotate: `${rock.value}deg` }] }));
   // After a swipe the strip is already on its way when the player changes the song. If the song did not change
   // after all (nothing to play next), the strip goes back to the one that plays.
   const swiped = useRef(0), settle = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -211,10 +222,10 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
     return () => clearTimeout(id);
   }, [slot]); // eslint-disable-line react-hooks/exhaustive-deps
   // A transition hands over: the same slide as a swipe, on its own.
-  useEffect(() => { if (s.sliding) roll(slot + 1, 500); else settleSoon(); }, [s.sliding]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (s.sliding) roll(slot + 1); else settleSoon(); }, [s.sliding]); // eslint-disable-line react-hooks/exhaustive-deps
   // A swipe shows the previous cover, so it plays that song (the button first goes back to the start of this one).
   const go = (dir: number) => { swiped.current = Date.now(); tap(); settleSoon(); void (dir > 0 ? player.next() : player.jump(player.getState().index - 1)); };
-  const press = (dir: number) => { roll(slot + dir, 320); go(dir); };
+  const press = (dir: number) => { roll(slot + dir); go(dir); };
   const hasNext = s.index + 1 < s.queue.length || (s.wraps && s.queue.length > 1), hasPrev = s.index > 0;
   const pan = usePanGesture({
     activeOffsetX: [-8, 8],
@@ -230,8 +241,8 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
       'worklet';
       const dx = e.translationX, dir = dx < 0 ? 1 : -1;
       const ok = !e.canceled && (Math.abs(dx) > 70 || Math.abs(e.velocityX) > 600) && (dir > 0 ? hasNext : hasPrev);
-      if (ok) { goal.value += dir; runOnJS(go)(dir); }
-      at.value = withSpring(goal.value, { damping: 26, stiffness: 190, mass: 1, velocity: -e.velocityX / step });
+      if (ok) { roll(goal.value + dir, Math.max(-6, Math.min(6, -e.velocityX / step))); runOnJS(go)(dir); }
+      else at.value = withSpring(goal.value, { damping: 18, stiffness: 180, mass: 1 });
     },
   });
   // Slowed / nightcore: hold the cover, then drag it down (slower) or up (faster). The hold comes first, so a
@@ -268,6 +279,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   return (
     <GestureDetector gesture={gestures}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <Reanimated.View style={[{ transformOrigin: 'bottom' }, rocking]}>
         {/* Sway, pulse and the hold move the whole strip: on the middle cover alone they jumped to the next one at each switch */}
         <Animated.View renderToHardwareTextureAndroid style={{ width, height: base, alignItems: 'center', justifyContent: 'center', transform: [
           { translateY: sway.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, -10, -6] }) },
@@ -282,6 +294,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
               glow={!d && !isQuiet() && !isOff('anim') ? c1 : undefined} onPress={Math.abs(d) === 1 ? () => press(d) : undefined} />;
           })}
         </Animated.View>
+        </Reanimated.View>
         <SlowTag grabbed={grabbed} />
       </View>
     </GestureDetector>
