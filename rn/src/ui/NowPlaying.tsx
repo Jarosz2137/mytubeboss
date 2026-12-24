@@ -250,7 +250,12 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
       const dx = e.translationX, dir = dx < 0 ? 1 : -1;
       const ok = !e.canceled && (Math.abs(dx) > 70 || Math.abs(e.velocityX) > 600) && (dir > 0 ? hasNext : hasPrev);
       if (ok) { roll(goal.value + dir, Math.max(-6, Math.min(6, -e.velocityX / step))); runOnJS(go)(dir); }
-      else at.value = withSpring(goal.value, { damping: 18, stiffness: 180, mass: 1 });
+      else {
+        // Only nudged: back to the middle, past it and swinging, more the further it was pulled.
+        const off = (goal.value - at.value) * step;
+        at.value = withSpring(goal.value, { damping: 19, stiffness: 125, mass: 1 });
+        if (!calm && Math.abs(off) > 3) swingOut(-Math.sign(off) * Math.min(width * .065, 6 + Math.abs(off) * .3), 380);
+      }
     },
   });
   // Slowed / nightcore: hold the cover, then drag it down (slower) or up (faster). The hold comes first, so a
