@@ -3,8 +3,9 @@
 // One download per track at a time, and the player cancels everything except the current track on skip.
 import { Directory, File, Paths } from 'expo-file-system';
 
+import { noteSpeed } from '../store/clipPrefs';
 import { profJob } from '../store/prof';
-import { audioSource, sabrAudioChunks, sabrVideoChunks } from '../yt/yt.js';
+import { audioSource, sabrAudioChunks } from '../yt/yt.js';
 
 // Whole-track PCM copies from older builds (~30 MB each): playback now re-wraps instead, so they go.
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
@@ -48,7 +49,7 @@ export function downloadTrack(id: string, onProgress?: (bytes: number) => void):
       const h = part.open();
       try {
         const r = await sabrAudioChunks(id, { onChunk: (u8: Uint8Array) => h.writeBytes(u8), onProgress: tell }, client, ctrl.signal);
-        mime = r.mime || mime; how = 'SABR ' + client;
+        mime = r.mime || mime; how = 'SABR ' + client; noteSpeed(r.bytes, r.netMs);
       } catch (e: any) {
         if (ctrl.signal.aborted) { try { h.close(); } catch { /* */ } clean(); throw e; }
         errs.push(client + ': ' + String(e?.message || e).slice(0, 100));
@@ -88,43 +89,4 @@ export function cancelOthers(keep: string[]) {
     j.ctrl.abort();
     console.info('[download] cancelled', id);
   }
-}
-
-// Music video picture (video track only) for the Teledysk tab, into video-<id>.mp4. The last 3 are kept.
-const videoJobs = new Map<string, Promise<string>>();
-export function downloadVideo(id: string, onProgress?: (bytes: number) => void): Promise<string> {
-  const f = new File(Paths.cache, `video-${id}.mp4`);
-  if (f.exists && (f.size ?? 0) > 100000) return Promise.resolve(f.uri);
-  const running = videoJobs.get(id);
-  if (running) return running;
-  const job = (async () => {
-    const part = new File(Paths.cache, `video-${id}.part`);
-    const errs: string[] = [];
-    for (const client of ['WEB', 'MWEB'] as const) {
-      try { if (part.exists) part.delete(); } catch { /* */ }
-      part.create();
-      const h = part.open();
-      try {
-        const t0 = Date.now();
-        const r: any = await sabrVideoChunks(id, { onChunk: (u8: Uint8Array) => h.writeBytes(u8), onProgress }, client);
-        h.close();
-        if ((part.size ?? 0) < 100000) throw new Error(`za mały plik (${part.size} B)`);
-        if (f.exists) f.delete();
-        part.move(f);
-        console.info('[video]', id, part.size, 'B', `${r?.height || '?'}p${r?.fps || ''}`, 'SABR', client, Date.now() - t0, 'ms');
-        try {
-          const old = new Directory(Paths.cache).list().filter((x): x is File => x instanceof File && /^video-.*\.mp4$/.test(x.name) && x.name !== f.name);
-          old.sort((a, b) => (b.modificationTime || 0) - (a.modificationTime || 0)).slice(2).forEach((x) => x.delete());
-        } catch { /* */ }
-        return f.uri;
-      } catch (e: any) {
-        try { h.close(); } catch { /* */ }
-        errs.push(client + ': ' + String(e?.message || e).slice(0, 120));
-      }
-    }
-    try { if (part.exists) part.delete(); } catch { /* */ }
-    throw new Error('teledysk: ' + errs.join(' | '));
-  })().finally(() => videoJobs.delete(id));
-  videoJobs.set(id, job);
-  return job;
 }

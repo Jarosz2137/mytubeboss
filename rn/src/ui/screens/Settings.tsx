@@ -1,6 +1,7 @@
 // Ustawienia: the modes (what each does), graphics quality, diagnostics. Opened from the home header and Library.
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 
+import { QUALITIES, setClipPrefs, useClipPrefs } from '../../store/clipPrefs';
 import { hasFx, slowLabel } from '../../store/fx';
 import { setMode, useModes } from '../../store/modes';
 import { setQuality, useQuality, type QualitySetting } from '../../store/quality';
@@ -53,7 +54,7 @@ const MIX = {
   cut: 'Nigdy się nie nakładają, następny wchodzi na uderzeniu.',
 };
 export function Settings() {
-  const m = useModes(), q = useQuality();
+  const m = useModes(), q = useQuality(), clip = useClipPrefs();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 170 }}>
       <BackBar />
@@ -77,6 +78,10 @@ export function Settings() {
           {m.mix.how !== 'cut' && <Pick label="Jak długo razem" value={m.mix.beats} options={[[8, 'Krótko'], [16, 'Normalnie'], [32, 'Długo']]} onChange={(beats) => setMode('mix', { beats })} />}
         </Group>
       </>}
+      <Group title="Teledysk" about={clip.q === 'auto' ? 'Jakość dobiera się do tego, jak szybki masz teraz net.' : 'Jakość ustawiona na stałe. Na słabym necie klip może się zacinać.'}>
+        <Pick label="Jakość" value={clip.q} options={QUALITIES} onChange={(v) => setClipPrefs({ q: v })} />
+        <Row label="Na pełnym ekranie bez czarnych pasków" value={clip.fill} onChange={(fill) => setClipPrefs({ fill })} />
+      </Group>
       <Group title="Grafika" about={q.setting === 'auto' ? 'Dobiera się do telefonu i schodzi niżej, gdy się grzeje.' : 'Ustawiona na stałe.'}>
         <Pick<QualitySetting> label="Jakość" value={q.setting} options={[['auto', 'Auto'], ['high', 'Wysoka'], ['medium', 'Średnia'], ['low', 'Niska']]} onChange={(v) => setQuality(v)} />
       </Group>

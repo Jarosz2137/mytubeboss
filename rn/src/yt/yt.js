@@ -850,14 +850,15 @@ export const sabrAudioChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChu
 // and the direct-URL clients are refused now), the video track kept (H.264 MP4 up to 720p). The sound stays
 // with the audio engine.
 export const sabrVideoChunks = (id, cbs = {}, client = 'WEB', signal) => sabrChunks(id, cbs, client, signal, true);
-const pickVideo = (formats) => {
-  const ok = formats.filter((f) => /video\/mp4/.test(f.mimeType || '') && /avc1/.test(f.mimeType || '') && (f.height || 0) <= 720);
-  const pool = ok.length ? ok : formats.filter((f) => /video\/mp4/.test(f.mimeType || ''));
-  // 30 fps over 60 (half the decode work and file size for a small panel), then the tallest, then the leanest.
+const pickVideo = (max) => (formats) => {
+  const mp4 = formats.filter((f) => /video\/mp4/.test(f.mimeType || '') && /avc1/.test(f.mimeType || ''));
+  const ok = mp4.filter((f) => (f.height || 0) <= max);
+  const pool = ok.length ? ok : mp4.length ? mp4.sort((a, b) => (a.height || 0) - (b.height || 0)).slice(0, 1) : formats.filter((f) => /video\/mp4/.test(f.mimeType || ''));
+  // The tallest, then 30 fps over 60, then the best bitrate. (30 fps first gave 480p on every 60 fps clip.)
   const fps = (f) => ((f.fps || 30) > 30 ? 1 : 0);
-  return pool.sort((a, b) => fps(a) - fps(b) || (b.height || 0) - (a.height || 0) || (a.bitrate || 0) - (b.bitrate || 0))[0];
+  return pool.sort((a, b) => (b.height || 0) - (a.height || 0) || fps(a) - fps(b) || (b.bitrate || 0) - (a.bitrate || 0))[0];
 };
-async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WEB', signal, video = false) {
+async function sabrChunks(id, { onMeta, onChunk, onProgress, maxHeight = 720 } = {}, client = 'WEB', signal, video = false) {
   const check = () => checkAbort(signal);
   check();
   // Where the time of a download went, one log line each: our network (net) or YouTube telling us to wait
@@ -906,9 +907,9 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     t.reqs++; t.backoff += Number(live?.nextRequestPolicy?.backoffTimeMs) || 0;
     // A request that hangs (dead edge server, lost connection) used to wait for the system timeout,
     // 30+ s per track. Give it 10 s, then fail like a timeout (not an abort, so SABR retries on its
-    // fallback server instead of stopping).
+    // fallback server instead of stopping). A clip's answers are megabytes: on a slow net one takes longer than that.
     let timer;
-    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { t.timeouts++; rej(new Error('The request timed out (10 s).')); ctl.abort(); }, 10000); });
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { t.timeouts++; rej(new Error('The request timed out.')); ctl.abort(); }, video ? 30000 : 10000); });
     let r, buf;
     try {
       [r, buf] = await Promise.race([
@@ -956,7 +957,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     const { audioStream, videoStream, selectedFormats } = sabr.start({
       ...(video
         // SABR no longer serves video alone: video + the smallest audio, the audio part is thrown away.
-        ? { enabledTrackTypes: EnabledTrackTypes.VIDEO_AND_AUDIO, videoFormat: pickVideo, audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' } }
+        ? { enabledTrackTypes: EnabledTrackTypes.VIDEO_AND_AUDIO, videoFormat: pickVideo(maxHeight), audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' } }
         : { enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY, audioPreferences: { container: 'mp4', preferredAudioCodec: 'aac', quality: 'AUDIO_QUALITY_MEDIUM' } }),
       isPostLiveDvr: false,
       ...(snapshot ? { snapshot } : { startTimeMs }),
@@ -977,7 +978,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     // Attestation wall: stop early, resume in a new session from a snapshot of what we have.
     const watchdog = setInterval(() => {
       const idle = Date.now() - lastChunk;
-      if ((pending && idle > 5000) || idle > 12000) {
+      if ((pending && idle > (video ? 9000 : 5000)) || idle > (video ? 33000 : 12000)) {
         cut = true; clearInterval(watchdog);
         try { const tracks = sabr.trackCollection?.snapshot?.() || []; if (tracks.length) snap = { playerTimeMs: bufferedMs, tracks }; } catch (e) { console.warn('[SABR] snapshot failed', e?.message); }
         Promise.resolve(sabr.abort()).catch(() => {});
@@ -1033,7 +1034,7 @@ async function sabrChunks(id, { onMeta, onChunk, onProgress } = {}, client = 'WE
     cfg = { serverAbrStreamingUrl: next.serverAbrStreamingUrl, videoPlaybackUstreamerConfig: next.videoPlaybackUstreamerConfig };
   } } catch (e) { report('failed'); throw e; }
   report('done');
-  return { ...meta, bytes };
+  return { ...meta, bytes, netMs: t.net };
 }
 
 export async function streamUrl(id, mode, client) {
