@@ -10,7 +10,7 @@ import { downloadTrack } from '../engine/download';
 import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
 import { downloadInfo, isDownloaded, pinDownload, removeDownload } from '../store/downloads';
-import { SECTION_COLOR, SECTION_LABEL, beatInfo, sectionAt } from '../store/beat';
+import { SECTION_COLOR, SECTION_LABEL, fillTempo, setTempo, useBeat, sectionAt } from '../store/beat';
 import { readHistory } from '../store/history';
 import * as playerState from '../player/player';
 import { addToLocal, createLocal, removeFromLocal, useLocalLists } from '../store/local';
@@ -106,7 +106,21 @@ function TrackMenu({ r, close, c1 }: { r: Req; close: () => void; c1: string }) 
 }
 
 function BeatDetails({ id }: { id: string }) {
-  const b = beatInfo(id);
+  const b = useBeat(id);
+  const [fix, setFix] = useState(false), [taps, setTaps] = useState<number[]>([]);
+  useEffect(() => { fillTempo(id); }, [id]);
+  const tap = () => {
+    const now = Date.now(), t = taps.length && now - taps[taps.length - 1] < 2000 ? [...taps, now].slice(-13) : [now];
+    setTaps(t);
+    if (t.length < 5) return;
+    let v = 60000 / ((t[t.length - 1] - t[0]) / (t.length - 1)); while (v < 75) v *= 2; while (v > 200) v /= 2;
+    setTempo(id, v, true);
+  };
+  const chip = (label: string, on: () => void, down = false) => (
+    <Pressable key={label} {...(down ? { onPressIn: on } : { onPress: on })} style={({ pressed }) => ({ flex: down ? 1.6 : 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: pressed ? '#3a3a44' : '#26262d' })}>
+      <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>{label}</Text>
+    </Pressable>
+  );
   const st = playerState.getState();
   const playing = st.queue[st.index]?.id === id;
   const active = playing ? sectionAt(b, st.position) : null;
@@ -115,8 +129,21 @@ function BeatDetails({ id }: { id: string }) {
     <View style={{ width: '100%', gap: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,.08)', paddingTop: 10 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={{ color: C.sub, fontSize: 10, fontWeight: '800', letterSpacing: 1.6 }}>BEAT / STRUKTURA</Text>
-        <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>{b?.bpm ? `${Math.round(b.bpm)} BPM` : 'BPM —'}</Text>
+        <Pressable onPress={() => setFix(!fix)} hitSlop={14} disabled={!b} accessibilityLabel="Popraw tempo">
+          <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>{b?.bpm ? `${Math.round(b.bpm)} BPM` : 'BPM —'}{b ? <Text style={{ color: C.sub }}>{fix ? '  ▴' : '  ▾'}</Text> : null}</Text>
+        </Pressable>
       </View>
+      {!!b?.parts && <Text style={{ color: C.sub, fontSize: 11.5, textAlign: 'right' }}>Zmienia tempo: {b.parts.join(' → ')}</Text>}
+      {fix && b && (
+        <View style={{ gap: 6 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {!!b.bpm && b.bpm >= 80 && chip('÷ 2', () => setTempo(id, b.bpm! / 2))}
+            {!!b.bpm && b.bpm <= 105 && chip('× 2', () => setTempo(id, b.bpm! * 2))}
+            {chip(taps.length && taps.length < 5 ? `Jeszcze ${5 - taps.length}` : 'Wystukaj', tap, true)}
+          </View>
+          <Text style={{ color: C.dim, fontSize: 10.5 }}>Stukaj w rytm, minimum 5 razy. Twoje tempo zostaje na stałe.</Text>
+        </View>
+      )}
       {p ? (
         <>
           <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden' }}>

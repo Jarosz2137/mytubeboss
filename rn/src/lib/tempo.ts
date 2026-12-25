@@ -2,7 +2,9 @@
 // so a broken beat, a quiet verse or no bass there left a song without a tempo. This one takes the whole song and all
 // eight bands: every start of a sound counts, whatever plays it.
 const HZ = 50;
-export function tempoOf(c: { env: Uint8Array; bands: Uint8Array[] }): number | null {
+type Song = { env: Uint8Array; bands: Uint8Array[] };
+/** `slowed`: half time is the right reading there. `near`: a tempo tapped by hand, only made exact here. */
+export function tempoOf(c: Song, how: { slowed?: boolean; near?: number } = {}): number | null {
   const n = Math.min(c.env.length, ...c.bands.map((b) => b.length));
   if (n < HZ * 15) return null;
   // Starts of sounds: rises only, each band against its own usual rise.
@@ -40,6 +42,29 @@ export function tempoOf(c: { env: Uint8Array; bands: Uint8Array[] }): number | n
     all.push({ bpm, s: s * (1 - .12 * Math.abs(Math.log2(bpm / 125))) }); // of half and double, the more usual one
   }
   const top = all.reduce((a, b) => (b.s > a.s ? b : a)), mid = [...all].sort((a, b) => a.s - b.s)[all.length >> 1].s;
+  if (how.near) {
+    const by = all.filter((a) => Math.abs(a.bpm / how.near! - 1) < .04).sort((a, b) => b.s - a.s)[0];
+    return by && by.s > .035 && by.s - mid > .03 ? Math.round(by.bpm * 10) / 10 : how.near;
+  }
   if (top.s < .035 || top.s - mid < .03) return null; // no pulse at all: rain, a cappella, ambient
+  // Trap, rage, phonk, hardbass are written at 150-174, and their snare on every third beat reads as half of that.
+  if (top.bpm < 87.5 && !how.slowed) {
+    const twice = all.filter((a) => Math.abs(a.bpm / top.bpm / 2 - 1) < .01).sort((a, b) => b.s - a.s)[0];
+    if (twice && twice.s > top.s * .55) return Math.round(twice.bpm * 10) / 10;
+  }
   return Math.round(top.bpm * 10) / 10;
+}
+/** Tempos of a song that changes it on the way, in the order they come; null when it keeps one. Half and double are
+ *  the same tempo here. A tempo counts when it holds for at least two neighbouring windows (some 30 s). */
+export function tempoChanges(c: Song, how: { slowed?: boolean } = {}): number[] | null {
+  const n = Math.min(c.env.length, ...c.bands.map((b) => b.length)), W = HZ * 20, H = HZ * 10;
+  const got: (number | null)[] = [];
+  for (let i = 0; i + W <= n; i += H) got.push(tempoOf({ env: c.env.subarray(i, i + W), bands: c.bands.map((b) => b.subarray(i, i + W)) }, how));
+  const same = (a: number, b: number) => [.5, 1, 2, 2 / 3, 1.5, .75, 4 / 3].some((k) => Math.abs(a * k / b - 1) < .03);
+  const out: number[] = [];
+  for (let i = 1; i < got.length; i++) {
+    const a = got[i - 1], b = got[i];
+    if (a && b && Math.abs(a / b - 1) < .015 && !out.some((o) => same(o, b))) out.push(b);
+  }
+  return out.length > 1 ? out.map(Math.round) : null;
 }
