@@ -533,7 +533,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                   {s.repeat !== 'off' && <View style={{ position: 'absolute', bottom: 4, width: 13, height: 2, borderRadius: 1, backgroundColor: '#fff' }} />}
                 </Pressable>
               </View>
-              {s.mode === 'audio' && <View style={{ marginTop: 6 }}><DiscoveryLink accent={accent} onPress={() => { tap(); openDiscovery(t, true); }} /></View>}
+              {s.mode === 'audio' && !live && <View style={{ marginTop: 6 }}><DiscoveryLink accent={accent} onPress={() => { tap(); openDiscovery(t, true); }} /></View>}
             </>
           )}
         </View>
