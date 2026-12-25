@@ -83,7 +83,7 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean, again = 
     const { file } = await downloadTrack(t.id, (b) => { if (seq === loadSeq) set({ progress: b }); });
     noteDownload(t, file, state.queue.slice(Math.max(0, i - 1), i + 3).map((x) => x.id));
     if (seq !== loadSeq) return; // user skipped meanwhile
-    const duration = await DripAudio.load(file, { title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl });
+    const duration = await DripAudio.load(file, { title: t.title, artist: byline(t), album: t.album, artwork: t.artworkUrl });
     if (seq !== loadSeq) return;
     // Tuning in to the radio: the song is already playing somewhere in its middle.
     const at = enter?.id === t.id && duration - enter.at > 45 ? enter.at : 0;
@@ -158,7 +158,7 @@ function maybeCross(pos: number) {
   const { speed, how, ...o } = plan, seq = loadSeq;
   if (left < 0) o.seconds += left * 2; // starting late: the middle of the fade stays at the end of the song
   crossing = { id: next.id, from: cur.id, at: Math.max(plan.at, pos), seconds: o.seconds, speed, how };
-  DripAudio.crossTo(ready.file, { title: next.title, artist: next.artist, album: next.album, artwork: next.artworkUrl }, o)
+  DripAudio.crossTo(ready.file, { title: next.title, artist: byline(next), album: next.album, artwork: next.artworkUrl }, o)
     .catch(() => { crossFailed = seq; }) // 0 = paused or moved in the last moment: may be asked again
     .finally(() => { setTimeout(() => { crossing = null; }, 300); });
 }
@@ -196,6 +196,8 @@ function crossed(position: number) {
 }
 
 let failed = 0;
+/** Second line on the lock screen: on the radio with the station, which is why skipping does nothing there. */
+const byline = (t: Track) => [noArtist(t.artist) ? '' : t.artist, state.station].filter(Boolean).join(' · ');
 let enter: { id: string; at: number } | null = null;
 /** The song tapped is the one already on (or on its way in): it goes on where it is, only resumed when paused.
  *  Loading it again threw it back to its start, and with a few taps in a row made it wait as well. */
@@ -439,3 +441,7 @@ setInterval(() => {
   if (typeof state.sleep === 'number' && state.sleep && Date.now() >= state.sleep) { set({ sleep: 0 }); void DripAudio.pause(); }
   if (state.index >= state.queue.length - 2 && state.repeat === 'off') void extendRadio();
 }, 500);
+
+// The lock screen drops its skip buttons and the bar while the radio is on (needs the next IPA).
+let toldLive = false;
+subscribe((s) => { const on = !!s.station; if (on !== toldLive) { toldLive = on; try { DripAudio.setLive?.(on); } catch { /* */ } } });

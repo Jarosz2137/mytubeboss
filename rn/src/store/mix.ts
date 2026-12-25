@@ -21,15 +21,15 @@ export function soundEdges(c: Curves | null, duration: number) {
   while (a < n - 5 && !loud(a, 1)) a++;
   while (b > 5 && !loud(b, -1)) b--;
   // A song that fades out by itself is already gone for the ear a while before its last sound: `body` is where it
-  // is still properly there (2 s average), never more than 8 s before.
+  // is still properly there (2 s average), never more than 5 s before (more looked like the song was cut off).
   let body = b;
-  for (let i = b; i > Math.max(150, b - 8 * 50); i -= 10) {
+  for (let i = b; i > Math.max(150, b - 5 * 50); i -= 10) {
     let v = 0;
     for (let j = 0; j < 100; j += 5) v += e(Math.max(0, i - j));
     if (v / 20 > sum / k * .3) { body = i; break; }
   }
   // Never cuts more than this off: a long quiet intro is part of the song.
-  return { start: Math.max(0, Math.min(a / 50 - .05, 6)), end: Math.min(duration, Math.max(body / 50 + .1, duration - 16)), last: Math.min(duration, b / 50 + .1) };
+  return { start: Math.max(0, Math.min(a / 50 - .05, 6)), end: Math.min(duration, Math.max(body / 50 + .1, duration - 10)), last: Math.min(duration, b / 50 + .1) };
 }
 
 /** Beat grid around a place: exact period (s) and the time of one beat, or null when the pulse isn't clear there.
@@ -96,14 +96,15 @@ export function planMix(a: Curves | null, bpmA: number | null | undefined, end: 
   if (gb && first < start - .03) first += gb.period;
   first = Math.max(0, first);
   if (set.how === 'cut') return { at: end - .2 * speed, seconds: .4, startAt: first, tempo: 1, glide: 0, swapBass: 0, how: 'cut' };
-  // together: seconds both can be heard before the old one is over
+  // together: seconds both can be heard before the old one is over. The screen changes over at that end, so this is
+  // also what the new song's clock starts with: 8-10 s looked like its beginning was skipped.
   if (!ga || !gb) {
-    const together = { 8: 3, 16: 5, 32: 8 }[set.beats];
+    const together = { 8: 2.5, 16: 4, 32: 7 }[set.beats];
     return { at: end - together * speed, seconds: together * 2, startAt: first, tempo: 1, glide: 0, swapBass: 1, how: 'fade' };
   }
   const ratio = [1, 2, .5].map((k) => gb.period * k / ga.period).sort((x, y) => Math.abs(x - 1) - Math.abs(y - 1))[0];
   const fits = Math.abs(ratio - 1) < .1;
-  const most = { 8: 4.5, 16: 8, 32: 10 }[set.beats] * (fits ? 1 : .7);
+  const most = { 8: 3, 16: 5, 32: 9 }[set.beats] * (fits ? 1 : .7);
   let beats: number = set.beats;
   while (beats > 4 && beats * ga.period / speed > most) beats /= 2;
   let last = near(ga, end);

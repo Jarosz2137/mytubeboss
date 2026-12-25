@@ -32,6 +32,10 @@ declare class DripAudioModule extends NativeModule<DripAudioModuleEvents> {
   crossTo?(uri: string, meta: NowPlayingMeta, o: CrossPlan): Promise<number>;
   /** iOS (module 3+): one thud in the hand, 0..1. */
   thump?(intensity: number, sharpness: number): void;
+  /** iOS, from the IPA after 25.12.2026: thuds ahead of time, [seconds from now, intensity, sharpness]; an empty list calls off what waits. */
+  thumps?(hits: number[][]): void;
+  /** iOS, same IPA: radio. The lock screen says live and has only play and pause. */
+  setLive?(on: boolean): void;
   getLevels(): number[];
   listen(): Promise<{ status: string; phrase?: string }>;
   analyseBeat(path: string): Promise<{ drop: number | null; bpm: number | null; structure: { duration: number; sections: { kind: string; start: number; end: number }[] } | null; env: string; bands: string[] } | null>;

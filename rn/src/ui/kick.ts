@@ -26,13 +26,19 @@ let armed = true, lastThump = 0;
 // Thuds of an analysed song are known ahead: each tick hands the ones due before the next tick to a timer of their own.
 let plan: { id: string; env: Uint8Array; t: Thuds } | null = null, due = 0, seen = -1;
 const waiting = new Set<ReturnType<typeof setTimeout>>();
-const drop = () => { waiting.forEach(clearTimeout); waiting.clear(); seen = -1; };
+const drop = () => { waiting.forEach(clearTimeout); waiting.clear(); if (seen >= 0) try { DripAudio.thumps?.([]); } catch { /* */ } seen = -1; };
 const AHEAD = 75; // ms: two ticks, so a late tick skips nothing
 function thuds(id: string, env: Uint8Array, low: Uint8Array | undefined, pos: number) {
   if (plan?.id !== id || plan.env !== env) { drop(); plan = { id, env, t: thudsOf(env, low) }; }
   const { at, power, soft } = plan.t, speed = speedOf(getFx().slow) * (player.getState().rate || 1);
   if (seen < 0 || pos < seen - .05 || pos > seen + .4) { drop(); due = firstFrom(at, pos); } // start, seek, another song
   seen = pos;
+  if (DripAudio.thumps) { // the phone keeps the time itself, to the millisecond
+    const hits: number[][] = [];
+    for (; due < at.length && (at[due] - pos) / speed * 1000 < AHEAD; due++) { const w = (at[due] - pos) / speed; if (w > -.04) hits.push([Math.max(0, w), power[due], soft[due] ? .1 : .32]); }
+    if (hits.length) try { DripAudio.thumps(hits); } catch { /* */ }
+    return;
+  }
   for (; due < at.length && (at[due] - pos) / speed * 1000 < AHEAD; due++) {
     const wait = (at[due] - pos) / speed * 1000, i = due;
     if (wait < -40) continue; // too late to be felt as this hit
