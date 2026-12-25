@@ -31,3 +31,4 @@ Nie budować IPA z samej gałęzi `ipa-next` bez scalenia: IPA miałaby inny run
 
 - **Bas w łapie, wersja co do milisekundy** (`DripFx.swift`, `Thumper.plan`): napisane na `ipa-next`, nieskompilowane. JS już z tego korzysta, gdy jest (`thumps`, `rn/src/ui/kick.ts`).
 - **Ekran blokady przy radiu** (`DripAudioModule.swift`, `setLive`): „na żywo”, bez przewijania i strzałek. Napisane na `ipa-next`, nieskompilowane. JS już to woła, gdy jest (`rn/src/player/player.ts`).
+- **Licznik tempa** (`DripAudioModule.swift`, `grid`): słucha tylko basu z 32 s i często się myli albo oddaje pustkę. Tempo liczy teraz JS z całego numeru (`rn/src/lib/tempo.ts`); przy okazji następnej IPA przenieść to do Swifta albo usunąć `grid`.

@@ -7,11 +7,12 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { b64ToBytes } from '../engine/base64';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
+import { tempoOf } from '../lib/tempo';
 import { jsonFile } from './jsonFile';
 import { record } from './log';
 import { profJob } from './prof';
 
-export type BeatInfo = { drop: number | null; bpm: number | null; structure: { duration: number; sections: { kind: string; start: number; end: number }[] } | null; energy?: number };
+export type BeatInfo = { drop: number | null; bpm: number | null; structure: { duration: number; sections: { kind: string; start: number; end: number }[] } | null; energy?: number; asked?: number };
 // v2: results from before 6.12 were computed on partly-read files; analysed again.
 const store = jsonFile<Record<string, BeatInfo>>('beat2.json', {});
 const busy = new Set<string>();
@@ -20,6 +21,11 @@ export function useBeat(id?: string) {
   const [v, setV] = useState(store.get);
   useEffect(() => store.subscribe(setV), []);
   return id ? v[id] : undefined;
+}
+export function useBeatStore() {
+  const [v, setV] = useState(store.get);
+  useEffect(() => store.subscribe(setV), []);
+  return v;
 }
 export async function analyse(id: string) {
   // Curve files are pruned (80 newest) long before these results (400): without its curves a track fell
@@ -36,15 +42,36 @@ export async function analyse(id: string) {
       // silence, so the visuals stood still. Such a result isn't kept (the live meter stands in).
       const covered = env ? (env.length * 3) / 4 / 50 : 0;
       const dur = player.getState().queue.find((t) => t.id === id)?.durationSec || (player.current()?.id === id ? player.getState().duration : 0);
-      record(`[beat] ${id} ${covered.toFixed(0)}/${dur ? dur.toFixed(0) : '?'} s, drop ${r.drop ?? '-'}, bpm ${r.bpm ? Math.round(r.bpm) : '-'}`);
+      record(`[beat] ${id} ${covered.toFixed(0)}/${dur ? dur.toFixed(0) : '?'} s, drop ${r.drop ?? '-'}, native bpm ${r.bpm ? Math.round(r.bpm) : '-'}`);
       if (dur > 20 && covered < dur * .8) return;
       if (env && bands) saveCurves(id, env, bands);
-      const all = { ...store.get(), [id]: { ...r, energy: energyIn(curves(id)) ?? undefined } };
+      const all = { ...store.get(), [id]: withTempo({ ...r, energy: energyIn(curves(id)) ?? undefined }, curves(id)) };
       const keys = Object.keys(all);
       if (keys.length > 400) keys.slice(0, keys.length - 400).forEach((k) => delete all[k]);
       store.set(all);
     }
   } catch (e: any) { console.warn('[beat] analysis', id, e?.message); } finally { busy.delete(id); done(); }
+}
+/** The tempo is found from the whole song (lib/tempo.ts); the native counter, which hears only the bass of 32 s, stays
+ *  for songs where that finds nothing. It gave up often and took 140 for 111 and 155 for 77. `asked`: which version. */
+const ASKED = 1;
+function withTempo(b: BeatInfo, c: Curves | null): BeatInfo {
+  if (!c) return b;
+  const bpm = tempoOf(c);
+  return { ...b, bpm: bpm || b.bpm, asked: ASKED };
+}
+/** Songs analysed before this: the one asked for, or all whose curves are still on the phone. */
+export function fillTempo(id: string) {
+  const b = store.get()[id];
+  if (!b || b.asked === ASKED) return;
+  const c = curves(id);
+  if (c) store.set({ ...store.get(), [id]: withTempo(b, c) });
+}
+let filling = false;
+export async function fillTempos() {
+  if (filling) return;
+  filling = true;
+  try { for (const id of Object.keys(store.get())) { const b = store.get()[id]; if (b && b.asked !== ASKED && hasCurves(id)) { fillTempo(id); await new Promise((r) => setTimeout(r, 220)); } } } finally { filling = false; }
 }
 /** How full a track is, 0..1: mean level of its bands (each scaled to its own loudest moments, so a wall of sound
  *  is high and a sparse ballad low) and how busy the bass is. An estimate, good for comparing tracks. */
@@ -69,6 +96,7 @@ player.subscribe((s) => {
   const t = s.queue[s.index];
   if (!t || s.loading || t.id === last) return;
   last = t.id;
+  setTimeout(() => fillTempo(t.id), 1500);
   clearTimeout(soon);
   // Beat on: right away. Beat off: a moment later (a skipped song costs nothing), because the Drop key and the
   // transitions need it too. Left to the transitions alone it came after 12 s, so the first song had no drop for 15 s.
@@ -89,6 +117,7 @@ export function motionAt(b: BeatInfo | undefined, time: number) {
 // Per-track curves (50 Hz): bass-hit envelope + 8 bands, like Boss keeps for its frame loop.
 export type Curves = { env: Uint8Array; bands: Uint8Array[] };
 const dir = new Directory(Paths.document, 'beat2');
+const hasCurves = (id: string) => { try { return new File(dir, `${id}.json`).exists; } catch { return false; } };
 const mem = new Map<string, Curves>();
 function saveCurves(id: string, env: string, bands: string[]) {
   mem.set(id, { env: b64ToBytes(env), bands: bands.map(b64ToBytes) });

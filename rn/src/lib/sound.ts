@@ -17,7 +17,7 @@ export function soundDNA(rows: readonly Heard[], look: (id: string) => { bpm?: n
   for (const r of rows) {
     if (!r.qualified) continue;
     songs.add(r.id);
-    const l = r.bpm ? null : look(r.id), bpm = r.bpm || l?.bpm, en = r.en ?? l?.en ?? undefined;
+    const l = look(r.id), bpm = l?.bpm || r.bpm, // the newer count first en = r.en ?? l?.en ?? undefined;
     if (!bpm) continue;
     const x = { ...r, bpm, en, b: real(bpm) };
     list.push(x); one.set(r.id, x);

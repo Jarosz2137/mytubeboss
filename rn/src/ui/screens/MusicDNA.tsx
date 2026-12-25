@@ -9,7 +9,7 @@ import { MINE, STATIONS, stationOf } from '../../lib/genres';
 import { listens, mainArtist, noArtist } from '../../lib/listens';
 import { PARTS, soundDNA, type Heard } from '../../lib/sound';
 import * as player from '../../player/player';
-import { beatInfo, energyOf } from '../../store/beat';
+import { beatInfo, energyOf, fillTempos, useBeatStore } from '../../store/beat';
 import { OTHER, genreOfSong, learnGenres, tellGenre, unknownList, useGenres } from '../../store/genres';
 import { useHistory } from '../../store/history';
 import { BackBar } from '../BackBar';
@@ -87,10 +87,12 @@ function Genres({ rows, range }: { rows: readonly Heard[]; range: number }) {
 
 /** Tempo and energy of what was listened to, measured by Beat. */
 function SoundCode({ rows, range }: { rows: readonly Heard[]; range: number }) {
+  const beats = useBeatStore();
+  useEffect(() => { void fillTempos(); }, []);
   const s = useMemo(() => {
     const from = range ? Date.now() - range * 864e5 : 0;
     return soundDNA(listens(rows).filter((x) => x.at >= from), (id) => ({ bpm: beatInfo(id)?.bpm, en: energyOf(id) }));
-  }, [rows, range]);
+  }, [rows, range, beats]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!s) return null;
   const max = Math.max(...s.bins) || 1, top = s.bins.indexOf(max);
   const song = (label: string, x: Heard | null, n: string) => x && <RankRow key={label} rank="" rankColor={DNA} title={x.title} sub={label} thumb={x.thumb} n={n} onPress={() => void player.playQueue([rowTrack(x)], 0)} />;
