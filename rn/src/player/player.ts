@@ -382,8 +382,10 @@ setInterval(() => {
   // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update,
   // but read the position every 5 s for the listening history (it used to miss all background listening).
   if (AppState.currentState === 'active') { try { const p = hold ? enginePos() : settled(enginePos()); set({ position: p }); maybePrefetch(p); maybeCross(p); } catch { /* module missing */ } }
+  // The position is kept without telling anyone (nothing is drawn): left at its old value, the next change of anything
+  // else handed out a time from the start of the song, and the history took it for a new play.
   else if (++bgCount % 10 === 0 || (mixer && DripAudio.crossTo && ready.id)) {
-    try { const p = enginePos(); maybeCross(p); if (bgCount % 10 === 0) { maybePrefetch(p); bgSubs.forEach((f) => f(p)); } } catch { /* module missing */ }
+    try { const p = enginePos(); maybeCross(p); if (bgCount % 10 === 0) { state = { ...state, position: p }; maybePrefetch(p); bgSubs.forEach((f) => f(p)); } } catch { /* module missing */ }
   }
   if (typeof state.sleep === 'number' && state.sleep && Date.now() >= state.sleep) { set({ sleep: 0 }); void DripAudio.pause(); }
   if (state.index >= state.queue.length - 2 && state.repeat === 'off') void extendRadio();

@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react';
 
 import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
+import { getFx, speedOf } from './fx';
 import { jsonFile } from './jsonFile';
 
-export type HistoryRow = { id: string; title: string; subtitle: string; thumb: string; sec: number; at: number; session: string; qualified: boolean };
+export type HistoryRow = { id: string; title: string; subtitle: string; thumb: string; sec: number; at: number; session: string; qualified: boolean; dur?: number };
 const store = jsonFile<HistoryRow[]>('history_v2.json', []);
 export const readHistory = () => store.get();
 /** Songs really listened to (30 s+) on this phone, newest first, each once, without the given ids. */
@@ -49,9 +50,14 @@ function update(s: player.PlayerState) {
     cur = { row: { id: t.id, title: t.title, subtitle: t.artist, thumb: t.artworkUrl || '', sec: 0, at: now, session: now.toString(36) + t.id, qualified: false }, last: s.position, wall: now, saved: 0, was: playing };
     return;
   }
+  if (!cur.row.subtitle && t.artist) cur.row.subtitle = t.artist; // the artist was looked up after the start
+  if (s.duration > 0) cur.row.dur = Math.round(s.duration);
   if (cur.was) {
     const d = s.position - cur.last, elapsed = (now - cur.wall) / 1000;
-    if (d > 0 && d <= elapsed * 2 + .75) cur.row.sec += Math.min(d, elapsed * 2 + .25);
+    // Something else changed (the queue, a download): the time since the last known position is not lost.
+    if (playing && Math.abs(d) < .01) return;
+    // Minutes of listening, not of the song: slowed down it lasts longer.
+    if (d > 0 && d <= elapsed * 2 + .75) cur.row.sec += Math.min(d, elapsed * 2 + .25) / (speedOf(getFx().slow) * (s.rate || 1));
   }
   if (!playing || cur.row.sec - cur.saved >= 30) flush();
   cur.last = s.position; cur.wall = now; cur.was = playing;

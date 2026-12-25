@@ -1,8 +1,9 @@
 // Dripped: listening stats from the phone's own history (Boss WrappedView).
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
+import { listens, mainArtist, songKey, streakOf } from '../../lib/listens';
 import * as player from '../../player/player';
 import { useHistory } from '../../store/history';
 import { BackBar } from '../BackBar';
@@ -11,7 +12,8 @@ import { C } from '../theme';
 import { Chips, H2, HourBars, Kicker, RankRow, rowTrack } from './Stats';
 
 export function Dripped() {
-  const h = useHistory();
+  const rows = useHistory();
+  const h = useMemo(() => listens(rows), [rows]);
   const [range, setRange] = useState(30);
   const since = range ? Date.now() - range * 864e5 : 0;
   const list = h.filter((x) => x.at >= since);
@@ -21,12 +23,11 @@ export function Dripped() {
     for (const x of list) { const k = key(x); if (!k) continue; const e = m.get(k) || { n: 0, sec: 0, x }; e.n += x.qualified ? 1 : 0; e.sec += x.sec; m.set(k, e); }
     return [...m.values()].filter((e) => e.n > 0).sort((a, b) => b.sec - a.sec);
   };
-  const topTracks = by((x) => x.id).sort((a, b) => b.n - a.n || b.sec - a.sec).slice(0, 5);
-  const topArtists = by((x) => (x.subtitle || '').split(',')[0].trim()).slice(0, 5);
+  const topTracks = by(songKey).sort((a, b) => b.n - a.n || b.sec - a.sec).slice(0, 5);
+  const topArtists = by((x) => mainArtist(x.subtitle).toLocaleLowerCase()).slice(0, 5);
   const hours = new Array(24).fill(0); list.forEach((x) => { hours[new Date(x.at).getHours()] += x.sec; });
   const peak = hours.indexOf(Math.max(...hours));
-  const days = new Set(h.filter((x) => x.qualified).map((x) => new Date(x.at).toDateString()));
-  let streak = 0; for (const d = new Date(); days.has(d.toDateString()); d.setDate(d.getDate() - 1)) streak++;
+  const streak = streakOf(h);
   const vibe = peak < 5 ? 'Nocny drip' : peak < 11 ? 'Poranny rozruch' : peak < 17 ? 'Dzienna zmiana' : peak < 22 ? 'Wieczorny cruise' : 'Nocny drip';
   const stat = (b: string, s: string) => (
     <View style={{ flex: 1, borderRadius: 18, padding: 14, backgroundColor: 'rgba(255,255,255,.05)', borderWidth: .5, borderColor: 'rgba(255,255,255,.08)', gap: 4 }}>
@@ -64,7 +65,7 @@ export function Dripped() {
             </View>
             <H2>Top wykonawcy</H2>
             <View style={{ gap: 6 }}>
-              {topArtists.map((e, i) => <RankRow key={i} round rank={String(i + 1)} title={(e.x.subtitle || '').split(',')[0]} sub={`${Math.round(e.sec / 60)} min`} thumb={e.x.thumb} n={`${e.n}×`} />)}
+              {topArtists.map((e, i) => <RankRow key={i} round rank={String(i + 1)} title={mainArtist(e.x.subtitle)} sub={`${e.n}×`} thumb={e.x.thumb} n={`${Math.round(e.sec / 60)} min`} />)}
             </View>
             <H2>Kiedy słuchasz</H2>
             <HourBars hours={hours} peak={peak} />
