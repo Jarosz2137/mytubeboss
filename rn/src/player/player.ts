@@ -171,6 +171,8 @@ function dropHold() { hold?.timers.forEach(clearTimeout); hold = null; if (state
 /** The track being played by the engine (during a transition: already the next one). */
 export const sounding = () => (hold ? state.queue.find((x) => x.id === hold!.id) : undefined) || current();
 const enginePos = () => (hold ? Math.min(state.duration, hold.pos + (Date.now() - hold.at) / 1000 * hold.speed) : DripAudio.getPosition().position);
+/** Where the song on the screen is right now, asked from the engine. */
+export const position = () => enginePos();
 function takeOver() {
   const h = hold;
   if (!h) return;

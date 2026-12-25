@@ -2,6 +2,7 @@
 // into the middle of what is on. The first one is Radio Ty, made on the phone from the listening history and songs
 // YouTube puts next to it. Mixed by the ordinary transitions.
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import { engine } from '../engine/engine';
 import { listens, mainArtist, songKey } from '../lib/listens';
@@ -96,6 +97,25 @@ export async function tuneIn() {
     await player.playQueue(n.p.tracks.slice(n.on.index), 0, { station: RADIO_TY, at: n.on.at });
   } catch (e: any) { show({ busy: false, error: e?.message || String(e) }); }
 }
+// The clock follows what is really heard. Transitions end each song a few seconds early (and slowed ones run longer),
+// so after a while the clock was behind, and starting the app again went back to a song that had already been.
+let synced = '';
+function sync(force = false) {
+  const s = player.getState(), t = s.queue[s.index], p = store.get().ty;
+  if (s.station !== RADIO_TY) { synced = ''; return; }
+  if (!p || !t || s.loading || !s.playing || !(s.duration > 0) || (!force && synced === t.id)) return;
+  const i = p.tracks.findIndex((x) => x.id === t.id);
+  if (i < 0) return;
+  synced = t.id;
+  let pos = s.position;
+  if (force) try { pos = player.position(); } catch { /* */ }
+  const tracks = p.tracks.map((x, j) => (j === i ? { ...x, durationSec: Math.round(s.duration) } : x));
+  const before = tracks.slice(0, i).reduce((n, x) => n + len(x), 0);
+  store.set({ ...store.get(), ty: { tracks, started: Date.now() - Math.round((before + pos) * 1000) } }, true);
+}
+player.subscribe(() => sync());
+AppState.addEventListener('change', (a) => { if (a !== 'active') sync(true); });
+
 player.setStationMore(async (have) => {
   const more = await programme(have);
   const p = store.get().ty;
