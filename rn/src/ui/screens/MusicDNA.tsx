@@ -91,11 +91,11 @@ function SoundCode({ rows, range }: { rows: readonly Heard[]; range: number }) {
         <Text style={{ color: C.sub, fontSize: 14, fontWeight: '700' }}>BPM, Twoje średnie tempo</Text>
       </View>
       <Text style={{ color: '#fff', fontSize: 15, lineHeight: 21 }}>{s.line}</Text>
-      <View accessible accessibilityLabel={`Najwięcej słuchasz w tempie około ${Math.round(75 + (top + .5) * 9.375)} BPM`}>
+      <View accessible accessibilityLabel={`Najwięcej słuchasz w tempie około ${80 + top * 10} BPM`}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 64 }}>
           {s.bins.map((v, i) => <View key={i} style={{ flex: 1, height: `${Math.max(4, 100 * v / max)}%`, borderRadius: 4, backgroundColor: i === top ? DNA : 'rgba(255,255,255,.2)' }} />)}
         </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>{['75', '100', '125', '150 BPM'].map((l) => <Text key={l} style={{ color: 'rgba(255,255,255,.55)', fontSize: 11 }}>{l}</Text>)}</View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>{['75', '100', '125', '150', '175'].map((l) => <Text key={l} style={{ color: 'rgba(255,255,255,.55)', fontSize: 11 }}>{l}</Text>)}</View>
       </View>
       <View style={{ flexDirection: 'row' }}>
         {s.parts.map((p, i) => (
