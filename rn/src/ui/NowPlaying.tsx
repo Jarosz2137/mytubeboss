@@ -465,14 +465,14 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                   <Text style={navLabel}>NASTĘPNIE ›</Text>
                   <Marquee style={{ color: 'rgba(255,255,255,.7)', fontSize: 13, textAlign: 'right' }}>{nxt?.title || 'Radio z tego utworu'}</Marquee>
                 </Pressable>
+                {/* The station sits between the two labels, a line that is there anyway: a row of its own cut the effects panel. */}
+                {!!s.station && (
+                  <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 104, right: 104, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#ff3b4e' }} />
+                    <Text numberOfLines={1} style={{ ...navLabel, color: '#fff', flexShrink: 1 }}>{s.station.toUpperCase()}</Text>
+                  </View>
+                )}
               </View>
-              {!!s.station && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10 }}>
-                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#ff3b4e' }} />
-                  <Text style={{ color: '#fff', fontSize: 11.5, fontWeight: '800', letterSpacing: .8, flex: 1 }}>{s.station.toUpperCase()}</Text>
-                  {s.joined === t.id && <Pressable hitSlop={12} accessibilityRole="button" onPress={() => { tap(); void player.fromStart(); }}><Text style={{ color: 'rgba(255,255,255,.75)', fontSize: 12.5, fontWeight: '700' }}>Od początku</Text></Pressable>}
-                </View>
-              )}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, minHeight: 54 }}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <MarqueeGroup>
@@ -502,7 +502,14 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                   {onCar && <ConsoleKey d={D.car} label="WRUUM" onPress={() => { tap(); onCar(); }} />}
                 </View>
               ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing} c1={accent} c2={shiftHex(accent, -20, -6)} />}
-              <Scrubber drop={drop} />
+              <View>
+                <Scrubber drop={drop} />
+                {!!s.station && s.joined === t.id && (
+                  <Pressable hitSlop={{ left: 20, right: 20, bottom: 12 }} accessibilityRole="button" onPress={() => { tap(); void player.fromStart(); }} style={{ position: 'absolute', bottom: 0, alignSelf: 'center' }}>
+                    <Text style={{ color: 'rgba(255,255,255,.8)', fontSize: 12, fontWeight: '700' }}>Od początku</Text>
+                  </Pressable>
+                )}
+              </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
                 <Pressable onPress={() => { tap(); player.toggleShuffle(); }} accessibilityLabel="Losowo" accessibilityState={{ selected: s.shuffle }} style={{ flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' }}>
                   <ShuffleIcon color={s.shuffle ? '#fff' : 'rgba(255,255,255,.55)'} size={23} />
