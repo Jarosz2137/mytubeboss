@@ -34,6 +34,7 @@ export type PlayerState = {
   sliding: boolean; // a transition is about to hand the screen over to the next track: the covers slide
 };
 
+// Beat starts switched off every time, on purpose (25.12.2026): should it freeze an old phone, a restart gets out of it.
 let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off', shuffle: false, sleep: 0, radio: false, rate: 1, beat: false, mode: 'audio', station: '', joined: '', sliding: false };
 const subs = new Set<(s: PlayerState) => void>();
 const set = (patch: Partial<PlayerState>) => { state = { ...state, ...patch }; subs.forEach((f) => f(state)); };

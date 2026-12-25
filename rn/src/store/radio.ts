@@ -1,10 +1,12 @@
 // Radio Dripring. A station is a programme of songs running by the clock (lib/station.ts): turning it on drops you
-// into the middle of what is on. The first one is Radio Ty, made on the phone from the listening history and songs
-// YouTube puts next to it. Mixed by the ordinary transitions.
+// into the middle of what is on. "Moje radio" is made on the phone from the listening history and songs YouTube puts
+// next to it; the others play a genre (store/genres.ts), with your own songs of it among them. Mixed by the ordinary
+// transitions.
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { engine } from '../engine/engine';
+import { MINE, airs, stationOf } from '../lib/genres';
 import { listens, mainArtist, songKey } from '../lib/listens';
 import { fold } from '../lib/sound';
 import { draw, onAir, reshuffle, weave } from '../lib/station';
@@ -12,15 +14,26 @@ import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
 import { beatInfo, energyOf } from './beat';
+import { artistKey, genreOf, poolOf } from './genres';
 import { getFx, toggleSaved } from './fx';
 import { readHistory, type HistoryRow } from './history';
 import { jsonFile } from './jsonFile';
 import { record } from './log';
 import { arrange, type Shape } from './set';
 
-export const RADIO_TY = 'Radio Ty';
 type Programme = { started: number; tracks: Track[] };
-const store = jsonFile<{ ty?: Programme; past?: string[]; pairs?: string[] }>('radio.json', {});
+type Saved = { on?: Record<string, Programme>; past?: Record<string, string[]> | string[]; pairs?: string[]; ty?: Programme };
+const store = jsonFile<Saved>('radio.json', {});
+// The first version had one station, "Radio Ty": its programme and memory go on as "Moje radio".
+if (store.get().ty || Array.isArray(store.get().past)) { const { ty, past, pairs } = store.get(); store.set({ on: ty ? { [MINE]: ty } : {}, past: { [MINE]: (past as string[]) || [] }, pairs }); }
+const saved = (id: string) => store.get().on?.[id];
+const keep = (id: string, p: Programme, now = false) => store.set({ ...store.get(), on: { ...store.get().on, [id]: p } }, now);
+const pastOf = (id: string) => (store.get().past as Record<string, string[]> | undefined)?.[id] || [];
+/** What went out is remembered, per station: neither the songs soon again nor the same pairs ever. */
+function aired(id: string, tracks: Track[]) {
+  store.set({ ...store.get(), past: { ...(store.get().past as Record<string, string[]>), [id]: [...pastOf(id), ...tracks.map((t) => t.id)].slice(-200) },
+    pairs: [...(store.get().pairs || []), ...tracks.slice(1).map((t, i) => `${tracks[i].id}>${t.id}`)].slice(-900) });
+}
 const NEED = 8, KNOWN = 24;
 const len = (t: Track) => t.durationSec || beatInfo(t.id)?.structure?.duration || 200;
 
@@ -38,8 +51,8 @@ function bank(rows: HistoryRow[]): Bank {
 const shapeAt = (h: number): Shape => (h >= 22 || h < 5 ? 'calm' : h < 11 ? 'rise' : 'waves');
 
 /** The next two hours or so. Made anew every time, without what went out lately and never in an order that already was. */
-async function programme(skip: Set<string>): Promise<Track[]> {
-  const b = bank(readHistory()), now = Date.now(), past = new Set((store.get().past || []).slice(-Math.min(80, Math.floor(b.length * .6))));
+async function mine(skip: Set<string>): Promise<Track[]> {
+  const b = bank(readHistory()), now = Date.now(), past = new Set(pastOf(MINE).slice(-Math.min(80, Math.floor(b.length * .6))));
   // Often played = likelier, played in the last hours = unlikely, not heard for long = worth a return.
   const pool = b.filter((x) => !skip.has(x.track.id)).map((x) => {
     const h = (now - x.last) / 36e5;
@@ -61,69 +74,98 @@ async function programme(skip: Set<string>): Promise<Track[]> {
   const by = new Map(picked.map((p) => [p.track.id, p]));
   const order = await arrange(picked.map((p) => ({ id: p.track.id, bpm: p.bpm, energy: p.en })), shapeAt(new Date().getHours()));
   const tracks = reshuffle(weave(order.map((id) => by.get(id)!.track), fresh), new Set(store.get().pairs));
-  store.set({ ...store.get(), past: [...(store.get().past || []), ...tracks.map((t) => t.id)].slice(-200),
-    pairs: [...(store.get().pairs || []), ...tracks.slice(1).map((t, i) => `${tracks[i].id}>${t.id}`)].slice(-600) });
+  aired(MINE, tracks);
   record(`[radio] ${tracks.length} songs, ${fresh.length} new: ${order.map((id) => { const p = by.get(id)!; return p.bpm ? Math.round(fold(p.bpm)) : '?'; }).join(' ')}`);
   return tracks;
 }
-const now = () => { const p = store.get().ty; const on = p && onAir(p.tracks.map(len), p.started); return p && on ? { p, on } : null; };
 
-type Status = { busy: boolean; error: string };
-let status: Status = { busy: false, error: '' };
+/** A genre: its pool, with what you play of it coming up more often. Two songs per artist at most. */
+async function genre(id: string, skip: Set<string>): Promise<Track[]> {
+  const pool = await poolOf(id);
+  const own = bank(readHistory()).filter((b) => genreOf(b.track.artist) === id && airs(b.track)), heard = new Map(own.map((b) => [b.key, b]));
+  const past = new Set(pastOf(id).slice(-Math.min(120, Math.floor((pool.length + own.length) * .6))));
+  const all = new Map<string, { t: Track; w: number }>();
+  for (const t of pool) all.set(songKey({ id: t.id, title: t.title, subtitle: t.artist }), { t, w: 1 });
+  for (const b of own) all.set(b.key, { t: b.track, w: 1.5 + Math.min(2, Math.sqrt(b.plays) / 2) });
+  const per = new Map<string, number>(), picked: Track[] = [];
+  const items = [...all.values()].filter((x) => !skip.has(x.t.id)).map((x) => ({ x: x.t, w: x.w * (past.has(x.t.id) ? .02 : 1) }));
+  for (const t of draw(items, items.length)) {
+    const a = artistKey(t.artist);
+    if (picked.length >= 32 || (per.get(a) || 0) >= 2) continue;
+    per.set(a, (per.get(a) || 0) + 1); picked.push(t);
+  }
+  const by = new Map(picked.map((t) => [t.id, t]));
+  const order = await arrange(picked.map((t) => ({ id: t.id, bpm: beatInfo(t.id)?.bpm ?? null, energy: energyOf(t.id) })), 'waves');
+  const tracks = reshuffle(order.map((x) => by.get(x)!), new Set(store.get().pairs));
+  aired(id, tracks);
+  record(`[radio] ${id}: ${tracks.length} songs of ${all.size}, ${tracks.filter((t) => heard.has(songKey({ id: t.id, title: t.title, subtitle: t.artist }))).length} yours`);
+  return tracks;
+}
+const programme = (id: string, skip: Set<string>) => (id === MINE ? mine(skip) : genre(id, skip));
+const now = (id: string) => { const p = saved(id); const on = p && onAir(p.tracks.map(len), p.started); return p && on ? { p, on } : null; };
+
+type Status = { id: string; busy: boolean; error: string };
+let status: Status = { id: '', busy: false, error: '' };
 const subs = new Set<() => void>();
 const show = (s: Status) => { status = s; subs.forEach((f) => f()); };
 export const useRadioStatus = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => status);
 /** What is on right now, without starting anything. */
-export function onNow(): Track | null { const n = now(); return n ? n.p.tracks[n.on.index] : null; }
+export function onNow(id: string = MINE): Track | null { const n = now(id); return n ? n.p.tracks[n.on.index] : null; }
 export const radioReady = (rows: HistoryRow[]) => { let n = 0; const seen = new Set<string>(); for (const r of rows) if (r.qualified && r.thumb && !seen.has(r.id)) { seen.add(r.id); if (++n >= NEED) return NEED; } return n; };
 export const RADIO_NEEDS = NEED;
 
-export async function tuneIn() {
-  if (status.busy) return;
-  show({ busy: true, error: '' });
+let asked = 0;
+export async function tuneIn(id: string = MINE) {
+  if (status.busy && status.id === id) return;
+  const st = stationOf(id), me = ++asked; // another station chosen meanwhile: that one plays
+  if (!st) return;
+  show({ id, busy: true, error: '' });
   try {
-    let n = now();
+    let n = now(id);
     // A programme about to end is followed by a new one, which starts now.
     if (!n || n.on.index >= n.p.tracks.length - 2) {
       // What went out last stays in front of the new programme, so there is always a "previous".
-      const old = store.get().ty?.tracks || [], tail = n ? old.slice(Math.max(0, n.on.index - 3), n.on.index + 1) : old.slice(-4);
-      const fresh = await programme(new Set((n ? old : tail).map((t) => t.id))), tracks = [...tail, ...fresh];
-      if (fresh.length < 3) throw new Error('Za mało muzyki w historii. Posłuchaj jeszcze trochę.');
+      const old = saved(id)?.tracks || [], tail = n ? old.slice(Math.max(0, n.on.index - 3), n.on.index + 1) : old.slice(-4);
+      const fresh = await programme(id, new Set((n ? old : tail).map((t) => t.id))), tracks = [...tail, ...fresh];
+      if (fresh.length < 3) throw new Error(id === MINE ? 'Za mało muzyki w historii. Posłuchaj jeszcze trochę.' : 'Nie udało się zebrać numerów. Spróbuj za chwilę.');
       // It has been on for a while already: that is what a radio is.
       const gone = tail.reduce((k, t) => k + len(t), 0) + (.25 + Math.random() * .3) * len(fresh[0]);
       const p = { started: Date.now() - Math.round(gone * 1000), tracks };
-      store.set({ ...store.get(), ty: p }, true);
+      keep(id, p, true);
       n = { p, on: onAir(tracks.map(len), p.started)! };
     }
+    if (me !== asked) return;
     if (!getFx().cross) toggleSaved('cross');
-    show({ busy: false, error: '' });
+    show({ id, busy: false, error: '' });
     // With the songs before it: "previous" is not blank after a restart.
     const from = Math.max(0, n.on.index - 10);
-    await player.playQueue(n.p.tracks.slice(from), n.on.index - from, { station: RADIO_TY, at: n.on.at });
-  } catch (e: any) { show({ busy: false, error: e?.message || String(e) }); }
+    await player.playQueue(n.p.tracks.slice(from), n.on.index - from, { station: st.name, at: n.on.at });
+  } catch (e: any) { if (me === asked) show({ id, busy: false, error: e?.message || String(e) }); }
 }
 // The clock follows what is really heard. Transitions end each song a few seconds early (and slowed ones run longer),
 // so after a while the clock was behind, and starting the app again went back to a song that had already been.
 let synced = '';
 function sync(force = false) {
-  const s = player.getState(), t = s.queue[s.index], p = store.get().ty;
-  if (s.station !== RADIO_TY) { synced = ''; return; }
-  if (!p || !t || s.loading || !s.playing || !(s.duration > 0) || (!force && synced === t.id)) return;
+  const s = player.getState(), t = s.queue[s.index], id = s.station && stationOf(s.station)?.id;
+  if (!id) { synced = ''; return; }
+  const p = saved(id);
+  if (!p || !t || s.loading || !s.playing || !(s.duration > 0) || (!force && synced === id + t.id)) return;
   const i = p.tracks.findIndex((x) => x.id === t.id);
   if (i < 0) return;
-  synced = t.id;
+  synced = id + t.id;
   let pos = s.position;
   if (force) try { pos = player.position(); } catch { /* */ }
   const tracks = p.tracks.map((x, j) => (j === i ? { ...x, durationSec: Math.round(s.duration) } : x));
   const before = tracks.slice(0, i).reduce((n, x) => n + len(x), 0);
-  store.set({ ...store.get(), ty: { tracks, started: Date.now() - Math.round((before + pos) * 1000) } }, true);
+  keep(id, { tracks, started: Date.now() - Math.round((before + pos) * 1000) }, true);
 }
 player.subscribe(() => sync());
 AppState.addEventListener('change', (a) => { if (a !== 'active') sync(true); });
 
 player.setStationMore(async (have) => {
-  const more = await programme(have);
-  const p = store.get().ty;
-  if (p) store.set({ ...store.get(), ty: { ...p, tracks: [...p.tracks, ...more] } });
+  const id = stationOf(player.getState().station)?.id;
+  if (!id) return [];
+  const more = await programme(id, have), p = saved(id);
+  if (p) keep(id, { ...p, tracks: [...p.tracks, ...more] });
   return more;
 });

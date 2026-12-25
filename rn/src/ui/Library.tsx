@@ -129,7 +129,7 @@ export function Library({ ready, active = true }: { ready: boolean; active?: boo
       </Pressable>
       <View style={{ alignItems: 'center', marginTop: 22, gap: 8 }}>
         {ota.ready ? (
-          <Primary label="Uruchom nową wersję" c1={c1} c2={c2} onPress={() => void applyOta()} />
+          <View style={{ alignSelf: 'stretch', marginHorizontal: 16 }}><Primary label="Uruchom nową wersję" c1={c1} c2={c2} onPress={() => void applyOta()} /></View>
         ) : (
           <Pressable onPress={() => void checkOta()} disabled={ota.checking} accessibilityRole="button"
             style={({ pressed }) => ({ paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, borderWidth: .5, borderColor: 'rgba(255,255,255,.14)', backgroundColor: pressed ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.07)', opacity: ota.checking ? .6 : 1 })}>
