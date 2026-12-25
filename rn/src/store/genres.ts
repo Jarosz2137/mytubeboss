@@ -3,25 +3,36 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { engine } from '../engine/engine';
-import { MINE, STATIONS, airs, learn, stationOf, unpack } from '../lib/genres';
-import { mainArtist, noArtist, songKey } from '../lib/listens';
+import { MINE, STATIONS, airs, learn, saidIn, slowedIn, stationOf, unpack, vote } from '../lib/genres';
+import { listens, mainArtist, noArtist, songKey } from '../lib/listens';
 import type { Track } from '../sources/MusicSource';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
+import { readHistory } from './history';
 import { jsonFile } from './jsonFile';
 import { record } from './log';
 
-type Pool = { at: number; tracks: Track[] };
+type Pool = { at: number; tracks: Track[]; v?: number };
+const V = 2; // 2: artists learned from whole playlists, not only from the songs kept
 const WEEK = 7 * 864e5, MOST = 160;
 const files = new Map<string, ReturnType<typeof jsonFile<Pool>>>();
 const file = (id: string) => { let f = files.get(id); if (!f) files.set(id, f = jsonFile<Pool>(`genre_${id}.json`, { at: 0, tracks: [] })); return f; };
 // Small and always at hand: artists of every pool. The pools themselves are read only by the station that plays.
-const known = jsonFile<{ artists: Record<string, string[]>; at: Record<string, number> }>('genres.json', { artists: {}, at: {} });
+// `near`: artists of yours that no playlist had, placed by the songs around theirs ('' = asked, no answer).
+const known = jsonFile<{ artists: Record<string, string[]>; at: Record<string, number>; v?: number; near?: Record<string, { g: string; at: number }> }>('genres.json', { artists: {}, at: {} });
 export const artistKey = (s: string) => mainArtist(s).toLocaleLowerCase();
 let map: Record<string, string> | null = null;
-export const genreOf = (subtitle: string): string | null => (map ||= learn(known.get().artists))[artistKey(subtitle)] || null;
+const direct = (a: string) => (map ||= learn(known.get().artists))[a] || null;
+const everyone = (s: string) => s.split(/\s*(?:,|•|·|&|\bfeat\.?|\bft\.?|\bx\b)\s*/i).map((x) => x.trim().toLocaleLowerCase()).filter(Boolean);
+export const genreOf = (subtitle: string): string | null => {
+  const a = artistKey(subtitle);
+  // The main artist first, then whoever else is credited.
+  return direct(a) || known.get().near?.[a]?.g || everyone(subtitle).map((x) => direct(x) || known.get().near?.[x]?.g).find(Boolean) || null;
+};
+/** What a song is: said in its title, else by who plays it; slowed when nothing else is known. */
+export const genreOfSong = (title: string, subtitle: string): string | null => saidIn(title) || genreOf(subtitle) || (slowedIn(title) ? 'slowed' : null);
 
 const slim = (t: Track): Track => ({ id: t.id, title: t.title, artist: t.artist, artworkUrl: t.artworkUrl, durationSec: t.durationSec, artistId: t.artistId, source: 'youtube', kind: 'song' });
-async function fetchPool(id: string): Promise<Track[]> {
+async function fetchPool(id: string): Promise<{ tracks: Track[]; artists: string[] }> {
   const st = stationOf(id)!, lists: { id: string; ours: boolean }[] = (st.lists || []).map((x) => ({ id: x, ours: true })), loose: Track[] = [];
   for (const q of st.ask) {
     const secs = await engine.call<{ title: string; items: any[] }[]>('search', q).catch(() => []);
@@ -32,7 +43,7 @@ async function fetchPool(id: string): Promise<Track[]> {
     }
   }
   // YouTube's own playlists first: people's have anything in them.
-  const seen = new Set<string>(), pick = lists.sort((a, b) => Number(b.ours) - Number(a.ours)).filter((l) => !seen.has(l.id) && seen.add(l.id)).slice(0, 4);
+  const seen = new Set<string>(), pick = lists.sort((a, b) => Number(b.ours) - Number(a.ours)).filter((l) => !seen.has(l.id) && seen.add(l.id)).slice(0, 6);
   const got = await Promise.all(pick.map((l) => engine.call<{ tracks: any[] }>('playlist', l.id).catch(() => null)));
   const all = got.map((p) => (p?.tracks || []).filter(isPlayable).map(toTrack));
   const keys = new Set<string>(), per = new Map<string, number>(), out: Track[] = [];
@@ -47,20 +58,21 @@ async function fetchPool(id: string): Promise<Track[]> {
   for (let i = 0; i < 120; i++) for (const l of all) add(l[i]);
   if (out.length < 30) loose.forEach(add);
   record(`[genre] ${id}: ${pick.length} playlists (${pick.filter((p) => p.ours).length} by YouTube), ${out.length} songs`);
-  return out;
+  const artists = all.flat().map((t) => artistKey(unpack(t).artist)).filter((a) => !noArtist(a)).slice(0, 900);
+  return { tracks: out, artists: artists.length ? artists : out.map((t) => artistKey(t.artist)) };
 }
 const jobs = new Map<string, Promise<Track[]>>();
 /** The songs of a genre; an old pool is used at once and renewed behind. */
 export function poolOf(id: string): Promise<Track[]> {
-  const f = file(id), have = f.get(), fresh = Date.now() - have.at < WEEK;
+  const f = file(id), have = f.get(), fresh = have.v === V && Date.now() - have.at < WEEK;
   if (have.tracks.length >= 20 && fresh) return Promise.resolve(have.tracks);
   let job = jobs.get(id);
   if (!job) {
-    job = fetchPool(id).then((tracks) => {
+    job = fetchPool(id).then(({ tracks, artists }) => {
       if (tracks.length < 12) return have.tracks;
-      f.set({ at: Date.now(), tracks });
+      f.set({ at: Date.now(), tracks, v: V });
       const k = known.get();
-      known.set({ artists: { ...k.artists, [id]: tracks.map((t) => artistKey(t.artist)) }, at: { ...k.at, [id]: Date.now() } });
+      known.set({ ...k, artists: { ...k.artists, [id]: artists }, at: { ...k.at, [id]: Date.now() } });
       map = null; tell();
       return tracks;
     }).finally(() => { jobs.delete(id); });
@@ -70,6 +82,7 @@ export function poolOf(id: string): Promise<Track[]> {
 }
 
 const ALL = STATIONS.filter((s) => s.id !== MINE);
+if (known.get().v !== V) known.set({ ...known.get(), at: {}, v: V });
 let state = { done: ALL.filter((s) => known.get().at[s.id]).length, of: ALL.length, busy: false };
 const subs = new Set<() => void>();
 function tell(busy = state.busy) { state = { done: ALL.filter((s) => known.get().at[s.id]).length, of: ALL.length, busy }; subs.forEach((f) => f()); }
@@ -78,13 +91,50 @@ export const useGenres = () => useSyncExternalStore((f) => { subs.add(f); return
 export async function learnGenres() {
   if (state.busy) return;
   const todo = ALL.filter((s) => Date.now() - (known.get().at[s.id] || 0) > WEEK);
-  if (!todo.length) return;
   tell(true);
   try {
     for (const s of todo) {
       if (AppState.currentState !== 'active') break;
       await poolOf(s.id).catch(() => []);
-      await new Promise((r) => setTimeout(r, 1200));
+      await new Promise((r) => setTimeout(r, 900));
     }
+    await learnMine();
   } finally { tell(false); }
+}
+
+/** Your artists that no playlist knows, the most played first: YouTube puts songs of a kind next to each other, so
+ *  the ones around theirs tell. Two rounds: the first places artists that then help to place others. */
+async function learnMine() {
+  const around = new Map<string, { title: string; artist: string }[]>(); // asked once, voted on in every round
+  for (let round = 0; round < 2; round++) {
+    const sec = new Map<string, { n: number; id: string }>(), near = known.get().near || {};
+    for (const r of listens(readHistory())) {
+      const a = artistKey(r.subtitle);
+      if (!r.qualified || noArtist(a) || genreOf(r.subtitle)) continue;
+      const t = near[a];
+      if (round ? !around.has(a) : t && Date.now() - t.at < 2 * 864e5) continue; // asked not long ago
+      sec.set(a, { n: (sec.get(a)?.n || 0) + r.sec, id: r.id });
+    }
+    const todo = [...sec].sort((x, y) => y[1].n - x[1].n).slice(0, 90);
+    let placed = 0;
+    for (let i = 0; i < todo.length; i += 3) {
+      if (AppState.currentState !== 'active') return;
+      const got = await Promise.all(todo.slice(i, i + 3).map(async ([a, { id }]) => {
+        if (!around.has(a)) {
+          const l = await engine.call<any[]>('upNext', id).catch(() => null);
+          if (!l) return null; // no network: asked again next time
+          around.set(a, l.filter(isPlayable).map(toTrack).filter((t) => t.id !== id).map((t) => ({ title: t.title, artist: t.artist })));
+        }
+        const g = vote(around.get(a)!.map((t) => genreOfSong(t.title, t.artist)));
+        return [a, g || ''] as const;
+      }));
+      const k = known.get(), add = { ...k.near };
+      for (const x of got) if (x) { add[x[0]] = { g: x[1], at: Date.now() }; if (x[1]) placed++; }
+      known.set({ ...k, near: add });
+      tell();
+      if (!round) await new Promise((r) => setTimeout(r, 500));
+    }
+    record(`[genre] yours, round ${round + 1}: ${placed} of ${todo.length} artists placed by their neighbours`);
+    if (!placed) return;
+  }
 }

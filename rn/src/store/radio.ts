@@ -14,7 +14,7 @@ import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
 import { beatInfo, energyOf } from './beat';
-import { artistKey, genreOf, poolOf } from './genres';
+import { artistKey, genreOfSong, poolOf } from './genres';
 import { getFx, toggleSaved } from './fx';
 import { readHistory, type HistoryRow } from './history';
 import { jsonFile } from './jsonFile';
@@ -82,7 +82,7 @@ async function mine(skip: Set<string>): Promise<Track[]> {
 /** A genre: its pool, with what you play of it coming up more often. Two songs per artist at most. */
 async function genre(id: string, skip: Set<string>): Promise<Track[]> {
   const pool = await poolOf(id);
-  const own = bank(readHistory()).filter((b) => genreOf(b.track.artist) === id && airs(b.track)), heard = new Map(own.map((b) => [b.key, b]));
+  const own = bank(readHistory()).filter((b) => genreOfSong(b.track.title, b.track.artist) === id && airs(b.track)), heard = new Map(own.map((b) => [b.key, b]));
   const past = new Set(pastOf(id).slice(-Math.min(120, Math.floor((pool.length + own.length) * .6))));
   const all = new Map<string, { t: Track; w: number }>();
   for (const t of pool) all.set(songKey({ id: t.id, title: t.title, subtitle: t.artist }), { t, w: 1 });

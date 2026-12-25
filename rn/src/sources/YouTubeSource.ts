@@ -1,3 +1,4 @@
+import { unpack } from '../lib/genres';
 import { downloadTrack } from '../engine/download';
 import { engine } from '../engine/engine';
 import type { ItemKind, MusicSource, ResolvedAudio, Section, Track } from './MusicSource';
@@ -24,7 +25,7 @@ const kindOf = (x: YtItem): ItemKind => {
 const NOT_ARTIST = /^(utwór|teledysk|album|singiel|ep|playlista|wykonawca|podcast|odcinek|song|video|single|playlist|artist|episode)$/i;
 const artistOf = (sub?: string) => (sub || '').split(' • ').map((x) => x.trim())
   .filter((x) => x && !NOT_ARTIST.test(x) && !/odtworze|wyświetle|views|plays|subskryb|^\d+:\d+$/i.test(x)).join(' • ');
-export const toTrack = (x: YtItem): Track => ({
+const plainTrack = (x: YtItem): Track => ({
   kind: kindOf(x),
   id: x.id,
   title: x.title,
@@ -39,6 +40,8 @@ export const toTrack = (x: YtItem): Track => ({
   })(),
   source: 'youtube',
 });
+/** Fan uploads get their real artist from the title; the uploader's page is not the artist's. */
+export const toTrack = (x: YtItem): Track => { const t = plainTrack(x), u = unpack(t); return u === t ? t : { ...u, artistId: undefined, artists: undefined }; };
 
 // Sections keep albums/playlists too (as tracks with their id) so screens can open them;
 // the player only accepts playable items.

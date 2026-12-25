@@ -39,6 +39,27 @@ export const airs = (t: { title: string; durationSec?: number }) =>
   !(t.durationSec && (t.durationSec < 60 || t.durationSec > 480)) && !/\b(full album|megamix|(best|top)\b.*\bmix|mix 20\d\d|playlist)\b/i.test(t.title)
   && !(!t.durationSec && /\b\d+\s*(hours?|h|godzin\w*)\b/i.test(t.title)); // "24 Hours" may well be a song: only when the length is unknown
 
+// Titles that say it themselves. Order matters: a slowed phonk is phonk.
+const SAYS: [string, RegExp][] = [
+  ['inicjald', /inicja[lł]\s*d|polski\s+eurobeat/i],
+  ['phonk', /\b(phonk|montagem|automotivo|mtg|funk)\b/i],
+  ['hardbass', /\b(hard\s?bass|hardstyle|rawstyle)\b/i],
+  ['techno', /\btechno\b/i],
+  ['dnb', /\b(drum\s*(and|&|n)\s*bass|dnb|d&b)\b/i],
+  ['synthwave', /\b(synthwave|retrowave|outrun)\b/i],
+  ['eurodance', /\beuro(dance|beat)\b/i],
+];
+export const saidIn = (title: string): string | null => SAYS.find(([, r]) => r.test(title || ''))?.[0] || null;
+export const slowedIn = (title: string) => /\b(slowed|reverb)\b/i.test(title || '');
+
+/** A genre from what stands next to a song: enough votes, and clearly more than for anything else. */
+export function vote(near: readonly (string | null)[]): string | null {
+  const n = new Map<string, number>();
+  for (const g of near) if (g) n.set(g, (n.get(g) || 0) + 1);
+  const s = [...n].sort((a, b) => b[1] - a[1]);
+  return s.length && s[0][1] >= 3 && s[0][1] >= (s[1]?.[1] || 0) * 1.5 ? s[0][0] : null;
+}
+
 /** artist -> genre, from how often each appears in every genre's pool (as a share of the pool: big ones don't win by size). */
 export function learn(pools: Record<string, readonly string[]>): Record<string, string> {
   const best = new Map<string, { id: string; v: number; next: number }>();
