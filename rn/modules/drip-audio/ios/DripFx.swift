@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreHaptics
+import QuartzCore
 
 /// One playing track ("a turntable"): player -> varispeed (speed and key together, like a record) ->
 /// time-pitch (speed with the key kept) -> bass cut (for mixing) -> its own volume. Two exist during a crossfade.
@@ -115,10 +116,29 @@ final class Thumper {
   func hit(_ intensity: Double, _ sharpness: Double) {
     guard supported else { return }
     let i = Float(max(0, min(1, intensity))), s = Float(max(0, min(1, sharpness)))
-    queue.async { [weak self] in self?.play(i, s) }
+    queue.async { [weak self] in self?.play(i, s, 0) }
   }
 
-  private func play(_ intensity: Float, _ sharpness: Float) {
+  private var waiting: [(at: Double, player: CHHapticPatternPlayer)] = []
+  /// Thuds known ahead, started by the haptic engine's own clock. The time spent getting here is taken off.
+  func plan(_ hits: [[Double]]) {
+    guard supported else { return }
+    let asked = CACurrentMediaTime()
+    queue.async { [weak self] in
+      guard let self = self else { return }
+      if hits.isEmpty {
+        self.waiting.forEach { try? $0.player.cancel() }
+        self.waiting = []
+        return
+      }
+      let late = CACurrentMediaTime() - asked
+      for h in hits where h.count >= 3 {
+        self.play(Float(max(0, min(1, h[1]))), Float(max(0, min(1, h[2]))), max(0, h[0] - late))
+      }
+    }
+  }
+
+  private func play(_ intensity: Float, _ sharpness: Float, _ wait: Double) {
     do {
       if engine == nil {
         let e = try CHHapticEngine()
@@ -136,7 +156,12 @@ final class Thumper {
       let body = CHHapticEvent(eventType: .hapticContinuous, parameters: [
         CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity * 0.7),
         CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.05)], relativeTime: 0, duration: 0.07)
-      try e.makePlayer(with: CHHapticPattern(events: [hit, body], parameters: [])).start(atTime: CHHapticTimeImmediate)
+      let player = try e.makePlayer(with: CHHapticPattern(events: [hit, body], parameters: []))
+      try player.start(atTime: wait > 0.002 ? e.currentTime + wait : CHHapticTimeImmediate)
+      // Kept until played: a thud still waiting can be called off (pause, seek).
+      let now = CACurrentMediaTime()
+      waiting.removeAll { $0.at < now - 0.2 }
+      waiting.append((at: now + wait, player: player))
     } catch { running = false; engine = nil }
   }
 }

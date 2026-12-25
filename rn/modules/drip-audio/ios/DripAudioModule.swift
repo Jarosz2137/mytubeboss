@@ -32,6 +32,7 @@ public class DripAudioModule: Module {
   private var disc = 1.0, discDir = 0.0
   private var stoppedByHand = false
   private let thumper = Thumper()
+  private var live = false
   private var rate: Float = 1
   private let levels = LevelMeter()
   private let voice = VoiceSession()
@@ -230,6 +231,19 @@ public class DripAudioModule: Module {
     // One thud in the hand (bass kick), strength and sharpness 0...1.
     Function("thump") { (intensity: Double, sharpness: Double) in
       self.thumper.hit(intensity, sharpness)
+    }
+    // Thuds ahead of time: [seconds from now, strength, sharpness]. An empty list calls off the waiting ones.
+    Function("thumps") { (hits: [[Double]]) in
+      self.thumper.plan(hits)
+    }
+
+    // Radio: nothing to skip or wind. The lock screen says live and keeps play and pause only.
+    Function("setLive") { (on: Bool) in
+      DispatchQueue.main.async {
+        self.live = on
+        self.showSkips()
+        self.updateNowPlayingTime(rate: self.isOn ? 1 : 0)
+      }
     }
 
     // 8 band levels 0..1 (bass to highs) of what is playing right now, for beat-reactive visuals.
@@ -759,6 +773,7 @@ public class DripAudioModule: Module {
   private func writeNowPlayingTime(rate: Double, at: Double? = nil) {
     guard !nowPlaying.isEmpty else { return }
     var info = nowPlaying
+    info[MPNowPlayingInfoPropertyIsLiveStream] = live
     info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = at ?? position
     info[MPMediaItemPropertyPlaybackDuration] = duration
     info[MPNowPlayingInfoPropertyPlaybackRate] = rate * Double(self.rate) * fx.speed
@@ -804,10 +819,15 @@ public class DripAudioModule: Module {
     add(c.nextTrackCommand) { _ in send("next", [:]) }
     add(c.previousTrackCommand) { _ in send("previous", [:]) }
     add(c.changePlaybackPositionCommand) { [weak self] e in
-      guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+      guard let e = e as? MPChangePlaybackPositionCommandEvent, self?.live != true else { return .commandFailed }
       self?.seekTo(e.positionTime)
       return send("seek", ["position": e.positionTime])
     }
+    showSkips()
+  }
+  private func showSkips() {
+    let c = MPRemoteCommandCenter.shared()
+    for cmd in [c.nextTrackCommand, c.previousTrackCommand, c.changePlaybackPositionCommand] as [MPRemoteCommand] { cmd.isEnabled = !live }
   }
 
   // MARK: - Interruptions, route changes, engine resets
