@@ -76,11 +76,11 @@ function Controls({ onClose, height, best: known }: { onClose: () => void; heigh
         <Pressable hitSlop={14} onPress={() => { tap(); onClose(); }} accessibilityLabel="Zamknij pełny ekran" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><FullIcon out size={24} color="#fff" /></Pressable>
       </View>
       <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 56 }}>
-        <Pressable hitSlop={16} onPress={act(() => void player.previous())} accessibilityLabel="Poprzedni"><PrevIcon size={38} color="#fff" /></Pressable>
+        <Pressable hitSlop={16} onPress={act(() => void player.previous())} accessibilityLabel="Poprzedni" disabled={player.live()} style={{ opacity: player.live() ? .2 : 1 }}><PrevIcon size={38} color="#fff" /></Pressable>
         <Pressable hitSlop={16} onPress={act(() => void player.toggle())} accessibilityLabel={s.playing ? 'Pauza' : 'Graj'} style={{ width: 54, height: 54, alignItems: 'center', justifyContent: 'center' }}>
           {s.loading ? <ActivityIndicator color="#fff" size="large" /> : <PlayPause playing={s.playing} color="#fff" size={52} />}
         </Pressable>
-        <Pressable hitSlop={16} onPress={act(() => void player.next())} accessibilityLabel="Następny"><NextIcon size={38} color="#fff" /></Pressable>
+        <Pressable hitSlop={16} onPress={act(() => void player.next())} accessibilityLabel="Następny" disabled={player.live()} style={{ opacity: player.live() ? .2 : 1 }}><NextIcon size={38} color="#fff" /></Pressable>
       </View>
       <Bar onHold={setHold} />
     </View>}

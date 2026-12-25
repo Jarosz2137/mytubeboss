@@ -125,8 +125,9 @@ function Scrubber({ drop }: { drop?: number | null }) {
   };
   // A native gesture that takes the touch from the first point of movement. As a JS responder it lost to the
   // card's swipe-down (8 pt of vertical drift), which moved the card and left the bar stuck mid-drag.
+  const live = usePlayer((st) => !!st.station);
   const pan = usePanGesture({
-    disableReanimated: true, minDistance: 1, hitSlop: { top: 8 },
+    enabled: !live, disableReanimated: true, minDistance: 1, hitSlop: { top: 8 },
     onBegin: (e) => { g.current = { start: e.x, val: player.getState().position, moved: false, on: duration > 0 }; },
     onUpdate: (e) => {
       if (!g.current.on || (!g.current.moved && Math.abs(e.translationX) < 4)) return;
@@ -162,7 +163,7 @@ function Scrubber({ drop }: { drop?: number | null }) {
 // swipe runs on the native UI thread (gesture handler + Reanimated) like the card drag.
 function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: string }) {
   countRender('ArtStrip');
-  const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing, sliding: st.sliding, wraps: st.repeat === 'all' }));
+  const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing, sliding: st.sliding, wraps: st.repeat === 'all', live: !!st.station }));
   const t = s.queue[s.index];
   const slots = useRef<Slots | null>(null);
   slots.current = place(slots.current, s.queue, s.index, s.wraps);
@@ -239,7 +240,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   const press = (dir: number) => { roll(slot + dir); go(dir); };
   const hasNext = s.index + 1 < s.queue.length || (s.wraps && s.queue.length > 1), hasPrev = s.index > 0;
   const pan = usePanGesture({
-    activeOffsetX: [-8, 8],
+    enabled: !s.live, activeOffsetX: [-8, 8],
     failOffsetY: [-8, 8],
     onActivate: () => { 'worklet'; from.value = at.value; },
     onUpdate: (e) => {
@@ -300,7 +301,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
           {covers(slots.current, s.wraps).map((c) => {
             const d = c.slot - slot;
             return <CoverTile key={c.key} uri={c.track.artworkUrl} slot={c.slot} at={at} swing={swing} main={!d} motion={motion} size={base} step={step} near={Math.abs(d) < 2} dark={isQuiet()}
-              glow={!d && !isQuiet() && !isOff('anim') ? c1 : undefined} onPress={Math.abs(d) === 1 ? () => press(d) : undefined} />;
+              glow={!d && !isQuiet() && !isOff('anim') ? c1 : undefined} onPress={Math.abs(d) === 1 && !s.live ? () => press(d) : undefined} />;
           })}
         </View>
         <SlowTag grabbed={grabbed} />
@@ -414,6 +415,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   // the scene does not switch to rain halfway through.
   const sceneWeather = useMemo(() => weatherFits(beatInfo?.bpm, [c1, c2, c3, accent]), [t?.id, !!pal]); // eslint-disable-line react-hooks/exhaustive-deps
   const toArtist = () => { if (t) openArtistOf(t, onClose); };
+  const live = !!s.station;
   const navLabel = { color: mixHex(c1, '#ffffff', .55), fontSize: 10.5, fontWeight: '800' as const, letterSpacing: 1.3 };
   const W = Math.min(width, 560) - 48;
   return (
@@ -453,15 +455,15 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><FxPanel accent={accent} /></FadeIn>}
                 {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
                 {panel === 'queue' && (
-                  <FadeIn style={{ flex: 1 }}><QueueList queue={s.queue} index={s.index} radio={s.radio} width={width} header={<QueueHeader />} /></FadeIn>
+                  <FadeIn style={{ flex: 1 }}><QueueList queue={s.queue} index={s.index} radio={s.radio} width={width} fixed={live} header={live ? <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800', paddingHorizontal: 24, minHeight: 48, textAlignVertical: 'center', paddingTop: 10 }}>Zaraz w radiu</Text> : <QueueHeader />} /></FadeIn>
                 )}
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 16, marginTop: 14 }}>
-                <Pressable style={{ maxWidth: '46%', gap: 2, opacity: prev ? 1 : .3 }} onPress={() => { tap(); void player.previous(); }} disabled={!prev}>
+                <Pressable style={{ maxWidth: '46%', gap: 2, opacity: prev ? 1 : .3 }} onPress={() => { tap(); void player.previous(); }} disabled={!prev || live}>
                   <Text style={navLabel}>‹ POPRZEDNIO</Text>
                   <Marquee style={{ color: 'rgba(255,255,255,.7)', fontSize: 13 }}>{prev?.title || '—'}</Marquee>
                 </Pressable>
-                <Pressable style={{ maxWidth: '46%', gap: 2, alignItems: 'flex-end' }} onPress={() => { tap(); void player.next(); }}>
+                <Pressable style={{ maxWidth: '46%', gap: 2, alignItems: 'flex-end' }} disabled={live} onPress={() => { tap(); void player.next(); }}>
                   <Text style={navLabel}>NASTĘPNIE ›</Text>
                   <Marquee style={{ color: 'rgba(255,255,255,.7)', fontSize: 13, textAlign: 'right' }}>{nxt?.title || 'Radio z tego utworu'}</Marquee>
                 </Pressable>
@@ -495,7 +497,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
               {!!s.error && <Text style={{ color: '#ff8a9c', fontSize: 13, marginTop: 6 }} numberOfLines={2}>{s.error}</Text>}
               {tools && s.mode === 'audio' ? (
                 <View style={{ flexDirection: 'row', marginTop: 8 }}>
-                  <ConsoleKey d={D.drop} label={drop ? `Drop · ${fmt(drop)}` : 'Drop · …'} on={!!drop} disabled={!drop} onPress={() => { if (drop) { tap(true); void player.seek(Math.max(0, drop - 1.5)); } }} />
+                  <ConsoleKey d={D.drop} label={drop ? `Drop · ${fmt(drop)}` : 'Drop · …'} on={!!drop} disabled={!drop || live} onPress={() => { if (drop) { tap(true); void player.seek(Math.max(0, drop - 1.5)); } }} />
                   <ConsoleKey d={D.rate} label={`${s.rate}×`} on={s.rate !== 1} onPress={() => { tap(); player.cycleRate(); }} />
                   <SleepKey />
                   {hasFx && <ConsoleKey d={D.zzz} label="Spanko" on={calm} onPress={() => { tap(); toggleSpanko(); }} />}
@@ -511,21 +513,21 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 )}
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
-                <Pressable onPress={() => { tap(); player.toggleShuffle(); }} accessibilityLabel="Losowo" accessibilityState={{ selected: s.shuffle }} style={{ flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable disabled={live} onPress={() => { tap(); player.toggleShuffle(); }} accessibilityLabel="Losowo" accessibilityState={{ selected: s.shuffle }} style={{ opacity: live ? .18 : 1, flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' }}>
                   <ShuffleIcon color={s.shuffle ? '#fff' : 'rgba(255,255,255,.55)'} size={23} />
                   {s.shuffle && <View style={{ position: 'absolute', bottom: 4, width: 13, height: 2, borderRadius: 1, backgroundColor: '#fff' }} />}
                 </Pressable>
-                <Pressable onPress={() => { tap(); void player.previous(); }} accessibilityLabel="Poprzedni utwór" style={{ flex: 1.15, height: 56, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable disabled={live} onPress={() => { tap(); void player.previous(); }} accessibilityLabel="Poprzedni utwór" style={{ opacity: live ? .18 : 1, flex: 1.15, height: 56, alignItems: 'center', justifyContent: 'center' }}>
                   <PrevIcon color="#fff" size={40} />
                 </Pressable>
                 <Pressable onPress={() => { tap(true); void player.toggle(); }} accessibilityLabel={s.playing ? 'Pauza' : 'Odtwórz'} style={({ pressed }) => ({ flex: 1.65, height: 68, alignItems: 'center', justifyContent: 'center', opacity: pressed ? .7 : 1 })}>
                   {s.loading ? <ActivityIndicator color="#fff" size="large" /> : <PlayPause playing={s.playing} color="#fff" size={46} />}
                 </Pressable>
-                <Pressable onPress={() => { tap(); void player.next(); }} accessibilityLabel="Następny utwór" style={{ flex: 1.15, height: 56, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable disabled={live} onPress={() => { tap(); void player.next(); }} accessibilityLabel="Następny utwór" style={{ opacity: live ? .18 : 1, flex: 1.15, height: 56, alignItems: 'center', justifyContent: 'center' }}>
                   <NextIcon color="#fff" size={40} />
                 </Pressable>
-                <Pressable onPress={() => { tap(); player.toggleRepeat(); }} accessibilityLabel={s.repeat === 'one' ? 'Powtarzaj utwór' : s.repeat === 'all' ? 'Powtarzaj kolejkę' : 'Powtarzanie wyłączone'}
-                  style={{ flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable disabled={live} onPress={() => { tap(); player.toggleRepeat(); }} accessibilityLabel={s.repeat === 'one' ? 'Powtarzaj utwór' : s.repeat === 'all' ? 'Powtarzaj kolejkę' : 'Powtarzanie wyłączone'}
+                  style={{ opacity: live ? .18 : 1, flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' }}>
                   <RepeatIcon color={s.repeat !== 'off' ? '#fff' : 'rgba(255,255,255,.55)'} size={23} />
                   {s.repeat === 'one' && <Text style={{ position: 'absolute', top: 12, color: '#fff', fontSize: 9, fontWeight: '800' }}>1</Text>}
                   {s.repeat !== 'off' && <View style={{ position: 'absolute', bottom: 4, width: 13, height: 2, borderRadius: 1, backgroundColor: '#fff' }} />}

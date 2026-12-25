@@ -134,11 +134,11 @@ function OpenCar({ visible, onClose }: { visible: boolean; onClose: () => void }
             </View>
           </View>
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-            <Pressable style={{ ...big, flex: 1 }} disabled={!t} onPress={() => void player.previous()} accessibilityLabel="Poprzedni"><PrevIcon color="#fff" size={40} /></Pressable>
+            <Pressable style={{ ...big, flex: 1, opacity: player.live() ? .25 : 1 }} disabled={!t || player.live()} onPress={() => void player.previous()} accessibilityLabel="Poprzedni"><PrevIcon color="#fff" size={40} /></Pressable>
             <Pressable style={{ ...big, flex: 1.35, height: big.height + 14, backgroundColor: pal?.accent || '#ff2d55' }} disabled={!t} onPress={() => void player.toggle()} accessibilityLabel={p.playing ? 'Pauza' : 'Odtwarzaj'}>
               {p.loading ? <ActivityIndicator color="#fff" size="large" /> : p.playing ? <PauseIcon color="#fff" size={46} /> : <PlayIcon color="#fff" size={46} />}
             </Pressable>
-            <Pressable style={{ ...big, flex: 1 }} disabled={!t} onPress={() => void player.next()} accessibilityLabel="Następny"><NextIcon color="#fff" size={40} /></Pressable>
+            <Pressable style={{ ...big, flex: 1, opacity: player.live() ? .25 : 1 }} disabled={!t || player.live()} onPress={() => void player.next()} accessibilityLabel="Następny"><NextIcon color="#fff" size={40} /></Pressable>
           </View>
           <View style={{ flexDirection: 'row', gap: 7 }}>
             {sec('Polubione', <Svg width={24} height={24} viewBox="0 0 24 24"><Path d={HEART} fill={liked ? '#fff' : 'none'} stroke="#fff" strokeWidth={2} /></Svg>, () => { if (t) { toggleLike(t.id); if (!liked) setNotice('Dodano do ulubionych'); } }, liked, !t)}

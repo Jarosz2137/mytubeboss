@@ -20,7 +20,7 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
   countRender('MiniPlayer');
   // No position here: the progress line runs on the native driver (progress.ts), so playback does not
   // re-render the mini player; the download size while loading is rounded to 0.1 MB.
-  const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing, loading: st.loading, error: st.error, beat: st.beat,
+  const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing, loading: st.loading, error: st.error, station: st.station, beat: st.beat,
     mb: st.loading ? Math.round(st.progress / 104857.6) / 10 : 0 }));
   const t = s.queue[s.index];
   const [barW, setBarW] = useState(0);
@@ -57,11 +57,11 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
               : <Marquee style={{ color: C.sub, fontSize: 13 }}>{t.artist}</Marquee>}
             </MarqueeGroup>
           </View>
-          <Pressable onPress={() => void player.previous()} hitSlop={4} accessibilityLabel="Poprzedni utwór" style={btn}><PrevIcon color={C.text} size={26} /></Pressable>
+          <Pressable onPress={() => void player.previous()} hitSlop={4} accessibilityLabel="Poprzedni utwór" disabled={player.live()} style={[btn, player.live() && { opacity: .2 }]}><PrevIcon color={C.text} size={26} /></Pressable>
           <Pressable onPress={() => void player.toggle()} hitSlop={4} accessibilityLabel={s.playing ? 'Pauza' : 'Odtwórz'} style={btn}>
             {s.loading ? <ActivityIndicator color={C.text} /> : <PlayPause playing={s.playing} color={C.text} size={26} />}
           </Pressable>
-          <Pressable onPress={() => void player.next()} hitSlop={4} accessibilityLabel="Następny utwór" style={btn}><NextIcon color={C.text} size={26} /></Pressable>
+          <Pressable onPress={() => void player.next()} hitSlop={4} accessibilityLabel="Następny utwór" disabled={player.live()} style={[btn, player.live() && { opacity: .2 }]}><NextIcon color={C.text} size={26} /></Pressable>
         </View>
         <View onLayout={(e) => setBarW(e.nativeEvent.layout.width)} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2 }}>
           <Animated.View style={{ height: 2, width: barW, backgroundColor: pal?.accent || C.accent, transform: [

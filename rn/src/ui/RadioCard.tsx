@@ -15,7 +15,7 @@ import { useActive } from './useActive';
 import { usePlayer } from './usePlayer';
 
 export function RadioCard({ c1, c2 }: { c1?: string; c2?: string }) {
-  const p = usePlayer((s) => ({ on: s.station === RADIO_TY, playing: s.playing, loading: s.loading, t: s.queue[s.index] }));
+  const p = usePlayer((s) => ({ on: s.station === RADIO_TY, playing: s.playing, loading: s.loading, error: s.error, t: s.queue[s.index] }));
   const st = useRadioStatus(), have = radioReady(useHistory()), active = useActive();
   const [, tick] = useState(0);
   // What is on changes by itself: looked up twice a minute while Home is on the screen.
@@ -26,7 +26,7 @@ export function RadioCard({ c1, c2 }: { c1?: string; c2?: string }) {
     <View>
       <SectionTitle c1={c1} c2={c2}>Radio Dripring</SectionTitle>
       <Pressable disabled={!ready || st.busy} accessibilityRole="button" accessibilityLabel={p.on && p.playing ? 'Pauza, Radio Ty' : 'Włącz Radio Ty'}
-        onPress={() => { tap(true); if (p.on) void player.toggle(); else void tuneIn(); }}
+        onPress={() => { tap(true); if (p.on && !p.error) void player.toggle(); else void tuneIn(); }}
         style={({ pressed }) => ({ marginHorizontal: 16, borderRadius: 18, overflow: 'hidden', opacity: pressed ? .8 : ready ? 1 : .6 })}>
         <LinearGradient colors={['rgba(255,255,255,.13)', 'rgba(255,255,255,.04)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12 }}>
           {t ? <Cover uri={t.artworkUrl} size={64} radius={12} /> : <View style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: 'rgba(255,255,255,.08)' }} />}

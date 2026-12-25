@@ -25,8 +25,8 @@ function Cell({ index, style, children, onLayout, onFocusCapture }: ViewProps & 
   return <Animated.View onLayout={onLayout} {...{ onFocusCapture }} style={[style, top]}>{children}</Animated.View>;
 }
 
-function Row({ t, i, now, last, ver, m, width, hold }: { t: Track; i: number; now: number; last: number; ver: number; m: Move; width: number; hold: (on: boolean) => void }) {
-  const ahead = i > now;
+function Row({ t, i, now, last, ver, m, width, hold, fixed }: { t: Track; i: number; now: number; last: number; ver: number; m: Move; width: number; hold: (on: boolean) => void; fixed: boolean }) {
+  const ahead = i > now && !fixed;
   const reset = () => { m.from.value = -1; };
   const drop = (to: number) => { hold(false); if (!player.moveInQueue(i, to, t.id)) reset(); };
   const out = () => { tap(true); if (!player.removeFromQueue(i, t.id)) reset(); };
@@ -75,7 +75,7 @@ function Row({ t, i, now, last, ver, m, width, hold }: { t: Track; i: number; no
   return (
     <GestureDetector gesture={swipe}>
       <Animated.View collapsable={false} style={[{ height: ROW, flexDirection: 'row', alignItems: 'center' }, place]}>
-        <Pressable onPress={() => { tap(); void player.jump(i); }} accessibilityRole="button" accessibilityLabel={`${t.title}, ${t.artist}`}
+        <Pressable disabled={fixed} onPress={() => { tap(); void player.jump(i); }} accessibilityRole="button" accessibilityLabel={`${t.title}, ${t.artist}`}
           accessibilityActions={ahead ? [{ name: 'delete', label: 'Usuń z kolejki' }, { name: 'up', label: 'Wyżej' }, { name: 'down', label: 'Niżej' }] : undefined}
           onAccessibilityAction={(e) => { const a = e.nativeEvent.actionName; if (a === 'delete') player.removeFromQueue(i, t.id); else player.moveInQueue(i, i + (a === 'up' ? -1 : 1), t.id); }}
           style={({ pressed }) => ({ flex: 1, height: ROW, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 24, paddingRight: ahead ? 4 : 24, opacity: i < now ? .45 : 1, backgroundColor: pressed ? 'rgba(255,255,255,.08)' : i === now ? 'rgba(255,255,255,.07)' : 'transparent' })}>
@@ -99,7 +99,7 @@ function Row({ t, i, now, last, ver, m, width, hold }: { t: Track; i: number; no
   );
 }
 
-export function QueueList({ queue, index, radio, width, header }: { queue: Track[]; index: number; radio: boolean; width: number; header: React.ReactElement }) {
+export function QueueList({ queue, index, radio, width, header, fixed }: { queue: Track[]; index: number; radio: boolean; width: number; header: React.ReactElement; fixed: boolean }) {
   const m: Move = { ver: useSharedValue(0), from: useSharedValue(-1), over: useSharedValue(-1), x: useSharedValue(0), y: useSharedValue(0), gone: useSharedValue(0) };
   const [held, setHeld] = useState(false); // the list does not scroll under a row in the hand
   const seen = useRef({ queue, ver: 1 });
@@ -107,10 +107,10 @@ export function QueueList({ queue, index, radio, width, header }: { queue: Track
   const ver = seen.current.ver;
   return (
     <Ctx.Provider value={m}>
-      <FlatList data={queue} extraData={`${ver}|${index}|${width}`} keyExtractor={(q, i) => q.id + i} scrollEnabled={!held} CellRendererComponent={Cell}
+      <FlatList data={queue} extraData={`${ver}|${index}|${width}|${fixed}`} keyExtractor={(q, i) => q.id + i} scrollEnabled={!held} CellRendererComponent={Cell}
         initialScrollIndex={Math.max(0, index - 1)} getItemLayout={(_, i) => ({ length: ROW, offset: ROW * i, index: i })}
         ListHeaderComponent={header}
-        renderItem={({ item, index: i }) => <Row t={item} i={i} now={index} last={queue.length - 1} ver={ver} m={m} width={width} hold={setHeld} />}
+        renderItem={({ item, index: i }) => <Row t={item} i={i} now={index} last={queue.length - 1} ver={ver} m={m} width={width} hold={setHeld} fixed={fixed} />}
         ListFooterComponent={radio ? <ActivityIndicator color="#fff" style={{ margin: 16 }} /> : undefined} />
     </Ctx.Provider>
   );

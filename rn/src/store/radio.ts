@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { engine } from '../engine/engine';
 import { listens, mainArtist, songKey } from '../lib/listens';
 import { fold } from '../lib/sound';
-import { draw, onAir, weave } from '../lib/station';
+import { draw, onAir, reshuffle, weave } from '../lib/station';
 import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
@@ -19,7 +19,7 @@ import { arrange, type Shape } from './set';
 
 export const RADIO_TY = 'Radio Ty';
 type Programme = { started: number; tracks: Track[] };
-const store = jsonFile<{ ty?: Programme }>('radio.json', {});
+const store = jsonFile<{ ty?: Programme; past?: string[]; pairs?: string[] }>('radio.json', {});
 const NEED = 8, KNOWN = 24;
 const len = (t: Track) => t.durationSec || beatInfo(t.id)?.structure?.duration || 200;
 
@@ -36,12 +36,13 @@ function bank(rows: HistoryRow[]): Bank {
 }
 const shapeAt = (h: number): Shape => (h >= 22 || h < 5 ? 'calm' : h < 11 ? 'rise' : 'waves');
 
+/** The next two hours or so. Made anew every time, without what went out lately and never in an order that already was. */
 async function programme(skip: Set<string>): Promise<Track[]> {
-  const b = bank(readHistory()), now = Date.now();
+  const b = bank(readHistory()), now = Date.now(), past = new Set((store.get().past || []).slice(-Math.min(80, Math.floor(b.length * .6))));
   // Often played = likelier, played in the last hours = unlikely, not heard for long = worth a return.
   const pool = b.filter((x) => !skip.has(x.track.id)).map((x) => {
     const h = (now - x.last) / 36e5;
-    return { x, w: Math.sqrt(x.plays) * (h < 6 ? .1 : h < 24 ? .5 : h > 24 * 14 ? 1.4 : 1) };
+    return { x, w: Math.sqrt(x.plays) * (h < 6 ? .1 : h < 24 ? .5 : h > 24 * 14 ? 1.4 : 1) * (past.has(x.track.id) ? .02 : 1) };
   });
   const picked = draw(pool, KNOWN);
   // New songs: what stands next to a few of the picked ones, by artists of any fame, not heard here yet.
@@ -50,7 +51,7 @@ async function programme(skip: Set<string>): Promise<Track[]> {
   const near = lists.map((l) => (l || []).filter(isPlayable).map(toTrack));
   for (let i = 1; i < 25 && fresh.length < Math.floor(KNOWN / 3); i++) for (const l of near) {
     const t = l[i];
-    if (!t || heard.has(songKey({ id: t.id, title: t.title, subtitle: t.artist })) || skip.has(t.id) || (t.durationSec || 200) > 600) continue;
+    if (!t || heard.has(songKey({ id: t.id, title: t.title, subtitle: t.artist })) || skip.has(t.id) || past.has(t.id) || (t.durationSec || 200) > 600) continue;
     const a = mainArtist(t.artist).toLowerCase();
     if ((per.get(a) || 0) >= 2) continue;
     per.set(a, (per.get(a) || 0) + 1);
@@ -58,7 +59,9 @@ async function programme(skip: Set<string>): Promise<Track[]> {
   }
   const by = new Map(picked.map((p) => [p.track.id, p]));
   const order = await arrange(picked.map((p) => ({ id: p.track.id, bpm: p.bpm, energy: p.en })), shapeAt(new Date().getHours()));
-  const tracks = weave(order.map((id) => by.get(id)!.track), fresh);
+  const tracks = reshuffle(weave(order.map((id) => by.get(id)!.track), fresh), new Set(store.get().pairs));
+  store.set({ ...store.get(), past: [...(store.get().past || []), ...tracks.map((t) => t.id)].slice(-200),
+    pairs: [...(store.get().pairs || []), ...tracks.slice(1).map((t, i) => `${tracks[i].id}>${t.id}`)].slice(-600) });
   record(`[radio] ${tracks.length} songs, ${fresh.length} new: ${order.map((id) => { const p = by.get(id)!; return p.bpm ? Math.round(fold(p.bpm)) : '?'; }).join(' ')}`);
   return tracks;
 }

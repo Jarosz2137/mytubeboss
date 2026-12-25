@@ -86,7 +86,7 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean, again = 
     if (seq !== loadSeq) return;
     // Tuning in to the radio: the song is already playing somewhere in its middle.
     const at = enter?.id === t.id && duration - enter.at > 45 ? enter.at : 0;
-    enter = null;
+    enter = null; failed = 0;
     if (at) { await DripAudio.seek(at); if (seq !== loadSeq) return; }
     set({ duration, loading: false, position: at, joined: at ? t.id : '' });
     if (autoplay) await DripAudio.play();
@@ -98,6 +98,8 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean, again = 
     // A lost connection or a refused session is often gone a moment later: one more try before giving up.
     if (!again) { await new Promise((r) => setTimeout(r, 2000)); if (seq === loadSeq) return run(t, i, seq, autoplay, true); return; }
     set({ loading: false, error: e?.message || String(e) });
+    // Nobody can skip on the radio: a song that won't play is passed over by itself, a few in a row at most.
+    if (live() && ++failed <= 4) { await new Promise((r) => setTimeout(r, 800)); if (seq === loadSeq && live()) void next(true); }
   }
 }
 
@@ -192,6 +194,7 @@ function crossed(position: number) {
   record(`[player] mix ${c.from} -> ${c.id} ${c.how} ${c.seconds.toFixed(1)} s, starts at ${position.toFixed(1)}`);
 }
 
+let failed = 0;
 let enter: { id: string; at: number } | null = null;
 /** The song tapped is the one already on (or on its way in): it goes on where it is, only resumed when paused.
  *  Loading it again threw it back to its start, and with a few taps in a row made it wait as well. */
@@ -203,7 +206,7 @@ function alreadyOn(id: string) {
 function goOn(): Promise<void> {
   if (state.loading || state.playing) return Promise.resolve();
   const over = state.duration > 0 && state.position >= state.duration - 1;
-  return (async () => { if (over) await seek(0); await DripAudio.play(); })().catch(() => {});
+  return (async () => { if (over) await DripAudio.seek(0); await DripAudio.play(); })().catch(() => {});
 }
 export function playQueue(queue: Track[], start = 0, radio?: { station: string; at: number }) {
   if (!radio && queue[start] && alreadyOn(queue[start].id)) {
@@ -225,15 +228,19 @@ export function playQueue(queue: Track[], start = 0, radio?: { station: string; 
   return loadIndex(start);
 }
 export const toggle = () => (state.playing ? DripAudio.pause() : DripAudio.play());
+/** The radio plays what it plays: no skipping, no choosing, no winding, wherever the command comes from. */
+export const live = () => !!state.station;
 export const next = async (natural = false) => {
+  if (live() && !natural) return;
   if (hold) return takeOver(); // the next one is already playing
   if (state.index + 1 < state.queue.length) return loadIndex(state.index + 1, true, natural);
   if (state.repeat === 'all' && state.queue.length) return loadIndex(0, true, natural);
   await extendRadio();
   if (state.index + 1 < state.queue.length) return loadIndex(state.index + 1, true, natural);
 };
-export const jump = (i: number) => (state.queue[i] && (i === state.index || hold?.id === state.queue[i].id) && alreadyOn(state.queue[i].id) ? goOn() : loadIndex(i));
-export const previous = () => {
+export const jump = (i: number) => (state.queue[i] && (i === state.index || hold?.id === state.queue[i].id) && alreadyOn(state.queue[i].id) ? goOn() : live() ? Promise.resolve() : loadIndex(i));
+export const previous = (): Promise<void> => {
+  if (live()) return Promise.resolve();
   if (hold) { takeOver(); return seek(0); }
   if (state.position > 3 || state.index <= 0) return seek(0);
   return loadIndex(state.index - 1);
@@ -253,20 +260,22 @@ const aimAt = (s: number) => {
   // written once more after it settled (setRate rewrites the time and play state).
   if (Platform.OS === 'ios') setTimeout(() => { void DripAudio.setRate?.(state.rate || 1)?.catch?.(() => {}); }, 350);
 };
-/** From the radio to the start of the song that is on. */
-export const fromStart = () => { set({ joined: '' }); return seek(0); };
+/** Leaves the radio for the song that is on, from its start. */
+export const fromStart = () => { set({ joined: '', station: '' }); return seek(0); };
 export const seek = (s: number): Promise<void> => {
+  if (live()) return Promise.resolve();
   if (hold) { takeOver(); return Promise.resolve(); }
   if (state.loading || !current()) return Promise.resolve(); // the engine still holds the previous track
   aimAt(s);
   return DripAudio.seek(aim.to);
 };
-export const toggleRepeat = () => set({ repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' });
+export const toggleRepeat = () => live() ? undefined : set({ repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' });
 /** Play this right after the current track. */
 // Queue edits made by the user spring into place in the open queue list (one layout animation, no timer).
 const spring = () => { try { LayoutAnimation.configureNext({ ...LayoutAnimation.Presets.spring, duration: 380 }); } catch { /* */ } };
 export function addNext(t: Track) {
   spring();
+  if (live()) set({ station: '', joined: '' }); // a song of your own choice: an ordinary queue from here
   const q = state.queue.filter((x, i) => i <= state.index || x.id !== t.id);
   q.splice(state.index + 1, 0, t);
   set({ queue: q });
@@ -276,10 +285,11 @@ export function addNext(t: Track) {
 export function addLast(t: Track) {
   spring();
   if (state.index < 0) { void playQueue([t], 0); return; }
+  if (live()) set({ station: '', joined: '' });
   set({ queue: [...state.queue.filter((x, i) => i <= state.index || x.id !== t.id), t] });
 }
 // Songs ahead can be moved and thrown out; not the ones played already, nor the one a transition is bringing in.
-const ahead = (i: number, id: string) => i > state.index && state.queue[i]?.id === id && id !== hold?.id && !(crossing && i === state.index + 1);
+const ahead = (i: number, id: string) => !live() && i > state.index && state.queue[i]?.id === id && id !== hold?.id && !(crossing && i === state.index + 1);
 function changeRest(q: Track[]) {
   const was = state.queue[state.index + 1]?.id;
   set({ queue: q });
@@ -300,6 +310,7 @@ export function moveInQueue(i: number, to: number, id: string) {
 // Shuffle toggle like Boss: on = shuffle what's after the current track, off = original order back.
 let unshuffled: Track[] | null = null;
 export function toggleShuffle() {
+  if (live()) return;
   spring();
   if (state.shuffle) {
     const cur = state.queue[state.index];
