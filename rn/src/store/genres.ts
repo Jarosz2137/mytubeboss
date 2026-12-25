@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { engine } from '../engine/engine';
-import { MINE, STATIONS, airs, learn, stationOf } from '../lib/genres';
+import { MINE, STATIONS, airs, learn, stationOf, unpack } from '../lib/genres';
 import { mainArtist, noArtist, songKey } from '../lib/listens';
 import type { Track } from '../sources/MusicSource';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
@@ -22,10 +22,11 @@ export const genreOf = (subtitle: string): string | null => (map ||= learn(known
 
 const slim = (t: Track): Track => ({ id: t.id, title: t.title, artist: t.artist, artworkUrl: t.artworkUrl, durationSec: t.durationSec, artistId: t.artistId, source: 'youtube', kind: 'song' });
 async function fetchPool(id: string): Promise<Track[]> {
-  const st = stationOf(id)!, lists: { id: string; ours: boolean }[] = [], loose: Track[] = [];
+  const st = stationOf(id)!, lists: { id: string; ours: boolean }[] = (st.lists || []).map((x) => ({ id: x, ours: true })), loose: Track[] = [];
   for (const q of st.ask) {
     const secs = await engine.call<{ title: string; items: any[] }[]>('search', q).catch(() => []);
     for (const s of secs || []) for (const x of s.items || []) {
+      if (st.only && !st.only.test(String(x.title || ''))) continue;
       if (isPlayable(x)) loose.push(toTrack(x));
       else if (/^(VL)?(RDCLAK|PL)/.test(String(x.id || ''))) lists.push({ id: x.id, ours: /RDCLAK/.test(x.id) });
     }
@@ -35,7 +36,8 @@ async function fetchPool(id: string): Promise<Track[]> {
   const got = await Promise.all(pick.map((l) => engine.call<{ tracks: any[] }>('playlist', l.id).catch(() => null)));
   const all = got.map((p) => (p?.tracks || []).filter(isPlayable).map(toTrack));
   const keys = new Set<string>(), per = new Map<string, number>(), out: Track[] = [];
-  const add = (t?: Track) => {
+  const add = (raw?: Track) => {
+    const t = raw && unpack(raw);
     if (!t || out.length >= MOST || !airs(t) || noArtist(t.artist)) return;
     const k = songKey({ id: t.id, title: t.title, subtitle: t.artist }), a = artistKey(t.artist);
     if (keys.has(k) || (per.get(a) || 0) >= 8) return;

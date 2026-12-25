@@ -1,9 +1,15 @@
 // The genre stations and how genres are learned: YouTube Music gives no genre with a song, but its playlists are named
 // after them. Whoever appears on a genre's playlists plays that genre, most of all where they appear most.
-export type Station = { id: string; name: string; about: string; ask: string[]; c: [string, string] };
+export type Station = { id: string; name: string; about: string; ask: string[]; c: [string, string];
+  /** Playlists taken as they are, before anything searched for. */
+  lists?: string[];
+  /** Only playlists and songs whose title says so: where a search brings too much else. */
+  only?: RegExp };
 export const MINE = 'moje';
 export const STATIONS: Station[] = [
   { id: MINE, name: 'Moje radio', about: 'Twoja muzyka i trochę nowości', ask: [], c: ['#ff3b5c', '#5a1030'] },
+  { id: 'inicjald', name: 'Inicjał D', about: 'Polski eurobeat, ręczny na zakręcie', ask: ['inicjał d', 'polski eurobeat inicjał d'], c: ['#ff7a00', '#7e0719'],
+    lists: ['VLPLqQskcPgsYH7tuafo9ShmbZxw4lkD47wB'], only: /inicja[lł]\s*d|polski\s+(eurobeat|eurodance|power\s*dance)/i },
   { id: 'phonk', name: 'Phonk', about: 'Drift, funk i cowbell', ask: ['phonk', 'brazilian phonk'], c: ['#8a2be2', '#1a0533'] },
   { id: 'hardbass', name: 'Hardbass', about: 'Dres, przysiad, 150 BPM', ask: ['hardbass', 'hardstyle'], c: ['#ff5a00', '#3a0d00'] },
   { id: 'plrap', name: 'Polski rap', about: 'Stara i nowa szkoła', ask: ['polski rap', 'polski trap'], c: ['#e8e8ee', '#5b1220'] },
@@ -18,6 +24,15 @@ export const STATIONS: Station[] = [
   { id: 'discopolo', name: 'Disco polo', about: 'Wesele o drugiej w nocy', ask: ['disco polo', 'disco polo hity'], c: ['#ffd000', '#c2185b'] },
 ];
 export const stationOf = (x: string) => STATIONS.find((s) => s.id === x || s.name === x);
+
+/** Fan uploads carry the artist in the title: "Viper / Kochaj mnie mix (Inicjał D)" by one channel for all. */
+export function unpack<T extends { title: string; artist: string }>(t: T): T {
+  if (!/\(\s*inicja[lł]\s*d\s*\)/i.test(t.title)) return t;
+  const m = t.title.replace(/\s*\(\s*inicja[lł]\s*d\s*\).*$/i, '').match(/^(.+?)\s*(?:\/{1,2}|\s[-–]\s)\s*(.+)$/);
+  if (!m) return t;
+  const song = m[2].replace(/\s+(speed\s*up|mix)\s*$/i, '').trim();
+  return song ? { ...t, artist: m[1].trim(), title: `${song} (Inicjał D)` } : t;
+}
 
 /** A song for the air: not an hour-long mix, not a snippet. */
 export const airs = (t: { title: string; durationSec?: number }) =>
