@@ -1,7 +1,7 @@
 // Music DNA (Boss MusicDNAView): patterns from the phone's own listening history, no guessing.
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Share, Text, View } from 'react-native';
 import Svg, { Circle, G, Line } from 'react-native-svg';
 
 import { buildMusicDNA } from '../../lib/musicDNA';
@@ -10,7 +10,7 @@ import { listens, mainArtist, noArtist } from '../../lib/listens';
 import { PARTS, soundDNA, type Heard } from '../../lib/sound';
 import * as player from '../../player/player';
 import { beatInfo, energyOf } from '../../store/beat';
-import { OTHER, genreOfSong, learnGenres, tellGenre, useGenres } from '../../store/genres';
+import { OTHER, genreOfSong, learnGenres, tellGenre, unknownList, useGenres } from '../../store/genres';
 import { useHistory } from '../../store/history';
 import { BackBar } from '../BackBar';
 import { BigTitle } from '../BigTitle';
@@ -21,6 +21,7 @@ const DNA = '#c3a2ff';
 const box = { backgroundColor: 'rgba(255,255,255,.035)', borderWidth: 1, borderColor: 'rgba(255,255,255,.09)', borderRadius: 16, padding: 15 } as const;
 const H = ({ children }: { children: string }) => <Text style={{ color: '#fff', fontSize: 21, fontWeight: '700', letterSpacing: -.4, marginTop: 22, marginBottom: 12 }}>{children}</Text>;
 
+const ASK_FROM = 15 * 60; // seconds: asked by hand only about artists that weigh something, the rest is "Inne"
 /** Genres of what was listened to, by artist: learned from YouTube's genre playlists (store/genres.ts). */
 function Genres({ rows, range }: { rows: readonly Heard[]; range: number }) {
   const g = useGenres(), [open, setOpen] = useState('');
@@ -35,18 +36,28 @@ function Genres({ rows, range }: { rows: readonly Heard[]; range: number }) {
       if (id) { sure += r.sec; sec.set(id, (sec.get(id) || 0) + r.sec); }
       else if (!noArtist(r.subtitle)) { const a = mainArtist(r.subtitle); unknown.set(a, (unknown.get(a) || 0) + r.sec); }
     }
-    return { share: all ? Math.round(100 * sure / all) : 0, who: [...unknown].sort((a, b) => b[1] - a[1]).slice(0, 5), list: [...sec].map(([id, v]) => ({ st: id === OTHER ? { id, name: 'Inne', c: ['#8b8b96', ''] } : stationOf(id)!, pct: Math.round(100 * v / sure) })).filter((x) => x.st && x.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, 6) };
+    // Of all the listening. What is not known counts as "Inne", at the end, whatever its size.
+    const named = [...sec].filter(([id]) => id !== OTHER && stationOf(id)).sort((a, b) => b[1] - a[1]).slice(0, 7), pct = (v: number) => (all ? Math.round(100 * v / all) : 0);
+    const rest = pct(all - named.reduce((n, [, v]) => n + v, 0));
+    const list = [...named.map(([id, v]) => ({ id, name: stationOf(id)!.name, color: stationOf(id)!.c[0], pct: pct(v) })), { id: OTHER, name: 'Inne', color: '#8b8b96', pct: rest }].filter((x) => x.pct > 0);
+    return { share: all ? Math.round(100 * sure / all) : 0, who: [...unknown].sort((a, b) => b[1] - a[1]).filter(([, v]) => v >= ASK_FROM).slice(0, 5), list,
+      left: unknownList().count };
   }, [rows, range, g]); // eslint-disable-line react-hooks/exhaustive-deps
   return (<>
     <H>Twoje gatunki</H>
     <View style={[box, { gap: 12 }]}>
-      {s.list.map(({ st, pct }) => (
+      {s.list.map((st) => (
         <View key={st.id} style={{ gap: 6 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: '#fff', fontWeight: '700' }}>{st.name}</Text><Text style={{ color: '#fff', fontWeight: '800' }}>{pct}%</Text></View>
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.08)' }}><View style={{ height: 6, borderRadius: 3, width: `${Math.max(2, pct)}%`, backgroundColor: st.c[0] }} /></View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: '#fff', fontWeight: '700' }}>{st.name}</Text><Text style={{ color: '#fff', fontWeight: '800' }}>{st.pct}%</Text></View>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.08)' }}><View style={{ height: 6, borderRadius: 3, width: `${Math.max(2, st.pct)}%`, backgroundColor: st.color }} /></View>
         </View>
       ))}
-      <Text style={{ color: C.dim, fontSize: 11.5, lineHeight: 16 }}>{g.busy ? (g.done < g.of ? `Uczę się gatunków, ${g.done} z ${g.of}…` : `Sprawdzam Twoich wykonawców, znam już ${s.share}% czasu słuchania…`) : s.list.length ? (s.share < 40 ? `To dopiero wstępnie: rozpoznaję ${s.share}% czasu słuchania. Wejdź tu jeszcze raz później.` : `Rozpoznane ${s.share}% czasu słuchania.`) : 'Jeszcze nie rozpoznaję gatunków Twoich wykonawców.'}</Text>
+      <Text style={{ color: C.dim, fontSize: 11.5, lineHeight: 16 }}>{g.busy ? (g.done < g.of ? `Uczę się gatunków, ${g.done} z ${g.of}…` : `Sprawdzam Twoich wykonawców, znam już ${s.share}% czasu słuchania…`) : s.list.length ? `Rozpoznane ${s.share}% czasu słuchania, reszta siedzi w „Inne”.` : 'Jeszcze nie rozpoznaję gatunków Twoich wykonawców.'}</Text>
+      {!g.busy && s.left > 0 && (
+        <Pressable onPress={() => { void Share.share({ message: unknownList().text }).catch(() => {}); }} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,.1)', opacity: pressed ? .7 : 1 })}>
+          <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>Wyślij listę do rozpoznania ({s.left})</Text>
+        </Pressable>
+      )}
       {!g.busy && s.who.length > 0 && (
         <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,.1)', paddingTop: 12, gap: 2 }}>
           <Text style={{ color: '#fff', fontWeight: '700' }}>Kogo nie znam</Text>

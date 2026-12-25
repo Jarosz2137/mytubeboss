@@ -22,8 +22,24 @@ const file = (id: string) => { let f = files.get(id); if (!f) files.set(id, f = 
 const known = jsonFile<{ artists: Record<string, string[]>; at: Record<string, number>; v?: number; near?: Record<string, { g: string; at: number }>; told?: Record<string, string> }>('genres.json', { artists: {}, at: {} });
 export const artistKey = (s: string) => mainArtist(s).toLocaleLowerCase();
 let map: Record<string, string> | null = null, guess: Record<string, string> | null = null;
-/** You said so, then well-known names, then the playlists. */
-const direct = (a: string) => known.get().told?.[a] || KNOWN[a] || (map ||= learn(known.get().artists))[a] || null;
+// The dictionary shared by everybody (shared/genres.json in the repo): an artist named once is known on every phone.
+const SHARED = 'https://raw.githubusercontent.com/Jarosz2137/mytubeboss/main/shared/genres.json';
+const shared = jsonFile<{ at: number; artists: Record<string, string> }>('genres_shared.json', { at: 0, artists: {} });
+const VALID = new Set([...STATIONS.map((s) => s.id).filter((x) => x !== MINE && x !== 'slowed'), OTHER]);
+export async function syncShared(force = false) {
+  if (!force && Date.now() - shared.get().at < 864e5) return;
+  try {
+    const r = await fetch(`${SHARED}?t=${Math.floor(Date.now() / 6e5)}`);
+    const j = r.ok ? await r.json() : null;
+    if (j?.v !== 1 || !j.artists || typeof j.artists !== 'object') return;
+    shared.set({ at: Date.now(), artists: Object.fromEntries(Object.entries(j.artists as Record<string, string>).filter(([a, g]) => a && VALID.has(g))) });
+    tell();
+  } catch { /* no network: the copy on the phone stays */ }
+}
+setTimeout(() => void syncShared(), 9000);
+
+/** You said so, then the shared dictionary and well-known names, then the playlists. */
+const direct = (a: string) => known.get().told?.[a] || shared.get().artists[a] || KNOWN[a] || (map ||= learn(known.get().artists))[a] || null;
 const rough = (a: string) => (guess ||= learn(known.get().artists, false))[a] || null;
 const everyone = (s: string) => s.split(/\s*(?:,|•|·|&|\bfeat\.?|\bft\.?|\bx\b)\s*/i).map((x) => x.trim().toLocaleLowerCase()).filter(Boolean);
 export const genreOf = (subtitle: string): string | null => {
@@ -103,6 +119,7 @@ export async function learnGenres() {
   const todo = ALL.filter((s) => Date.now() - (known.get().at[s.id] || 0) > WEEK);
   tell(true);
   try {
+    await syncShared(true);
     for (const s of todo) {
       if (AppState.currentState !== 'active') break;
       await poolOf(s.id).catch(() => []);
@@ -147,4 +164,19 @@ async function learnMine() {
     record(`[genre] yours, round ${round + 1}: ${placed} of ${todo.length} artists placed by their neighbours`);
     if (!placed) return;
   }
+}
+
+/** Artists still without a genre, the most played first, and what you named yourself: a text to be named in one go. */
+export function unknownList(): { count: number; text: string } {
+  const m = new Map<string, { name: string; sec: number; titles: string[] }>();
+  for (const r of listens(readHistory())) {
+    if (!r.qualified || noArtist(r.subtitle) || genreOfSong(r.title, r.subtitle)) continue;
+    const a = artistKey(r.subtitle), e = m.get(a) || { name: mainArtist(r.subtitle), sec: 0, titles: [] };
+    e.sec += r.sec;
+    if (e.titles.length < 2 && !e.titles.includes(r.title)) e.titles.push(r.title);
+    m.set(a, e);
+  }
+  const l = [...m.values()].sort((a, b) => b.sec - a.sec).slice(0, 500), told = Object.entries(known.get().told || {});
+  return { count: l.length, text: ['DRIPRING GATUNKI', `Nieznani (${l.length}): wykonawca | tytuły | minuty`, ...l.map((x) => `${x.name} | ${x.titles.join(' / ')} | ${Math.round(x.sec / 60)}`),
+    ...(told.length ? ['', `Nazwani ręcznie (${told.length}):`, ...told.map(([a, g]) => `${a} = ${g}`)] : [])].join('\n') };
 }
