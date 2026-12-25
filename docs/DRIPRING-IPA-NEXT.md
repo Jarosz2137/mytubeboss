@@ -28,3 +28,7 @@ Nie skompilowane w tej sesji (brak Maca) — pierwszy build może wymagać drobn
 Nie budować IPA z samej gałęzi `ipa-next` bez scalenia: IPA miałaby inny runtime niż OTA z `main`.
 
 - **Sesja audio i ekran blokady przy teledyskach** (`DripAudioModule.swift`): `activateSession` przywraca `.playback` / `.default` bez opcji, gdy expo-video przestawi sesję na „mix with others” (wywoływane przy każdym `play` i co 5 s grania); `writeNowPlayingTime` odbudowuje pełne info z własnej kopii, gdy ktoś je wyczyścił. Po tej IPA można usunąć obejście `video-session`.
+
+- **Bas w łapie, wersja co do milisekundy** (`DripFx.swift`, `Thumper`): przyjmować listę uderzeń naprzód (`thumps([[za ile s, siła, ostrość]])`)
+  i puszczać je przez `start(atTime: engine.currentTime + t)`. Dziś uderzenia są znane z wyprzedzeniem (`rn/src/lib/thuds.ts`), ale startują z timera JS
+  (`rn/src/ui/kick.ts`), który trafia co klatkę ekranu.

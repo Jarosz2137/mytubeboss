@@ -9,7 +9,8 @@ import { makeMutable } from 'react-native-reanimated';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
 import { curves } from '../store/beat';
-import { getFx } from '../store/fx';
+import { firstFrom, thudsOf, type Thuds } from '../lib/thuds';
+import { getFx, speedOf } from '../store/fx';
 import { isQuiet, loopOn, onProf } from '../store/prof';
 
 export const pulse = new Animated.Value(1);   // cover scale, 1..~1.11
@@ -22,6 +23,23 @@ const levels: number[] = [0, 0, 0, 0, 0, 0, 0, 0]; // bands now
 export const levelsSV = makeMutable<number[]>([0, 0, 0, 0, 0, 0, 0, 0]);
 
 let armed = true, lastThump = 0;
+// Thuds of an analysed song are known ahead: each tick hands the ones due before the next tick to a timer of their own.
+let plan: { id: string; env: Uint8Array; t: Thuds } | null = null, due = 0, seen = -1;
+const waiting = new Set<ReturnType<typeof setTimeout>>();
+const drop = () => { waiting.forEach(clearTimeout); waiting.clear(); seen = -1; };
+const AHEAD = 75; // ms: two ticks, so a late tick skips nothing
+function thuds(id: string, env: Uint8Array, low: Uint8Array | undefined, pos: number) {
+  if (plan?.id !== id || plan.env !== env) { drop(); plan = { id, env, t: thudsOf(env, low) }; }
+  const { at, power, soft } = plan.t, speed = speedOf(getFx().slow) * (player.getState().rate || 1);
+  if (seen < 0 || pos < seen - .05 || pos > seen + .4) { drop(); due = firstFrom(at, pos); } // start, seek, another song
+  seen = pos;
+  for (; due < at.length && (at[due] - pos) / speed * 1000 < AHEAD; due++) {
+    const wait = (at[due] - pos) / speed * 1000, i = due;
+    if (wait < -40) continue; // too late to be felt as this hit
+    const h = setTimeout(() => { waiting.delete(h); try { DripAudio.thump?.(power[i], soft[i] ? .1 : .32); } catch { /* */ } }, Math.max(0, wait));
+    waiting.add(h);
+  }
+}
 let kickOff: (() => void) | null = null;
 let users = 0, timer: ReturnType<typeof setInterval> | null = null, cur = 1, k = 0, last = 0, bassAvg = -1;
 const at = (a: Uint8Array, x: number) => { const i = Math.floor(x), f = x - i; return ((a[i] || 0) * (1 - f) + (a[i + 1] || 0) * f) / 255; };
@@ -50,7 +68,9 @@ function tick() {
   }
   levelsSV.value = levels.slice();
   // Bass in the hand: one thud per hit, on its rising edge.
-  if (getFx().hand && armed && v > .42 && now - lastThump > 130) { lastThump = now; armed = false; try { DripAudio.thump?.(.45 + v * .55, .25); } catch { /* */ } }
+  if (!getFx().hand) { if (seen >= 0) drop(); }
+  else if (c && t) thuds(t.id, c.env, c.bands[0], Math.max(0, pos - .03)); // without the lead the pictures need
+  else if (armed && v > .42 && now - lastThump > 130) { lastThump = now; armed = false; try { DripAudio.thump?.(.45 + v * .55, .25); } catch { /* */ } }
   if (v < .25) armed = true;
   fastE += (v - fastE) * Math.min(1, .25 * fk);
   slowE += (v - slowE) * Math.min(1, .012 * fk);
@@ -70,7 +90,7 @@ function sync() {
   const on = users > 0 && !isQuiet() && player.getState().playing && AppState.currentState === 'active';
   if (on && !timer) { last = 0; bassAvg = -1; fastE = 0; slowE = 0; timer = setInterval(tick, 33); kickOff = loopOn('kick.30Hz'); }
   if (!on && timer) {
-    clearInterval(timer); timer = null; kickOff?.(); kickOff = null; cur = 1; k = 0; levels.fill(0); levelsSV.value = levels.slice();
+    clearInterval(timer); timer = null; drop(); kickOff?.(); kickOff = null; cur = 1; k = 0; levels.fill(0); levelsSV.value = levels.slice();
     Animated.spring(pulse, { toValue: 1, useNativeDriver: true }).start(); kick.setValue(0);
   }
 }
