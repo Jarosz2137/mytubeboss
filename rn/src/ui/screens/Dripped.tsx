@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
 import { listens, mainArtist, songKey, streakOf } from '../../lib/listens';
+import { against } from '../../lib/sound';
 import * as player from '../../player/player';
 import { useHistory } from '../../store/history';
 import { BackBar } from '../BackBar';
@@ -18,6 +19,7 @@ export function Dripped() {
   const since = range ? Date.now() - range * 864e5 : 0;
   const list = h.filter((x) => x.at >= since);
   const totalMin = Math.round(list.reduce((a, x) => a + x.sec, 0) / 60);
+  const change = against(h, range);
   const by = (key: (x: (typeof list)[0]) => string) => {
     const m = new Map<string, { n: number; sec: number; x: (typeof list)[0] }>();
     for (const x of list) { const k = key(x); if (!k) continue; const e = m.get(k) || { n: 0, sec: 0, x }; e.n += x.qualified ? 1 : 0; e.sec += x.sec; m.set(k, e); }
@@ -50,7 +52,7 @@ export function Dripped() {
               <View style={{ borderRadius: 18, overflow: 'hidden' }}>
                 <LinearGradient colors={['#8a2e4c', '#4b2a6e']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: 14, gap: 4 }}>
                   <Text style={{ color: '#fff', fontSize: 44, fontWeight: '800', letterSpacing: -.9 }}>{totalMin.toLocaleString('pl-PL')}</Text>
-                  <Text style={{ color: 'rgba(255,255,255,.7)', fontSize: 12, fontWeight: '600' }}>minut muzyki</Text>
+                  <Text style={{ color: 'rgba(255,255,255,.7)', fontSize: 12, fontWeight: '600' }}>minut muzyki{change == null ? '' : change === 0 ? ` · tyle samo co poprzednie ${range} dni` : ` · ${Math.abs(change)}% ${change > 0 ? 'więcej' : 'mniej'} niż poprzednie ${range} dni`}</Text>
                 </LinearGradient>
               </View>
               <View style={{ flexDirection: 'row', gap: 10 }}>

@@ -6,6 +6,7 @@ import type { Section } from '../sources/MusicSource';
 import { youtubeHome } from '../sources/YouTubeSource';
 import { usePins } from '../store/pins';
 import { ErrorNote, Loading } from './bits';
+import { RadioCard } from './RadioCard';
 import { FeedSection, QuickPicks } from './Shelves';
 import { usePalette } from './colors';
 import { Emblem } from './Emblem';
@@ -72,6 +73,7 @@ export function Home({ ready, onLoaded, active = true }: { ready: boolean; onLoa
           </View>
         )}
       </LinearGradient>
+      {!chip && <RadioCard c1={pal?.c1} c2={pal?.c2} />}
       {chips.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 4 }} style={{ marginTop: 6, marginBottom: 4 }}>
           {[null, ...chips].map((c) => {

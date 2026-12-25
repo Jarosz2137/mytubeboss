@@ -28,10 +28,12 @@ export type PlayerState = {
   rate: number;
   beat: boolean; // scenes pulse to the music
   mode: 'audio' | 'video';
+  station: string; // name of the radio station this queue is, '' = an ordinary queue
+  joined: string; // id of the track the radio was entered in the middle of
   sliding: boolean; // a transition is about to hand the screen over to the next track: the covers slide
 };
 
-let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off', shuffle: false, sleep: 0, radio: false, rate: 1, beat: false, mode: 'audio', sliding: false };
+let state: PlayerState = { queue: [], index: -1, playing: false, loading: false, position: 0, duration: 0, progress: 0, error: '', repeat: 'off', shuffle: false, sleep: 0, radio: false, rate: 1, beat: false, mode: 'audio', station: '', joined: '', sliding: false };
 const subs = new Set<(s: PlayerState) => void>();
 const set = (patch: Partial<PlayerState>) => { state = { ...state, ...patch }; subs.forEach((f) => f(state)); };
 export const getState = () => state;
@@ -82,7 +84,11 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean, again = 
     if (seq !== loadSeq) return; // user skipped meanwhile
     const duration = await DripAudio.load(file, { title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl });
     if (seq !== loadSeq) return;
-    set({ duration, loading: false });
+    // Tuning in to the radio: the song is already playing somewhere in its middle.
+    const at = enter?.id === t.id && duration - enter.at > 45 ? enter.at : 0;
+    enter = null;
+    if (at) { await DripAudio.seek(at); if (seq !== loadSeq) return; }
+    set({ duration, loading: false, position: at, joined: at ? t.id : '' });
     if (autoplay) await DripAudio.play();
     // The next track downloads once this one has played 5 s (or is near its end): a track you stay on
     // has its successor ready long before the switch; one skipped within 5 s starts nothing.
@@ -186,7 +192,10 @@ function crossed(position: number) {
   record(`[player] mix ${c.from} -> ${c.id} ${c.how} ${c.seconds.toFixed(1)} s, starts at ${position.toFixed(1)}`);
 }
 
-export function playQueue(queue: Track[], start = 0) {
+let enter: { id: string; at: number } | null = null;
+export function playQueue(queue: Track[], start = 0, radio?: { station: string; at: number }) {
+  enter = radio && queue[start] ? { id: queue[start].id, at: radio.at } : null;
+  state = { ...state, station: radio?.station || '', ...(radio ? { shuffle: false, repeat: 'off' as const } : null) };
   if (!queue[start]) { set({ queue }); return loadIndex(start); }
   // The queue and its index reach subscribers together (in loadIndex). Announced apart, they saw the new
   // queue at the old index as an already loaded track: with the same index (a song from Home after another
@@ -223,6 +232,8 @@ const aimAt = (s: number) => {
   // written once more after it settled (setRate rewrites the time and play state).
   if (Platform.OS === 'ios') setTimeout(() => { void DripAudio.setRate?.(state.rate || 1)?.catch?.(() => {}); }, 350);
 };
+/** From the radio to the start of the song that is on. */
+export const fromStart = () => { set({ joined: '' }); return seek(0); };
 export const seek = (s: number): Promise<void> => {
   if (hold) { takeOver(); return Promise.resolve(); }
   if (state.loading || !current()) return Promise.resolve(); // the engine still holds the previous track
@@ -300,14 +311,19 @@ export function cycleSleep() {
 
 // Radio: when the queue is about to run out, append YouTube's Up Next for the last track.
 let radioFor = '';
+/** What a station plays when its queue runs out (store/radio.ts). */
+let stationMore: ((have: Set<string>) => Promise<Track[]>) | null = null;
+export const setStationMore = (f: typeof stationMore) => { stationMore = f; };
 export async function extendRadio(asked = false) {
   const last = state.queue[state.queue.length - 1];
   if (!last || radioFor === last.id || (state.repeat !== 'off' && !asked)) return;
   radioFor = last.id;
   set({ radio: true });
   try {
-    const items = ((await engine.call<any[]>('upNext', last.id)) || []).filter(isPlayable).map(toTrack);
-    const have = new Set(state.queue.map((t) => t.id));
+    const have = new Set(state.queue.map((t) => t.id)), was = state.station;
+    let items = was && stationMore ? await stationMore(have).catch(() => [] as Track[]) : [];
+    if (!items.length) items = ((await engine.call<any[]>('upNext', last.id)) || []).filter(isPlayable).map(toTrack);
+    if (state.queue[state.queue.length - 1]?.id !== last.id) { radioFor = ''; return; } // another queue meanwhile
     const add = items.filter((t) => !have.has(t.id)).slice(0, 20);
     if (add.length) set({ queue: [...state.queue, ...add] });
   } catch { radioFor = ''; } finally { set({ radio: false }); }

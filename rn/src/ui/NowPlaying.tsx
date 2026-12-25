@@ -466,6 +466,13 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                   <Marquee style={{ color: 'rgba(255,255,255,.7)', fontSize: 13, textAlign: 'right' }}>{nxt?.title || 'Radio z tego utworu'}</Marquee>
                 </Pressable>
               </View>
+              {!!s.station && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10 }}>
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#ff3b4e' }} />
+                  <Text style={{ color: '#fff', fontSize: 11.5, fontWeight: '800', letterSpacing: .8, flex: 1 }}>{s.station.toUpperCase()}</Text>
+                  {s.joined === t.id && <Pressable hitSlop={12} accessibilityRole="button" onPress={() => { tap(); void player.fromStart(); }}><Text style={{ color: 'rgba(255,255,255,.75)', fontSize: 12.5, fontWeight: '700' }}>Od początku</Text></Pressable>}
+                </View>
+              )}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, minHeight: 54 }}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <MarqueeGroup>

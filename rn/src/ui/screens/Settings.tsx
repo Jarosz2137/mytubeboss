@@ -1,8 +1,10 @@
 // Ustawienia: the modes (what each does), graphics quality, diagnostics. Opened from the home header and Library.
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 
 import { QUALITIES, setClipPrefs, useClipPrefs } from '../../store/clipPrefs';
 import { hasFx, slowLabel } from '../../store/fx';
+import { restoreBackup, shareBackup, useBackup } from '../../store/backup';
 import { setMode, useModes } from '../../store/modes';
 import { setQuality, useQuality, type QualitySetting } from '../../store/quality';
 import { BackBar } from '../BackBar';
@@ -48,6 +50,32 @@ function Pick<T extends string | number>({ label, value, options, onChange }: { 
   );
 }
 
+function Backup() {
+  const b = useBackup(), [busy, setBusy] = useState(false);
+  const run = (f: () => Promise<string>, title: string) => async () => {
+    if (busy) return;
+    tap(); setBusy(true);
+    try { const msg = await f(); if (msg) Alert.alert(title, msg); } catch (e: any) { Alert.alert('Nie udało się', e?.message || String(e)); } finally { setBusy(false); }
+  };
+  const days = b.at ? Math.floor((Date.now() - b.at) / 864e5) : -1;
+  const button = (label: string, onPress: () => void, main: boolean) => (
+    <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: main ? '#fff' : 'rgba(255,255,255,.1)', opacity: busy ? .5 : pressed ? .7 : 1 })}>
+      <Text style={{ color: main ? '#000' : '#fff', fontSize: 14, fontWeight: '700' }}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <Group title="Kopia zapasowa" about="Playlisty z telefonu, serduszka, historia słuchania i ustawienia trybów w jednym pliku. Bez logowania i bez pobranych numerów.">
+      <View style={{ padding: 14, gap: 12 }}>
+        <Text style={{ color: days < 0 || days > 14 ? '#ffd27a' : C.sub, fontSize: 13.5 }}>{days < 0 ? 'Nie masz jeszcze żadnej kopii.' : days === 0 ? 'Ostatnia kopia: dzisiaj.' : `Ostatnia kopia: ${days === 1 ? 'wczoraj' : `${days} dni temu`}.`}</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {button('Zapisz kopię', run(shareBackup, 'Kopia zapisana'), true)}
+          {button('Przywróć', run(restoreBackup, 'Przywrócone'), false)}
+        </View>
+      </View>
+    </Group>
+  );
+}
+
 const MIX = {
   auto: 'Numery nakładają się na siebie, a jak tempo na to pozwala, to równo w bit.',
   fade: 'Numery nakładają się na siebie, a jak tempo na to pozwala, to równo w bit.',
@@ -85,6 +113,7 @@ export function Settings() {
       <Group title="Grafika" about={q.setting === 'auto' ? 'Dobiera się do telefonu i schodzi niżej, gdy się grzeje.' : 'Ustawiona na stałe.'}>
         <Pick<QualitySetting> label="Jakość" value={q.setting} options={[['auto', 'Auto'], ['high', 'Wysoka'], ['medium', 'Średnia'], ['low', 'Niska']]} onChange={(v) => setQuality(v)} />
       </Group>
+      <Backup />
       <Pressable onPress={() => nav.open({ type: 'diag', id: 'diag', title: 'Diagnostyka' })} accessibilityRole="button"
         style={({ pressed }) => ({ margin: 16, marginTop: 24, padding: 14, borderRadius: 16, backgroundColor: pressed ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.05)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' })}>
         <View><Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>Diagnostyka zasilania</Text><Text style={{ color: C.sub, fontSize: 12.5, marginTop: 2 }}>CPU, bateria na godzinę, temperatura, logi</Text></View>

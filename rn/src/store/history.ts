@@ -5,10 +5,11 @@ import { useEffect, useState } from 'react';
 
 import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
+import { beatInfo, energyOf } from './beat';
 import { getFx, speedOf } from './fx';
 import { jsonFile } from './jsonFile';
 
-export type HistoryRow = { id: string; title: string; subtitle: string; thumb: string; sec: number; at: number; session: string; qualified: boolean; dur?: number };
+export type HistoryRow = { id: string; title: string; subtitle: string; thumb: string; sec: number; at: number; session: string; qualified: boolean; dur?: number; bpm?: number; en?: number };
 const store = jsonFile<HistoryRow[]>('history_v2.json', []);
 export const readHistory = () => store.get();
 /** Songs really listened to (30 s+) on this phone, newest first, each once, without the given ids. */
@@ -33,6 +34,9 @@ function flush() {
   if (!cur || cur.row.sec < 1 || cur.row.sec - cur.saved < .5) return;
   cur.saved = cur.row.sec;
   const row = { ...cur.row, sec: Math.round(cur.row.sec * 10) / 10, qualified: cur.row.sec >= 30 };
+  // Tempo and energy stay with the row: the analysis results are kept for the last 400 songs only.
+  const bpm = row.bpm || beatInfo(row.id)?.bpm;
+  if (bpm) { row.bpm = Math.round(bpm); const en = energyOf(row.id); if (en != null) row.en = en; }
   const rows = store.get();
   const i = rows.findIndex((x) => x.session === row.session);
   store.set(i >= 0 ? rows.map((x, j) => (j === i ? row : x)) : [...rows, row].slice(-20000));

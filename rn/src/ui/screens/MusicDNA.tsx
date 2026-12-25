@@ -1,11 +1,14 @@
 // Music DNA (Boss MusicDNAView): patterns from the phone's own listening history, no guessing.
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Circle, G, Line } from 'react-native-svg';
 
 import { buildMusicDNA } from '../../lib/musicDNA';
+import { listens } from '../../lib/listens';
+import { PARTS, soundDNA, type Heard } from '../../lib/sound';
 import * as player from '../../player/player';
+import { beatInfo, energyOf } from '../../store/beat';
 import { useHistory } from '../../store/history';
 import { BackBar } from '../BackBar';
 import { BigTitle } from '../BigTitle';
@@ -15,6 +18,46 @@ import { HourBars, Kicker, RankRow, rowTrack } from './Stats';
 const DNA = '#c3a2ff';
 const box = { backgroundColor: 'rgba(255,255,255,.035)', borderWidth: 1, borderColor: 'rgba(255,255,255,.09)', borderRadius: 16, padding: 15 } as const;
 const H = ({ children }: { children: string }) => <Text style={{ color: '#fff', fontSize: 21, fontWeight: '700', letterSpacing: -.4, marginTop: 22, marginBottom: 12 }}>{children}</Text>;
+
+/** Tempo and energy of what was listened to, measured by Beat. */
+function SoundCode({ rows, range }: { rows: readonly Heard[]; range: number }) {
+  const s = useMemo(() => {
+    const from = range ? Date.now() - range * 864e5 : 0;
+    return soundDNA(listens(rows).filter((x) => x.at >= from), (id) => ({ bpm: beatInfo(id)?.bpm, en: energyOf(id) }));
+  }, [rows, range]);
+  if (!s) return null;
+  const max = Math.max(...s.bins) || 1, top = s.bins.indexOf(max);
+  const song = (label: string, x: Heard | null, n: string) => x && <RankRow key={label} rank="" rankColor={DNA} title={x.title} sub={label} thumb={x.thumb} n={n} onPress={() => void player.playQueue([rowTrack(x)], 0)} />;
+  return (<>
+    <H>Kod z dźwięku</H>
+    <View style={[box, { gap: 14 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+        <Text style={{ color: '#fff', fontSize: 40, fontWeight: '800', letterSpacing: -1 }}>{s.bpm}</Text>
+        <Text style={{ color: C.sub, fontSize: 14, fontWeight: '700' }}>BPM, Twoje średnie tempo</Text>
+      </View>
+      <Text style={{ color: '#fff', fontSize: 15, lineHeight: 21 }}>{s.line}</Text>
+      <View accessible accessibilityLabel={`Najwięcej słuchasz w tempie około ${Math.round(75 + (top + .5) * 9.375)} BPM`}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 64 }}>
+          {s.bins.map((v, i) => <View key={i} style={{ flex: 1, height: `${Math.max(4, 100 * v / max)}%`, borderRadius: 4, backgroundColor: i === top ? DNA : 'rgba(255,255,255,.2)' }} />)}
+        </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>{['75', '100', '125', '150 BPM'].map((l) => <Text key={l} style={{ color: 'rgba(255,255,255,.55)', fontSize: 11 }}>{l}</Text>)}</View>
+      </View>
+      <View style={{ flexDirection: 'row' }}>
+        {s.parts.map((p, i) => (
+          <View key={p.name} style={{ flex: 1, gap: 2, opacity: p.n >= 4 ? 1 : .4 }}>
+            <Text style={{ color: '#fff', fontSize: 19, fontWeight: '800' }}>{p.n >= 4 ? p.bpm : '–'}</Text><Text style={{ color: C.sub, fontSize: 12 }}>{PARTS[i][0]}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={{ color: C.dim, fontSize: 11.5 }}>Z {s.known} numerów, którym Beat zmierzył tempo, na {s.songs} posłuchanych.</Text>
+    </View>
+    <View style={{ gap: 6, marginTop: 10 }}>
+      {song('Najszybszy', s.fastest, `${Math.round(s.fastest?.bpm || 0)} BPM`)}
+      {song('Najwięcej energii', s.loudest, '')}
+      {song('Najspokojniejszy', s.calmest, '')}
+    </View>
+  </>);
+}
 
 export function MusicDNA() {
   const rows = useHistory();
@@ -61,6 +104,7 @@ export function MusicDNA() {
                 </View>
               </LinearGradient>
             </View>
+            <SoundCode rows={rows} range={range} />
             <H>Wzorce słuchania</H>
             <View style={[box, { gap: 14 }]}>
               {metrics.map(([label, val, note, color]) => (
