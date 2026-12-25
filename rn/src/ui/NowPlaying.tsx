@@ -39,6 +39,7 @@ import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
 import { C, fmt, sh } from './theme';
 import { openArtistOf } from './open';
 import { PlayPause } from './PlayPause';
+import { useActive } from './useActive';
 import { usePlayer } from './usePlayer';
 import { VideoPanel } from './VideoPanel';
 import { progress } from './progress';
@@ -83,7 +84,8 @@ function ConsoleKey({ d, label, on, onPress, a11y, disabled }: { d: string; labe
 // Slow drifting colour blob (Boss .np-blobs i, @keyframes float).
 function Blob({ color, size, style, dur, delay }: { color: string; size: number; style: object; dur: number; delay: number }) {
   const t = useRef(new Animated.Value(0)).current;
-  const animOff = isOff('anim');
+  const active = useActive();
+  const animOff = isOff('anim') || !active; // also with the app off the screen
   useEffect(() => {
     if (animOff) return;
     const a = Animated.loop(Animated.timing(t, { toValue: 1, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }));
@@ -174,7 +176,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   useEffect(() => { k.start(); return k.stop; }, []);
   useEffect(() => { Animated.spring(big, { toValue: s.playing ? 1 : 0, useNativeDriver: true, damping: 14, stiffness: 120 }).start(); }, [s.playing]);
   // Sway back and forth without end (Boss @keyframes sway); on pause it freezes where it is.
-  const animOff = isOff('anim');
+  const animOff = isOff('anim'), active = useActive();
   const pace = useFx((f) => Math.round(speedOf(f.slow) * 5) / 5); // in steps: the loops restart only when it really changed
   useEffect(() => {
     if (animOff) { // off for good (Spanko, profiler): the cover settles straight instead of freezing tilted
@@ -182,7 +184,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
       Animated.timing(bob, { toValue: 0, duration: 600, useNativeDriver: true }).start();
       return;
     }
-    if (!s.playing) return;
+    if (!s.playing || !active) return;
     const ease = Easing.inOut(Easing.sin), slowT = 1 / (pace * pace); // slowed: the cover floats
     const a = Animated.loop(Animated.sequence([
       Animated.timing(sway, { toValue: 1, duration: 3000 * slowT, easing: ease, useNativeDriver: true }),
@@ -191,7 +193,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
     const b = Animated.loop(Animated.sequence([Animated.timing(bob, { toValue: 1, duration: 3750 * slowT, easing: ease, useNativeDriver: true }), Animated.timing(bob, { toValue: 0, duration: 3750 * slowT, easing: ease, useNativeDriver: true })]));
     a.start(); b.start();
     return () => { a.stop(); b.stop(); };
-  }, [s.playing, animOff, pace]);
+  }, [s.playing, active, animOff, pace]);
   // Boss .np-strip .np-cover: 82% of the strip width (70% paused); height only caps it on short screens.
   const base = Math.min(width * .82, height * .86);
   const step = width * .51;

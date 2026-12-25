@@ -67,15 +67,22 @@ const learn = (id: string) => {
   void analyse(id);
 };
 
+// The player asks twice a second for the whole song, also in the background. The plan changes only when what it is
+// made of does: finding both beat grids anew each time took several % of a core.
+let made: { from: unknown[]; plan: ReturnType<typeof planMix> } | null = null;
 player.setMixer((cur, next, duration, position) => {
   if (!getFx().cross || duration < 45) return null;
   if (position > 12) { learn(cur.id); learn(next.id); if (lyricsOf(cur.id) === undefined && !asked.has(cur.id)) { asked.add(cur.id); void loadLyrics(cur).catch(() => {}); } }
   const speed = speedOf(getFx().slow) * player.getState().rate;
   const a = curves(cur.id), b = curves(next.id);
+  const bpmA = beatInfo(cur.id)?.bpm, bpmB = beatInfo(next.id)?.bpm, words = lyricsOf(cur.id), set = getModes().mix;
+  const from = [cur.id, next.id, duration, speed, a, b, bpmA, bpmB, words, set];
+  if (made && from.every((x, i) => x === made!.from[i])) return { ...made.plan, speed };
   const tail = soundEdges(a, duration), { start } = soundEdges(b, next.durationSec || 0);
   // Words sung over a quiet ending count as the song: where the timed lyrics are known, not before they are over.
-  const end = Math.min(tail.last, Math.max(tail.end, singingEnds(lyricsOf(cur.id))));
-  return { ...planMix(a, beatInfo(cur.id)?.bpm, end, b, beatInfo(next.id)?.bpm, start, speed, getModes().mix), speed };
+  const end = Math.min(tail.last, Math.max(tail.end, singingEnds(words)));
+  made = { from, plan: planMix(a, bpmA, end, b, bpmB, start, speed, set) };
+  return { ...made.plan, speed };
 });
 
 /** How two tracks meet. The engine fades with cos/sin, so in the middle of a fade both are at 71%: the middle is put

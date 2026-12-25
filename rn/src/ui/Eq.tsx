@@ -2,11 +2,13 @@
 import { useEffect, useRef } from 'react';
 import { Animated, View } from 'react-native';
 import { isOff, loopOn, useProf } from '../store/prof';
+import { useActive } from './useActive';
 
 export function Eq({ on, color, size = 14 }: { on: boolean; color: string; size?: number }) {
   const bars = useRef([0, 1, 2].map(() => new Animated.Value(.3))).current;
   useProf();
-  const still = isOff('anim');
+  const active = useActive();
+  const still = isOff('anim') || !active;
   useEffect(() => {
     if (!on || still) { bars.forEach((b) => b.setValue(.3)); return; }
     const loops = bars.map((b, i) => Animated.loop(Animated.sequence([
