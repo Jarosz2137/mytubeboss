@@ -246,13 +246,34 @@ export function addLast(t: Track) {
   if (state.index < 0) { void playQueue([t], 0); return; }
   set({ queue: [...state.queue.filter((x, i) => i <= state.index || x.id !== t.id), t] });
 }
+// Songs ahead can be moved and thrown out; not the ones played already, nor the one a transition is bringing in.
+const ahead = (i: number, id: string) => i > state.index && state.queue[i]?.id === id && id !== hold?.id && !(crossing && i === state.index + 1);
+function changeRest(q: Track[]) {
+  const was = state.queue[state.index + 1]?.id;
+  set({ queue: q });
+  if (q[state.index + 1]?.id !== was) prefetch(state.index + 1);
+}
+export function removeFromQueue(i: number, id: string) {
+  if (!ahead(i, id)) return false;
+  changeRest(state.queue.filter((_, j) => j !== i));
+  return true;
+}
+export function moveInQueue(i: number, to: number, id: string) {
+  if (i === to || !ahead(i, id) || !state.queue[to] || !ahead(to, state.queue[to].id)) return false;
+  const q = [...state.queue];
+  q.splice(to, 0, ...q.splice(i, 1));
+  changeRest(q);
+  return true;
+}
 // Shuffle toggle like Boss: on = shuffle what's after the current track, off = original order back.
 let unshuffled: Track[] | null = null;
 export function toggleShuffle() {
   spring();
   if (state.shuffle) {
     const cur = state.queue[state.index];
-    const q = unshuffled || state.queue;
+    // The old order, without what was thrown out since and with what was added.
+    const has = (l: Track[], t: Track) => l.some((x) => x.id === t.id), was = unshuffled || state.queue;
+    const q = [...was.filter((t) => has(state.queue, t)), ...state.queue.filter((t) => !has(was, t))];
     unshuffled = null;
     set({ queue: q, index: Math.max(0, q.findIndex((x) => x.id === cur?.id)), shuffle: false });
   } else { unshuffled = state.queue; shuffleRest(); set({ shuffle: true }); }

@@ -5,7 +5,7 @@
 // mark, transport, Dripcovery. Drag up or down anywhere on the card to close.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { record } from '../store/log';
-import { ActivityIndicator, Animated, Easing, FlatList, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Marquee, MarqueeGroup, OnTop, setCovered } from './Marquee';
 import { AppState } from 'react-native';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
@@ -33,6 +33,7 @@ import { Lyrics } from './Lyrics';
 import { Grain, NpBackdrop } from './NpBackdrop';
 import { CoverTile } from './CoverTile';
 import { covers, place, type Slots } from './coverSlots';
+import { QueueList } from './QueueList';
 import { RouteButton } from './RouteButton';
 import { Scene, weatherFits } from './Scene';
 import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
@@ -452,20 +453,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><FxPanel accent={accent} /></FadeIn>}
                 {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
                 {panel === 'queue' && (
-                  <FadeIn style={{ flex: 1 }}><FlatList data={s.queue} keyExtractor={(q, i) => q.id + i} initialScrollIndex={Math.max(0, s.index - 1)} getItemLayout={(_, i) => ({ length: 64, offset: 64 * i, index: i })}
-                    ListHeaderComponent={<QueueHeader />}
-                    renderItem={({ item, index }) => (
-                      <Pressable onPress={() => { tap(); void player.jump(index); }} style={({ pressed }) => ({ height: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, opacity: index < s.index ? .45 : 1, backgroundColor: pressed ? 'rgba(255,255,255,.08)' : index === s.index ? 'rgba(255,255,255,.07)' : 'transparent' })}>
-                        <Cover uri={item.artworkUrl} size={46} radius={6} />
-                        <View style={{ flex: 1 }}>
-                          <MarqueeGroup>
-                          <Marquee style={{ color: index === s.index ? '#fff' : 'rgba(255,255,255,.9)', fontSize: 15, fontWeight: index === s.index ? '700' : '400' }}>{item.title}</Marquee>
-                          <Marquee style={{ color: 'rgba(255,255,255,.6)', fontSize: 13 }}>{item.artist}</Marquee>
-                          </MarqueeGroup>
-                        </View>
-                      </Pressable>
-                    )}
-                    ListFooterComponent={s.radio ? <ActivityIndicator color="#fff" style={{ margin: 16 }} /> : undefined} /></FadeIn>
+                  <FadeIn style={{ flex: 1 }}><QueueList queue={s.queue} index={s.index} radio={s.radio} width={width} header={<QueueHeader />} /></FadeIn>
                 )}
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 16, marginTop: 14 }}>
