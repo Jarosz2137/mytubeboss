@@ -1,4 +1,5 @@
 // Radio Dripring on Home: one tap and you are in the middle of what is on. Your own station on top, genres in a row.
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
@@ -11,6 +12,7 @@ import { Cover, SectionTitle } from './bits';
 import { Eq } from './Eq';
 import { tap } from './haptics';
 import { PlayIcon } from './icons';
+import { STATION_ART } from './stationArt';
 import { C } from './theme';
 import { useActive } from './useActive';
 import { usePlayer } from './usePlayer';
@@ -36,7 +38,7 @@ export function RadioCard({ c1, c2 }: { c1?: string; c2?: string }) {
       <Pressable disabled={!ready} accessibilityRole="button" accessibilityLabel={on && p.playing ? 'Pauza, Moje radio' : 'Włącz Moje radio'} onPress={() => press(MINE, mine.name)}
         style={({ pressed }) => ({ marginHorizontal: 16, borderRadius: 18, overflow: 'hidden', opacity: pressed ? .8 : ready ? 1 : .6 })}>
         <LinearGradient colors={['rgba(255,255,255,.13)', 'rgba(255,255,255,.04)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12 }}>
-          {t ? <Cover uri={t.artworkUrl} size={64} radius={12} /> : <View style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: 'rgba(255,255,255,.08)' }} />}
+          {on && t ? <Cover uri={t.artworkUrl} size={72} radius={12} /> : <Image source={STATION_ART[MINE]} style={{ width: 72, height: 72, borderRadius: 12 }} contentFit="cover" />}
           <View style={{ flex: 1, gap: 3 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
               {ready && <Dot />}
@@ -47,19 +49,19 @@ export function RadioCard({ c1, c2 }: { c1?: string; c2?: string }) {
           <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: ready ? '#fff' : 'rgba(255,255,255,.2)', alignItems: 'center', justifyContent: 'center' }}>{button(MINE, mine.name, 20)}</View>
         </LinearGradient>
       </Pressable>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingTop: 12 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingTop: 14, paddingBottom: 6 }}>
         {STATIONS.slice(1).map((s) => {
           const here = p.station === s.name, song = here ? p.t : onNow(s.id), bad = st.id === s.id && st.error;
           return (
             <Pressable key={s.id} accessibilityRole="button" accessibilityLabel={`${here && p.playing ? 'Pauza' : 'Włącz'}, ${s.name}`} onPress={() => press(s.id, s.name)}
-              style={({ pressed }) => ({ width: 148, height: 148, borderRadius: 18, overflow: 'hidden', borderWidth: 2, borderColor: here ? '#fff' : 'transparent', opacity: pressed ? .8 : 1 })}>
-              <LinearGradient colors={s.c} start={{ x: 0, y: 0 }} end={{ x: .8, y: 1 }} style={{ flex: 1, padding: 12, justifyContent: 'space-between' }}>
-                <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>{button(s.id, s.name, 15)}</View>
-                <View style={{ gap: 2, marginHorizontal: -12, marginBottom: -12, padding: 12, paddingTop: 8, backgroundColor: 'rgba(0,0,0,.38)' }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>{here && <Dot />}<Text numberOfLines={1} style={{ color: '#fff', fontSize: 16, fontWeight: '800', flexShrink: 1 }}>{s.name}</Text></View>
-                  <Text numberOfLines={2} style={{ color: bad ? '#ffd0d5' : 'rgba(255,255,255,.8)', fontSize: 12, lineHeight: 15, minHeight: 30 }}>{bad || (st.busy && st.id === s.id ? 'Zbieram numery…' : song ? [song.title, song.artist].filter(Boolean).join(' · ') : s.about)}</Text>
-                </View>
-              </LinearGradient>
+              style={({ pressed }) => ({ width: 148, opacity: pressed ? .8 : 1 })}>
+              <View style={{ width: 148, height: 148 }}>
+                <Image source={STATION_ART[s.id]} style={{ width: 148, height: 148, borderRadius: 16 }} contentFit="cover" transition={120} />
+                {here && <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 16, borderWidth: 2.5, borderColor: '#fff' }} />}
+                <View style={{ position: 'absolute', right: 9, bottom: 9, width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>{button(s.id, s.name, 16)}</View>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}>{here && <Dot />}<Text numberOfLines={1} style={{ color: '#fff', fontSize: 15.5, fontWeight: '700', flexShrink: 1 }}>{s.name}</Text></View>
+              <Text numberOfLines={2} style={{ color: bad ? '#ffb0b8' : C.sub, fontSize: 12.5, lineHeight: 16, minHeight: 32, marginTop: 2 }}>{bad || (st.busy && st.id === s.id ? 'Zbieram numery…' : song ? [song.title, song.artist].filter(Boolean).join(' · ') : s.about)}</Text>
             </Pressable>
           );
         })}
