@@ -193,7 +193,28 @@ function crossed(position: number) {
 }
 
 let enter: { id: string; at: number } | null = null;
+/** The song tapped is the one already on (or on its way in): it goes on where it is, only resumed when paused.
+ *  Loading it again threw it back to its start, and with a few taps in a row made it wait as well. */
+function alreadyOn(id: string) {
+  if (hold?.id === id) takeOver();
+  if (current()?.id !== id || hold || state.error) return false;
+  return state.loading || state.duration > 0;
+}
+function goOn(): Promise<void> {
+  if (state.loading || state.playing) return Promise.resolve();
+  const over = state.duration > 0 && state.position >= state.duration - 1;
+  return (async () => { if (over) await seek(0); await DripAudio.play(); })().catch(() => {});
+}
 export function playQueue(queue: Track[], start = 0, radio?: { station: string; at: number }) {
+  if (!radio && queue[start] && alreadyOn(queue[start].id)) {
+    // A transition about to start brings in the next song of the old queue: it stays next.
+    const inc = crossing && state.queue[state.index + 1];
+    const q = inc && queue[start + 1]?.id !== inc.id ? [...queue.slice(0, start + 1), inc, ...queue.slice(start + 1).filter((t) => t.id !== inc.id)] : queue;
+    const was = state.queue[state.index + 1]?.id;
+    set({ queue: q, index: start, station: '', joined: '' });
+    if (!state.loading && q[start + 1] && q[start + 1].id !== was) prefetch(start + 1);
+    return goOn();
+  }
   enter = radio && queue[start] ? { id: queue[start].id, at: radio.at } : null;
   state = { ...state, station: radio?.station || '', ...(radio ? { shuffle: false, repeat: 'off' as const } : null) };
   if (!queue[start]) { set({ queue }); return loadIndex(start); }
@@ -211,7 +232,7 @@ export const next = async (natural = false) => {
   await extendRadio();
   if (state.index + 1 < state.queue.length) return loadIndex(state.index + 1, true, natural);
 };
-export const jump = (i: number) => loadIndex(i);
+export const jump = (i: number) => (state.queue[i] && (i === state.index || hold?.id === state.queue[i].id) && alreadyOn(state.queue[i].id) ? goOn() : loadIndex(i));
 export const previous = () => {
   if (hold) { takeOver(); return seek(0); }
   if (state.position > 3 || state.index <= 0) return seek(0);
