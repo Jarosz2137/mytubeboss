@@ -62,7 +62,7 @@ function Shell() {
       <MinterHost />
       <StackView stack={stack} base={<>
         <View style={{ flex: 1, display: tab === 'home' ? 'flex' : 'none' }}><Home ready={ready} active={tab === 'home' && !top && !np} onLoaded={() => setHomeReady(true)} /></View>
-        <View style={{ flex: 1, display: tab === 'search' ? 'flex' : 'none' }}><Search /></View>
+        <View style={{ flex: 1, display: tab === 'search' ? 'flex' : 'none' }}><Search shown={tab === 'search'} /></View>
         <View style={{ flex: 1, display: tab === 'library' ? 'flex' : 'none' }}><Library ready={ready} active={tab === 'library' && !top && !np} /></View>
       </>} render={(sc) => (<>
         {sc.type === 'collection' && <Collection id={sc.id} title={sc.title} />}
