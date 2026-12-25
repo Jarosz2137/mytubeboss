@@ -85,16 +85,21 @@ export async function tuneIn() {
     let n = now();
     // A programme about to end is followed by a new one, which starts now.
     if (!n || n.on.index >= n.p.tracks.length - 2) {
-      const tracks = await programme(new Set(n ? n.p.tracks.map((t) => t.id) : []));
-      if (tracks.length < 3) throw new Error('Za mało muzyki w historii. Posłuchaj jeszcze trochę.');
+      // What went out last stays in front of the new programme, so there is always a "previous".
+      const old = store.get().ty?.tracks || [], tail = n ? old.slice(Math.max(0, n.on.index - 3), n.on.index + 1) : old.slice(-4);
+      const fresh = await programme(new Set((n ? old : tail).map((t) => t.id))), tracks = [...tail, ...fresh];
+      if (fresh.length < 3) throw new Error('Za mało muzyki w historii. Posłuchaj jeszcze trochę.');
       // It has been on for a while already: that is what a radio is.
-      const p = { started: Date.now() - Math.round((.25 + Math.random() * .3) * len(tracks[0]) * 1000), tracks };
+      const gone = tail.reduce((k, t) => k + len(t), 0) + (.25 + Math.random() * .3) * len(fresh[0]);
+      const p = { started: Date.now() - Math.round(gone * 1000), tracks };
       store.set({ ...store.get(), ty: p }, true);
       n = { p, on: onAir(tracks.map(len), p.started)! };
     }
     if (!getFx().cross) toggleSaved('cross');
     show({ busy: false, error: '' });
-    await player.playQueue(n.p.tracks.slice(n.on.index), 0, { station: RADIO_TY, at: n.on.at });
+    // With the songs before it: "previous" is not blank after a restart.
+    const from = Math.max(0, n.on.index - 10);
+    await player.playQueue(n.p.tracks.slice(from), n.on.index - from, { station: RADIO_TY, at: n.on.at });
   } catch (e: any) { show({ busy: false, error: e?.message || String(e) }); }
 }
 // The clock follows what is really heard. Transitions end each song a few seconds early (and slowed ones run longer),
