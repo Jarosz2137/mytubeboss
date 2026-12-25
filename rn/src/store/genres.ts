@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { engine } from '../engine/engine';
-import { MINE, STATIONS, airs, learn, saidIn, slowedIn, stationOf, unpack, vote } from '../lib/genres';
+import { KNOWN, MINE, OTHER, STATIONS, airs, learn, saidIn, slowedIn, stationOf, unpack, vote } from '../lib/genres';
 import { listens, mainArtist, noArtist, songKey } from '../lib/listens';
 import type { Track } from '../sources/MusicSource';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
@@ -12,24 +12,31 @@ import { jsonFile } from './jsonFile';
 import { record } from './log';
 
 type Pool = { at: number; tracks: Track[]; v?: number };
+export { OTHER };
 const V = 2; // 2: artists learned from whole playlists, not only from the songs kept
 const WEEK = 7 * 864e5, MOST = 160;
 const files = new Map<string, ReturnType<typeof jsonFile<Pool>>>();
 const file = (id: string) => { let f = files.get(id); if (!f) files.set(id, f = jsonFile<Pool>(`genre_${id}.json`, { at: 0, tracks: [] })); return f; };
 // Small and always at hand: artists of every pool. The pools themselves are read only by the station that plays.
 // `near`: artists of yours that no playlist had, placed by the songs around theirs ('' = asked, no answer).
-const known = jsonFile<{ artists: Record<string, string[]>; at: Record<string, number>; v?: number; near?: Record<string, { g: string; at: number }> }>('genres.json', { artists: {}, at: {} });
+const known = jsonFile<{ artists: Record<string, string[]>; at: Record<string, number>; v?: number; near?: Record<string, { g: string; at: number }>; told?: Record<string, string> }>('genres.json', { artists: {}, at: {} });
 export const artistKey = (s: string) => mainArtist(s).toLocaleLowerCase();
-let map: Record<string, string> | null = null;
-const direct = (a: string) => (map ||= learn(known.get().artists))[a] || null;
+let map: Record<string, string> | null = null, guess: Record<string, string> | null = null;
+/** You said so, then well-known names, then the playlists. */
+const direct = (a: string) => known.get().told?.[a] || KNOWN[a] || (map ||= learn(known.get().artists))[a] || null;
+const rough = (a: string) => (guess ||= learn(known.get().artists, false))[a] || null;
 const everyone = (s: string) => s.split(/\s*(?:,|•|·|&|\bfeat\.?|\bft\.?|\bx\b)\s*/i).map((x) => x.trim().toLocaleLowerCase()).filter(Boolean);
 export const genreOf = (subtitle: string): string | null => {
   const a = artistKey(subtitle);
   // The main artist first, then whoever else is credited.
-  return direct(a) || known.get().near?.[a]?.g || everyone(subtitle).map((x) => direct(x) || known.get().near?.[x]?.g).find(Boolean) || null;
+  return direct(a) || known.get().near?.[a]?.g || everyone(subtitle).map((x) => direct(x) || known.get().near?.[x]?.g).find(Boolean)
+    // On several genres' playlists and its neighbours did not settle it: where it is most.
+    || (known.get().near?.[a] ? rough(a) : null);
 };
+/** Your word on an artist: stays, and is stronger than anything learned. */
+export function tellGenre(artist: string, id: string) { const k = known.get(); known.set({ ...k, told: { ...k.told, [artistKey(artist)]: id } }, true); tell(); }
 /** What a song is: said in its title, else by who plays it; slowed when nothing else is known. */
-export const genreOfSong = (title: string, subtitle: string): string | null => saidIn(title) || genreOf(subtitle) || (slowedIn(title) ? 'slowed' : null);
+export const genreOfSong = (title: string, subtitle: string): string | null => known.get().told?.[artistKey(subtitle)] || saidIn(title) || genreOf(subtitle) || (slowedIn(title) ? 'slowed' : null);
 
 const slim = (t: Track): Track => ({ id: t.id, title: t.title, artist: t.artist, artworkUrl: t.artworkUrl, durationSec: t.durationSec, artistId: t.artistId, source: 'youtube', kind: 'song' });
 async function fetchPool(id: string): Promise<{ tracks: Track[]; artists: string[] }> {
@@ -73,7 +80,7 @@ export function poolOf(id: string): Promise<Track[]> {
       f.set({ at: Date.now(), tracks, v: V });
       const k = known.get();
       known.set({ ...k, artists: { ...k.artists, [id]: artists }, at: { ...k.at, [id]: Date.now() } });
-      map = null; tell();
+      map = guess = null; tell();
       return tracks;
     }).finally(() => { jobs.delete(id); });
     jobs.set(id, job);

@@ -5,12 +5,12 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Circle, G, Line } from 'react-native-svg';
 
 import { buildMusicDNA } from '../../lib/musicDNA';
-import { stationOf } from '../../lib/genres';
-import { listens } from '../../lib/listens';
+import { MINE, STATIONS, stationOf } from '../../lib/genres';
+import { listens, mainArtist, noArtist } from '../../lib/listens';
 import { PARTS, soundDNA, type Heard } from '../../lib/sound';
 import * as player from '../../player/player';
 import { beatInfo, energyOf } from '../../store/beat';
-import { genreOfSong, learnGenres, useGenres } from '../../store/genres';
+import { OTHER, genreOfSong, learnGenres, tellGenre, useGenres } from '../../store/genres';
 import { useHistory } from '../../store/history';
 import { BackBar } from '../BackBar';
 import { BigTitle } from '../BigTitle';
@@ -23,18 +23,19 @@ const H = ({ children }: { children: string }) => <Text style={{ color: '#fff', 
 
 /** Genres of what was listened to, by artist: learned from YouTube's genre playlists (store/genres.ts). */
 function Genres({ rows, range }: { rows: readonly Heard[]; range: number }) {
-  const g = useGenres();
+  const g = useGenres(), [open, setOpen] = useState('');
   useEffect(() => { void learnGenres(); }, []);
   const s = useMemo(() => {
-    const from = range ? Date.now() - range * 864e5 : 0, sec = new Map<string, number>();
+    const from = range ? Date.now() - range * 864e5 : 0, sec = new Map<string, number>(), unknown = new Map<string, number>();
     let all = 0, sure = 0;
     for (const r of listens(rows)) {
       if (r.at < from || !r.qualified) continue;
       all += r.sec;
       const id = genreOfSong(r.title, r.subtitle);
       if (id) { sure += r.sec; sec.set(id, (sec.get(id) || 0) + r.sec); }
+      else if (!noArtist(r.subtitle)) { const a = mainArtist(r.subtitle); unknown.set(a, (unknown.get(a) || 0) + r.sec); }
     }
-    return { share: all ? Math.round(100 * sure / all) : 0, list: [...sec].map(([id, v]) => ({ st: stationOf(id)!, pct: Math.round(100 * v / sure) })).filter((x) => x.st && x.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, 6) };
+    return { share: all ? Math.round(100 * sure / all) : 0, who: [...unknown].sort((a, b) => b[1] - a[1]).slice(0, 5), list: [...sec].map(([id, v]) => ({ st: id === OTHER ? { id, name: 'Inne', c: ['#8b8b96', ''] } : stationOf(id)!, pct: Math.round(100 * v / sure) })).filter((x) => x.st && x.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, 6) };
   }, [rows, range, g]); // eslint-disable-line react-hooks/exhaustive-deps
   return (<>
     <H>Twoje gatunki</H>
@@ -46,6 +47,29 @@ function Genres({ rows, range }: { rows: readonly Heard[]; range: number }) {
         </View>
       ))}
       <Text style={{ color: C.dim, fontSize: 11.5, lineHeight: 16 }}>{g.busy ? (g.done < g.of ? `Uczę się gatunków, ${g.done} z ${g.of}…` : `Sprawdzam Twoich wykonawców, znam już ${s.share}% czasu słuchania…`) : s.list.length ? (s.share < 40 ? `To dopiero wstępnie: rozpoznaję ${s.share}% czasu słuchania. Wejdź tu jeszcze raz później.` : `Rozpoznane ${s.share}% czasu słuchania.`) : 'Jeszcze nie rozpoznaję gatunków Twoich wykonawców.'}</Text>
+      {!g.busy && s.who.length > 0 && (
+        <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,.1)', paddingTop: 12, gap: 2 }}>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>Kogo nie znam</Text>
+          <Text style={{ color: C.dim, fontSize: 11.5, marginBottom: 4 }}>Dotknij i powiedz, co gra. Zapamiętam na stałe.</Text>
+          {s.who.map(([a, v]) => (
+            <View key={a}>
+              <Pressable onPress={() => setOpen(open === a ? '' : a)} accessibilityRole="button" accessibilityState={{ expanded: open === a }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <Text numberOfLines={1} style={{ color: '#fff', fontSize: 15, flex: 1 }}>{a}</Text>
+                <Text style={{ color: C.sub, fontSize: 13 }}>{Math.max(1, Math.round(v / 60))} min</Text>
+              </Pressable>
+              {open === a && (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 12 }}>
+                  {[...STATIONS.filter((x) => x.id !== MINE && x.id !== 'slowed').map((x) => [x.id, x.name]), [OTHER, 'Coś innego']].map(([id, name]) => (
+                    <Pressable key={id} onPress={() => { tellGenre(a, id); setOpen(''); }} accessibilityRole="button" style={({ pressed }) => ({ paddingHorizontal: 13, minHeight: 36, justifyContent: 'center', borderRadius: 18, backgroundColor: pressed ? DNA : 'rgba(255,255,255,.1)' })}>
+                      <Text style={{ color: '#fff', fontSize: 13.5, fontWeight: '600' }}>{name}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   </>);
 }

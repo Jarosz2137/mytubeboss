@@ -6,6 +6,7 @@ import { Platform, Share } from 'react-native';
 
 import { merge, readBackup } from '../lib/merge';
 import './beat';
+import './genres';
 import './history';
 import { documents, jsonFile } from './jsonFile';
 import './likes';
@@ -13,7 +14,7 @@ import './local';
 import './modes';
 import './pins';
 
-const DOCS = ['local_playlists.json', 'likes.json', 'history_v2.json', 'pins.json', 'modes.json', 'beat2.json'];
+const DOCS = ['local_playlists.json', 'likes.json', 'history_v2.json', 'pins.json', 'modes.json', 'beat2.json', 'genres.json'];
 const mark = jsonFile<{ at: number }>('backup.json', { at: 0 });
 export function useBackup() {
   const [v, setV] = useState(mark.get);

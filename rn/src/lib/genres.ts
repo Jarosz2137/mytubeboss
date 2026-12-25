@@ -4,24 +4,26 @@ export type Station = { id: string; name: string; about: string; ask: string[]; 
   /** Playlists taken as they are, before anything searched for. */
   lists?: string[];
   /** Only playlists and songs whose title says so: where a search brings too much else. */
-  only?: RegExp };
+  only?: RegExp;
+  /** Names nobody needs to look up. They settle it when an artist is on the playlists of several genres. */
+  who?: string };
 export const MINE = 'moje';
 export const STATIONS: Station[] = [
   { id: MINE, name: 'Moje radio', about: 'Twoja muzyka i trochę nowości', ask: [], c: ['#ff3b5c', '#5a1030'] },
   { id: 'inicjald', name: 'Inicjał D', about: 'Polski eurobeat, ręczny na zakręcie', ask: ['inicjał d', 'polski eurobeat inicjał d'], c: ['#ff7a00', '#7e0719'],
     lists: ['VLPLqQskcPgsYH7tuafo9ShmbZxw4lkD47wB'], only: /inicja[lł]\s*d|polski\s+(eurobeat|eurodance|power\s*dance)/i },
-  { id: 'phonk', name: 'Phonk', about: 'Drift, funk i cowbell', ask: ['phonk', 'brazilian phonk'], c: ['#8a2be2', '#1a0533'] },
-  { id: 'hardbass', name: 'Hardbass', about: 'Dres, przysiad, 150 BPM', ask: ['hardbass', 'hardstyle'], c: ['#ff5a00', '#3a0d00'] },
-  { id: 'plrap', name: 'Polski rap', about: 'Stara i nowa szkoła', ask: ['polski rap', 'polski trap'], c: ['#e8e8ee', '#5b1220'] },
-  { id: 'usrap', name: 'Rap USA', about: 'Trap, drill i klasyka', ask: ['trap rap', 'hip hop hits'], c: ['#d4a017', '#2b1d00'] },
-  { id: 'techno', name: 'Techno', about: 'Ciemna sala, prosta stopa', ask: ['techno', 'hard techno'], c: ['#6f7b8a', '#0b0e12'] },
-  { id: 'house', name: 'House', about: 'Bas i ręce w górze', ask: ['house music', 'tech house'], c: ['#00b8a9', '#04302d'] },
-  { id: 'dnb', name: 'Drum & Bass', about: '174 BPM i połamany bit', ask: ['drum and bass', 'liquid drum and bass'], c: ['#2f6bff', '#07163d'] },
-  { id: 'eurodance', name: 'Eurodance', about: 'Lata 90., szyba w dół', ask: ['eurodance 90s', '90s dance hits'], c: ['#ff4fd8', '#2a0a5e'] },
+  { id: 'phonk', name: 'Phonk', about: 'Drift, funk i cowbell', ask: ['phonk', 'brazilian phonk'], who: 'kordhell,dvrst,playaphonk,interworld,ghostface playa,slowboy,hensonn,moondeity,freddie dredd,soudiere,kaito shoma,eternxlkz,dj samir,mc orsen', c: ['#8a2be2', '#1a0533'] },
+  { id: 'hardbass', name: 'Hardbass', about: 'Dres, przysiad, 150 BPM', ask: ['hardbass', 'hardstyle'], who: 'hard bass school,xs project,uamee,dj blyatman,headhunterz,brennan heart,da tweekaz,sub zero project,d-block & s-te-fan,warface', c: ['#ff5a00', '#3a0d00'] },
+  { id: 'plrap', name: 'Polski rap', about: 'Stara i nowa szkoła', ask: ['polski rap', 'polski trap'], who: 'taco hemingway,quebonafide,mata,bedoes,bedoes 2115,white 2115,sobel,żabson,young igi,guzior,otsochodzi,oki,pezet,sokół,peja,o.s.t.r.,paluch,kękę,szpaku,białas,malik montana,kizo,wac toja,gibbs,jan-rapowanie,tede,kaz bałagane,koza,zippy ogar,avi,kabe,smolasty,reto,borixon,palion,gedz,włodi,hemp gru,molesta ewenement,kaliber 44,paktofonika,łona i webber,opał,vkie,macias,buffalo,lil bercik', c: ['#e8e8ee', '#5b1220'] },
+  { id: 'usrap', name: 'Rap USA', about: 'Trap, drill i klasyka', ask: ['trap rap', 'hip hop hits', 'rage rap'], who: 'travis scott,yeat,playboi carti,future,drake,kendrick lamar,kanye west,ye,a$ap rocky,lil uzi vert,21 savage,metro boomin,don toliver,gunna,young thug,ken carson,destroy lonely,lil baby,lil wayne,eminem,50 cent,dr. dre,snoop dogg,2pac,the notorious b.i.g.,pop smoke,juice wrld,xxxtentacion,lil peep,nas,jay-z,j. cole,tyler, the creator,offset,quavo,migos,lil yachty,central cee,ski mask the slump god,denzel curry,$uicideboy$,ghostemane,trippie redd,lil tecca,che,osamason,nettspend,swizzy b', c: ['#d4a017', '#2b1d00'] },
+  { id: 'techno', name: 'Techno', about: 'Ciemna sala, prosta stopa', ask: ['techno', 'hard techno'], who: 'charlotte de witte,amelie lens,adam beyer,carl cox,nina kraviz,i hate models,sara landry,klangkuenstler,boris brejcha', c: ['#6f7b8a', '#0b0e12'] },
+  { id: 'house', name: 'House', about: 'Bas i ręce w górze', ask: ['house music', 'tech house'], who: 'fisher,chris lake,dom dolla,john summit,mk,disclosure,duke dumont,mau p,fred again..,vintage culture', c: ['#00b8a9', '#04302d'] },
+  { id: 'dnb', name: 'Drum & Bass', about: '174 BPM i połamany bit', ask: ['drum and bass', 'liquid drum and bass'], who: 'pendulum,sub focus,chase & status,netsky,andy c,noisia,dimension,wilkinson,high contrast,hedex', c: ['#2f6bff', '#07163d'] },
+  { id: 'eurodance', name: 'Eurodance', about: 'Lata 90., szyba w dół', ask: ['eurodance 90s', '90s dance hits'], who: 'eiffel 65,2 unlimited,vengaboys,haddaway,corona,snap!,culture beat,la bouche,dr. alban,scooter,e-rotic,cascada,masterboy,captain hollywood project,gigi d\'agostino', c: ['#ff4fd8', '#2a0a5e'] },
   { id: 'slowed', name: 'Slowed', about: 'Nocna jazda, pogłos', ask: ['slowed reverb', 'slowed songs'], c: ['#4b3f8f', '#0a0820'] },
-  { id: 'synthwave', name: 'Synthwave', about: 'Neony i pusta autostrada', ask: ['synthwave', 'retrowave'], c: ['#ff2e97', '#12063a'] },
-  { id: 'rock', name: 'Rock i metal', about: 'Gitary, bez litości', ask: ['rock classics', 'metal hits'], c: ['#b3261e', '#140303'] },
-  { id: 'discopolo', name: 'Disco polo', about: 'Wesele o drugiej w nocy', ask: ['disco polo', 'disco polo hity'], c: ['#ffd000', '#c2185b'] },
+  { id: 'synthwave', name: 'Synthwave', about: 'Neony i pusta autostrada', ask: ['synthwave', 'retrowave'], who: 'kavinsky,the midnight,timecop1983,fm-84,gunship,carpenter brut,perturbator,home,com truise,mitch murder', c: ['#ff2e97', '#12063a'] },
+  { id: 'rock', name: 'Rock i metal', about: 'Gitary, bez litości', ask: ['rock classics', 'metal hits'], who: 'metallica,ac/dc,rammstein,iron maiden,nirvana,linkin park,system of a down,guns n\' roses,slipknot,black sabbath,korn,limp bizkit,deftones,queen,led zeppelin,pantera,tool', c: ['#b3261e', '#140303'] },
+  { id: 'discopolo', name: 'Disco polo', about: 'Wesele o drugiej w nocy', ask: ['disco polo', 'disco polo hity'], who: 'zenek martyniuk,akcent,boys,weekend,bayer full,after party,milano,classic,top one,skolim,piękni i młodzi,topky,mig,playboys,defis', c: ['#ffd000', '#c2185b'] },
 ];
 export const stationOf = (x: string) => STATIONS.find((s) => s.id === x || s.name === x);
 
@@ -52,6 +54,10 @@ const SAYS: [string, RegExp][] = [
 export const saidIn = (title: string): string | null => SAYS.find(([, r]) => r.test(title || ''))?.[0] || null;
 export const slowedIn = (title: string) => /\b(slowed|reverb)\b/i.test(title || '');
 
+export const OTHER = 'inne';
+/** Known names -> genre. */
+export const KNOWN: Record<string, string> = Object.fromEntries(STATIONS.flatMap((s) => (s.who || '').replace('tyler, the creator', 'tyler').split(',').map((a) => [a.trim(), s.id])).filter(([a]) => a));
+
 /** A genre from what stands next to a song: enough votes, and clearly more than for anything else. */
 export function vote(near: readonly (string | null)[]): string | null {
   const n = new Map<string, number>();
@@ -61,9 +67,10 @@ export function vote(near: readonly (string | null)[]): string | null {
 }
 
 /** artist -> genre, from how often each appears in every genre's pool (as a share of the pool: big ones don't win by size). */
-export function learn(pools: Record<string, readonly string[]>): Record<string, string> {
+export function learn(pools: Record<string, readonly string[]>, sure = true): Record<string, string> {
   const best = new Map<string, { id: string; v: number; next: number }>();
   for (const [id, artists] of Object.entries(pools)) {
+    if (id === 'slowed') continue; // a treatment, not a genre: everybody gets slowed, and it made a draw of the biggest names
     const n = new Map<string, number>();
     for (const a of artists) if (a) n.set(a, (n.get(a) || 0) + 1);
     for (const [a, k] of n) {
@@ -74,6 +81,6 @@ export function learn(pools: Record<string, readonly string[]>): Record<string, 
     }
   }
   const out: Record<string, string> = {};
-  for (const [a, b] of best) if (b.v > b.next * 1.2) out[a] = b.id; // as much here as there: no telling
+  for (const [a, b] of best) if (!sure || b.v > b.next * 1.2) out[a] = b.id; // as much here as there: no telling, unless a guess will do
   return out;
 }
