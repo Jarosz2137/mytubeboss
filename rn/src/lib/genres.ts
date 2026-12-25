@@ -41,7 +41,8 @@ export const airs = (t: { title: string; durationSec?: number }) =>
   !(t.durationSec && (t.durationSec < 60 || t.durationSec > 480)) && !/\b(full album|megamix|(best|top)\b.*\bmix|mix 20\d\d|playlist)\b/i.test(t.title)
   && !(!t.durationSec && /\b\d+\s*(hours?|h|godzin\w*)\b/i.test(t.title)); // "24 Hours" may well be a song: only when the length is unknown
 
-// Titles that say it themselves. Order matters: a slowed phonk is phonk.
+// Titles that say it themselves. Slowed is told apart only here, by the title: nobody is "a slowed artist", anyone
+// can be slowed, so neither artists, playlists nor neighbours ever speak for it.
 const SAYS: [string, RegExp][] = [
   ['inicjald', /inicja[lł]\s*d|polski\s+eurobeat/i],
   ['phonk', /\b(phonk|montagem|automotivo|mtg|funk)\b/i],
@@ -52,7 +53,7 @@ const SAYS: [string, RegExp][] = [
   ['eurodance', /\beuro(dance|beat)\b/i],
 ];
 export const saidIn = (title: string): string | null => SAYS.find(([, r]) => r.test(title || ''))?.[0] || null;
-export const slowedIn = (title: string) => /\b(slowed|reverb)\b/i.test(title || '');
+export const slowedIn = (title: string) => /\b(slowed|zwolnion[ey])\b/i.test(title || '');
 
 export const OTHER = 'inne';
 /** Known names -> genre. */

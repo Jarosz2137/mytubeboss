@@ -35,8 +35,10 @@ export const genreOf = (subtitle: string): string | null => {
 };
 /** Your word on an artist: stays, and is stronger than anything learned. */
 export function tellGenre(artist: string, id: string) { const k = known.get(); known.set({ ...k, told: { ...k.told, [artistKey(artist)]: id } }, true); tell(); }
-/** What a song is: said in its title, else by who plays it; slowed when nothing else is known. */
-export const genreOfSong = (title: string, subtitle: string): string | null => known.get().told?.[artistKey(subtitle)] || saidIn(title) || genreOf(subtitle) || (slowedIn(title) ? 'slowed' : null);
+/** The genre under any slowing: your word, the title, who plays it. This is what the neighbours vote with. */
+const kindOf = (title: string, subtitle: string): string | null => known.get().told?.[artistKey(subtitle)] || saidIn(title) || genreOf(subtitle);
+/** What a song is. "(slowed)" in the title settles it, before anything else. */
+export const genreOfSong = (title: string, subtitle: string): string | null => (slowedIn(title) ? 'slowed' : kindOf(title, subtitle));
 
 const slim = (t: Track): Track => ({ id: t.id, title: t.title, artist: t.artist, artworkUrl: t.artworkUrl, durationSec: t.durationSec, artistId: t.artistId, source: 'youtube', kind: 'song' });
 async function fetchPool(id: string): Promise<{ tracks: Track[]; artists: string[] }> {
@@ -90,6 +92,7 @@ export function poolOf(id: string): Promise<Track[]> {
 
 const ALL = STATIONS.filter((s) => s.id !== MINE);
 if (known.get().v !== V) known.set({ ...known.get(), at: {}, v: V });
+if (Object.values(known.get().near || {}).some((x) => x.g === 'slowed')) known.set({ ...known.get(), near: Object.fromEntries(Object.entries(known.get().near!).filter(([, x]) => x.g !== 'slowed')) });
 let state = { done: ALL.filter((s) => known.get().at[s.id]).length, of: ALL.length, busy: false };
 const subs = new Set<() => void>();
 function tell(busy = state.busy) { state = { done: ALL.filter((s) => known.get().at[s.id]).length, of: ALL.length, busy }; subs.forEach((f) => f()); }
@@ -117,7 +120,7 @@ async function learnMine() {
     const sec = new Map<string, { n: number; id: string }>(), near = known.get().near || {};
     for (const r of listens(readHistory())) {
       const a = artistKey(r.subtitle);
-      if (!r.qualified || noArtist(a) || genreOf(r.subtitle)) continue;
+      if (!r.qualified || noArtist(a) || slowedIn(r.title) || genreOf(r.subtitle)) continue;
       const t = near[a];
       if (round ? !around.has(a) : t && Date.now() - t.at < 2 * 864e5) continue; // asked not long ago
       sec.set(a, { n: (sec.get(a)?.n || 0) + r.sec, id: r.id });
@@ -132,7 +135,7 @@ async function learnMine() {
           if (!l) return null; // no network: asked again next time
           around.set(a, l.filter(isPlayable).map(toTrack).filter((t) => t.id !== id).map((t) => ({ title: t.title, artist: t.artist })));
         }
-        const g = vote(around.get(a)!.map((t) => genreOfSong(t.title, t.artist)));
+        const g = vote(around.get(a)!.map((t) => kindOf(t.title, t.artist)));
         return [a, g || ''] as const;
       }));
       const k = known.get(), add = { ...k.near };
