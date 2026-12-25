@@ -296,7 +296,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
   return (
     <GestureDetector gesture={gestures}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ width, height: base, alignItems: 'center', justifyContent: 'center' }}>
+        <View collapsable={false} style={{ width, height: base, alignItems: 'center', justifyContent: 'center', zIndex: 0 }}>{/* the covers go up to 100 among themselves */}
           {covers(slots.current, s.wraps).map((c) => {
             const d = c.slot - slot;
             return <CoverTile key={c.key} uri={c.track.artworkUrl} slot={c.slot} at={at} swing={swing} main={!d} motion={motion} size={base} step={step} near={Math.abs(d) < 2} dark={isQuiet()}
@@ -327,7 +327,7 @@ function SlowTag({ grabbed }: { grabbed: boolean }) {
   const label = useFx((f) => (f.slow || grabbed ? slowLabel(f.slow) : ''));
   if (!label) return null;
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', zIndex: 5, bottom: 10, alignSelf: 'center', backgroundColor: 'rgba(0,0,0,.62)', borderRadius: 20, paddingHorizontal: grabbed ? 18 : 11, paddingVertical: grabbed ? 9 : 5 }}>
+    <View pointerEvents="none" style={{ position: 'absolute', zIndex: 200, bottom: 10, alignSelf: 'center', backgroundColor: 'rgba(0,0,0,.62)', borderRadius: 20, paddingHorizontal: grabbed ? 18 : 11, paddingVertical: grabbed ? 9 : 5 }}>
       <Text style={{ color: '#fff', fontSize: grabbed ? 19 : 11, fontWeight: '800', letterSpacing: .6, fontVariant: ['tabular-nums'] }}>{label}</Text>
       {grabbed && <Text style={{ color: 'rgba(255,255,255,.6)', fontSize: 11, textAlign: 'center', marginTop: 2 }}>dół wolniej · góra szybciej</Text>}
     </View>
