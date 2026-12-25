@@ -8,6 +8,7 @@ import { engine } from '../engine/engine';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
 import { noteDownload } from '../store/downloads';
 import { record } from '../store/log';
+import { noArtist } from '../lib/listens';
 import { authorOf } from '../yt/yt.js';
 import type { Track } from '../sources/MusicSource';
 
@@ -77,7 +78,7 @@ function loadIndex(i: number, autoplay = true, natural = false): Promise<void> {
 async function run(t: Track, i: number, seq: number, autoplay: boolean, again = false): Promise<void> {
   if (seq !== loadSeq) return;
   cancelOthers([t.id]);
-  if (!t.artist) fillArtist(t);
+  if (noArtist(t.artist)) fillArtist(t);
   try {
     const { file } = await downloadTrack(t.id, (b) => { if (seq === loadSeq) set({ progress: b }); });
     noteDownload(t, file, state.queue.slice(Math.max(0, i - 1), i + 3).map((x) => x.id));
@@ -107,7 +108,7 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean, again = 
 function fillArtist(t: Track) {
   authorOf(t.id).then((artist: string) => {
     if (!artist) return;
-    const queue = state.queue.map((x) => (x.id === t.id && !x.artist ? { ...x, artist } : x));
+    const queue = state.queue.map((x) => (x.id === t.id && noArtist(x.artist) ? { ...x, artist } : x));
     set({ queue });
   }).catch(() => {});
 }
@@ -181,7 +182,7 @@ function takeOver() {
   let g = { position: 0, duration: 0, playing: 1 };
   try { g = DripAudio.getPosition(); } catch { /* */ }
   set({ index: i, playing: !!g.playing, loading: false, position: g.position, duration: g.duration || state.queue[i].durationSec || 0, error: '', sliding: false });
-  if (!state.queue[i].artist) fillArtist(state.queue[i]);
+  if (noArtist(state.queue[i].artist)) fillArtist(state.queue[i]);
 }
 function crossed(position: number) {
   const c = crossing;

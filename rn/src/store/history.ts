@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 
 import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
+import { noArtist } from '../lib/listens';
 import { beatInfo, energyOf } from './beat';
 import { getFx, speedOf } from './fx';
 import { jsonFile } from './jsonFile';
@@ -54,7 +55,7 @@ function update(s: player.PlayerState) {
     cur = { row: { id: t.id, title: t.title, subtitle: t.artist, thumb: t.artworkUrl || '', sec: 0, at: now, session: now.toString(36) + t.id, qualified: false }, last: s.position, wall: now, saved: 0, was: playing };
     return;
   }
-  if (!cur.row.subtitle && t.artist) cur.row.subtitle = t.artist; // the artist was looked up after the start
+  if (noArtist(cur.row.subtitle) && !noArtist(t.artist)) cur.row.subtitle = t.artist; // the artist was looked up after the start
   if (s.duration > 0) cur.row.dur = Math.round(s.duration);
   if (cur.was) {
     const d = s.position - cur.last, elapsed = (now - cur.wall) / 1000;

@@ -21,7 +21,7 @@ export function RadioCard({ c1, c2 }: { c1?: string; c2?: string }) {
   // What is on changes by itself: looked up twice a minute while Home is on the screen.
   useEffect(() => { if (!active || p.on) return; const t = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(t); }, [active, p.on]);
   const t = p.on ? p.t : onNow(), ready = have >= RADIO_NEEDS;
-  const line = st.error || (!ready ? `Rusza po ${RADIO_NEEDS} posłuchanych numerach, masz ${have}.` : st.busy ? 'Układam program…' : t ? `${t.title} · ${t.artist}` : 'Twoja muzyka i trochę nowości, bez wybierania.');
+  const line = st.error || (!ready ? `Rusza po ${RADIO_NEEDS} posłuchanych numerach, masz ${have}.` : st.busy ? 'Układam program…' : t ? [t.title, t.artist].filter(Boolean).join(' · ') : 'Twoja muzyka i trochę nowości, bez wybierania.');
   return (
     <View>
       <SectionTitle c1={c1} c2={c2}>Radio Dripring</SectionTitle>
