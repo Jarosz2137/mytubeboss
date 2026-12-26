@@ -7,14 +7,14 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { b64ToBytes } from '../engine/base64';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
-import { slowedIn } from '../lib/genres';
+import { saidIn, slowedIn } from '../lib/genres';
 import { tempoChanges, tempoOf } from '../lib/tempo';
 import { jsonFile } from './jsonFile';
 import { record } from './log';
 import { profJob } from './prof';
 
 export type BeatInfo = { drop: number | null; bpm: number | null; structure: { duration: number; sections: { kind: string; start: number; end: number }[] } | null; energy?: number; asked?: number;
-  /** Set by hand: wins over every count. */ mine?: number; /** The song changes its tempo: which ones, in order. */ parts?: number[] | null; slowed?: boolean };
+  /** Set by hand: wins over every count. */ mine?: number; /** The song changes its tempo: which ones, in order. */ parts?: number[] | null; slowed?: boolean; fast?: boolean };
 // v2: results from before 6.12 were computed on partly-read files; analysed again.
 const store = jsonFile<Record<string, BeatInfo>>('beat2.json', {});
 const busy = new Set<string>();
@@ -47,7 +47,7 @@ export async function analyse(id: string) {
       record(`[beat] ${id} ${covered.toFixed(0)}/${dur ? dur.toFixed(0) : '?'} s, drop ${r.drop ?? '-'}, native bpm ${r.bpm ? Math.round(r.bpm) : '-'}`);
       if (dur > 20 && covered < dur * .8) return;
       if (env && bands) saveCurves(id, env, bands);
-      const all = { ...store.get(), [id]: withTempo({ ...r, energy: energyIn(curves(id)) ?? undefined, mine: store.get()[id]?.mine, slowed: isSlowed(id) }, curves(id)) };
+      const all = { ...store.get(), [id]: withTempo({ ...r, energy: energyIn(curves(id)) ?? undefined, mine: store.get()[id]?.mine, slowed: isSlowed(id), fast: isFast(id) }, curves(id)) };
       const keys = Object.keys(all);
       if (keys.length > 400) keys.slice(0, keys.length - 400).forEach((k) => delete all[k]);
       store.set(all);
@@ -56,7 +56,8 @@ export async function analyse(id: string) {
 }
 /** The tempo is found from the whole song (lib/tempo.ts); the native counter, which hears only the bass of 32 s, stays
  *  for songs where that finds nothing. It gave up often and took 140 for 111 and 155 for 77. `asked`: which version. */
-const ASKED = 2;
+const ASKED = 3;
+const isFast = (id: string) => { const t = player.getState().queue.find((x) => x.id === id)?.title; return (t && ['inicjald', 'hardbass', 'dnb'].includes(saidIn(t) || '')) || store.get()[id]?.fast || undefined; };
 const isSlowed = (id: string) => slowedIn(player.getState().queue.find((t) => t.id === id)?.title || '') || store.get()[id]?.slowed || undefined;
 function withTempo(b: BeatInfo, c: Curves | null): BeatInfo {
   if (!c) return b.mine ? { ...b, bpm: b.mine } : b;
@@ -77,9 +78,9 @@ export function setTempo(id: string, bpm: number, tapped = false) {
 /** Songs analysed before this: the one asked for, or all whose curves are still on the phone. */
 export function fillTempo(id: string) {
   const b = store.get()[id];
-  if (!b || b.asked === ASKED) return;
+  if (!b || (b.asked === ASKED && b.fast === isFast(id))) return; // the title may be known only once it is played
   const c = curves(id);
-  if (c) store.set({ ...store.get(), [id]: withTempo({ ...b, slowed: isSlowed(id) }, c) });
+  if (c) store.set({ ...store.get(), [id]: withTempo({ ...b, slowed: isSlowed(id), fast: isFast(id) }, c) });
 }
 let filling = false;
 export async function fillTempos() {

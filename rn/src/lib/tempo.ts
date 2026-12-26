@@ -3,8 +3,8 @@
 // eight bands: every start of a sound counts, whatever plays it.
 const HZ = 50;
 type Song = { env: Uint8Array; bands: Uint8Array[] };
-/** `slowed`: half time is the right reading there. `near`: a tempo tapped by hand, only made exact here. */
-export function tempoOf(c: Song, how: { slowed?: boolean; near?: number } = {}): number | null {
+/** `fast`: eurobeat, hardbass, drum and bass by its title, so 88 there is 176. `slowed`: half time is the right reading there. `near`: a tempo tapped by hand, only made exact here. */
+export function tempoOf(c: Song, how: { slowed?: boolean; fast?: boolean; near?: number } = {}): number | null {
   const n = Math.min(c.env.length, ...c.bands.map((b) => b.length));
   if (n < HZ * 15) return null;
   // Starts of sounds: rises only, each band against its own usual rise.
@@ -34,29 +34,36 @@ export function tempoOf(c: Song, how: { slowed?: boolean; near?: number } = {}):
   if (!zero) return null;
   for (let l = 12; l < MAX && l < n / 2; l++) { let s = 0; for (let i = l; i < n; i += 2) s += x[i] * x[i - l]; ac[l] = s / zero; }
   const at = (l: number) => { const i = Math.floor(l), f = l - i; return i + 1 < MAX ? ac[i] * (1 - f) + ac[i + 1] * f : 0; };
-  const all: { bpm: number; s: number }[] = [];
-  for (let bpm = 75; bpm <= 175; bpm *= 1.0025) {
+  const score = (bpm: number) => {
     const p = HZ * 60 / bpm;
     // The beat, and that it still holds two, four and eight beats later: a chance match does not.
     const s = (at(p) + at(2 * p) + at(3 * p) * .5 + 1.5 * at(4 * p) + at(8 * p)) / 5;
-    all.push({ bpm, s: s * (1 - .12 * Math.abs(Math.log2(bpm / 125))) }); // of half and double, the more usual one
-  }
+    return { bpm, s: s * (1 - .12 * Math.abs(Math.log2(bpm / 125))) }; // of half and double, the more usual one
+  };
+  /** The best one between two tempos. */
+  const between = (lo: number, hi: number) => { let b = score(lo); for (let v = lo; v <= hi; v *= 1.0025) { const x = score(v); if (x.s > b.s) b = x; } return b; };
+  const all: { bpm: number; s: number }[] = [];
+  for (let bpm = 75; bpm <= 175; bpm *= 1.0025) all.push(score(bpm));
   const top = all.reduce((a, b) => (b.s > a.s ? b : a)), mid = [...all].sort((a, b) => a.s - b.s)[all.length >> 1].s;
   if (how.near) {
-    const by = all.filter((a) => Math.abs(a.bpm / how.near! - 1) < .04).sort((a, b) => b.s - a.s)[0];
-    return by && by.s > .035 && by.s - mid > .03 ? Math.round(by.bpm * 10) / 10 : how.near;
+    const by = between(how.near * .96, how.near * 1.04);
+    return by.s > .035 && by.s - mid > .03 ? Math.round(by.bpm * 10) / 10 : how.near;
   }
   if (top.s < .035 || top.s - mid < .03) return null; // no pulse at all: rain, a cappella, ambient
   // Trap, rage, phonk, hardbass are written at 150-174, and their snare on every third beat reads as half of that.
+  if (how.fast && !how.slowed) { // 130-200 there, and nothing else: neither half nor two thirds of it
+    const quick = between(130, 200);
+    if (quick.s > .02 && quick.s > top.s * .3) return Math.round(quick.bpm * 10) / 10;
+  }
   if (top.bpm < 87.5 && !how.slowed) {
-    const twice = all.filter((a) => Math.abs(a.bpm / top.bpm / 2 - 1) < .01).sort((a, b) => b.s - a.s)[0];
-    if (twice && twice.s > top.s * .55) return Math.round(twice.bpm * 10) / 10;
+    const twice = between(top.bpm * 1.98, top.bpm * 2.02);
+    if (twice.s > top.s * .55) return Math.round(twice.bpm * 10) / 10;
   }
   return Math.round(top.bpm * 10) / 10;
 }
 /** Tempos of a song that changes it on the way, in the order they come; null when it keeps one. Half and double are
  *  the same tempo here. A tempo counts when it holds for at least two neighbouring windows (some 30 s). */
-export function tempoChanges(c: Song, how: { slowed?: boolean } = {}): number[] | null {
+export function tempoChanges(c: Song, how: { slowed?: boolean; fast?: boolean } = {}): number[] | null {
   const n = Math.min(c.env.length, ...c.bands.map((b) => b.length)), W = HZ * 20, H = HZ * 10;
   const got: (number | null)[] = [];
   for (let i = 0; i + W <= n; i += H) got.push(tempoOf({ env: c.env.subarray(i, i + W), bands: c.bands.map((b) => b.subarray(i, i + W)) }, how));
