@@ -119,7 +119,8 @@ function Line({ children, style, containerStyle, onPress }: Props) {
   if (!key.current) key.current = nextKey++;
   const [box, setBox] = useState(0);
   const [w, setW] = useState(0);
-  const fits = box && w - box > 2 ? Math.ceil(w) : 0;
+  // Any overflow at all: up to 2 pt over used to count as fitting, and iOS cut such a title with "…" (26.12).
+  const fits = box && w - box > .1 ? Math.ceil(w) : 0;
   const ref = useRef<any>(null);
   const [onScreen, setOnScreen] = useState(false);
   useEffect(() => { if (!fits) { setOnScreen(false); return; } return addProbe({ get view() { return ref.current; }, set: setOnScreen }); }, [fits]);
@@ -130,7 +131,7 @@ function Line({ children, style, containerStyle, onPress }: Props) {
     <View ref={ref} style={[{ overflow: 'hidden', alignSelf: 'stretch' }, containerStyle]} onLayout={(e) => setBox(e.nativeEvent.layout.width)}>
       {/* natural width of the text, measured off screen */}
       <View style={{ position: 'absolute', left: 0, top: 0, width: 5000, opacity: 0 }} pointerEvents="none">
-        <Text style={[style, { alignSelf: 'flex-start' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{children}</Text>
+        <Text key={children} style={[style, { alignSelf: 'flex-start' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{children}</Text>
       </View>
       {run && Platform.OS === 'android' ? (
         // Android's masked view re-renders its content into a bitmap on every frame (software path), so with
