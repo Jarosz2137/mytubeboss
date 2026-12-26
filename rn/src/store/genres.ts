@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { engine } from '../engine/engine';
-import { KNOWN, MINE, OTHER, STATIONS, airs, learn, saidIn, slowedIn, stationOf, unpack, vote } from '../lib/genres';
+import { byTitle, fits, KNOWN, MINE, OTHER, STATIONS, airs, learn, saidIn, slowedIn, stationOf, unpack, vote } from '../lib/genres';
 import { listens, mainArtist, noArtist, songKey } from '../lib/listens';
 import type { Track } from '../sources/MusicSource';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
@@ -13,7 +13,7 @@ import { record } from './log';
 
 type Pool = { at: number; tracks: Track[]; v?: number };
 export { OTHER };
-const V = 2; // 2: artists learned from whole playlists, not only from the songs kept
+const V = 3; // 3: Inicjał D by the title only; 2: artists learned from whole playlists, not only from the songs kept
 const WEEK = 7 * 864e5, MOST = 160;
 const files = new Map<string, ReturnType<typeof jsonFile<Pool>>>();
 const file = (id: string) => { let f = files.get(id); if (!f) files.set(id, f = jsonFile<Pool>(`genre_${id}.json`, { at: 0, tracks: [] })); return f; };
@@ -25,7 +25,7 @@ let map: Record<string, string> | null = null, guess: Record<string, string> | n
 // The dictionary shared by everybody (shared/genres.json in the repo): an artist named once is known on every phone.
 const SHARED = 'https://raw.githubusercontent.com/Jarosz2137/mytubeboss/main/shared/genres.json';
 const shared = jsonFile<{ at: number; artists: Record<string, string> }>('genres_shared.json', { at: 0, artists: {} });
-const VALID = new Set([...STATIONS.map((s) => s.id).filter((x) => x !== MINE && x !== 'slowed'), OTHER]);
+const VALID = new Set([...STATIONS.map((s) => s.id).filter((x) => x !== MINE && !byTitle(x)), OTHER]);
 export async function syncShared(force = false) {
   if (!force && Date.now() - shared.get().at < 864e5) return;
   try {
@@ -74,7 +74,7 @@ async function fetchPool(id: string): Promise<{ tracks: Track[]; artists: string
   const keys = new Set<string>(), per = new Map<string, number>(), out: Track[] = [];
   const add = (raw?: Track) => {
     const t = raw && unpack(raw);
-    if (!t || out.length >= MOST || !airs(t) || noArtist(t.artist)) return;
+    if (!t || !fits(id, t.title) || out.length >= MOST || !airs(t) || noArtist(t.artist)) return;
     const k = songKey({ id: t.id, title: t.title, subtitle: t.artist }), a = artistKey(t.artist);
     if (keys.has(k) || (per.get(a) || 0) >= 8) return;
     keys.add(k); per.set(a, (per.get(a) || 0) + 1); out.push(slim(t));
@@ -108,7 +108,7 @@ export function poolOf(id: string): Promise<Track[]> {
 
 const ALL = STATIONS.filter((s) => s.id !== MINE);
 if (known.get().v !== V) known.set({ ...known.get(), at: {}, v: V });
-if (Object.values(known.get().near || {}).some((x) => x.g === 'slowed')) known.set({ ...known.get(), near: Object.fromEntries(Object.entries(known.get().near!).filter(([, x]) => x.g !== 'slowed')) });
+if (Object.values(known.get().near || {}).some((x) => byTitle(x.g))) known.set({ ...known.get(), near: Object.fromEntries(Object.entries(known.get().near!).filter(([, x]) => !byTitle(x.g))) });
 let state = { done: ALL.filter((s) => known.get().at[s.id]).length, of: ALL.length, busy: false };
 const subs = new Set<() => void>();
 function tell(busy = state.busy) { state = { done: ALL.filter((s) => known.get().at[s.id]).length, of: ALL.length, busy }; subs.forEach((f) => f()); }
@@ -152,7 +152,7 @@ async function learnMine() {
           if (!l) return null; // no network: asked again next time
           around.set(a, l.filter(isPlayable).map(toTrack).filter((t) => t.id !== id).map((t) => ({ title: t.title, artist: t.artist })));
         }
-        const g = vote(around.get(a)!.map((t) => kindOf(t.title, t.artist)));
+        const g = vote(around.get(a)!.map((t) => kindOf(t.title, t.artist)).map((x) => (byTitle(x) ? null : x)));
         return [a, g || ''] as const;
       }));
       const k = known.get(), add = { ...k.near };

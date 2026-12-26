@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { engine } from '../engine/engine';
-import { MINE, airs, stationOf } from '../lib/genres';
+import { fits, MINE, airs, stationOf } from '../lib/genres';
 import { listens, mainArtist, songKey } from '../lib/listens';
 import { fold } from '../lib/sound';
 import { draw, onAir, reshuffle, weave } from '../lib/station';
@@ -26,6 +26,8 @@ type Saved = { on?: Record<string, Programme>; past?: Record<string, string[]> |
 const store = jsonFile<Saved>('radio.json', {});
 // The first version had one station, "Radio Ty": its programme and memory go on as "Moje radio".
 if (store.get().ty || Array.isArray(store.get().past)) { const { ty, past, pairs } = store.get(); store.set({ on: ty ? { [MINE]: ty } : {}, past: { [MINE]: (past as string[]) || [] }, pairs }); }
+// A programme made before a station got stricter does not go on.
+for (const [id, p] of Object.entries(store.get().on || {})) if (p.tracks.some((t) => !fits(id, t.title))) { const on = { ...store.get().on }; delete on[id]; store.set({ ...store.get(), on }); }
 const saved = (id: string) => store.get().on?.[id];
 const keep = (id: string, p: Programme, now = false) => store.set({ ...store.get(), on: { ...store.get().on, [id]: p } }, now);
 const pastOf = (id: string) => (store.get().past as Record<string, string[]> | undefined)?.[id] || [];
@@ -81,8 +83,8 @@ async function mine(skip: Set<string>): Promise<Track[]> {
 
 /** A genre: its pool, with what you play of it coming up more often. Two songs per artist at most. */
 async function genre(id: string, skip: Set<string>): Promise<Track[]> {
-  const pool = await poolOf(id);
-  const own = bank(readHistory()).filter((b) => genreOfSong(b.track.title, b.track.artist) === id && airs(b.track)), heard = new Map(own.map((b) => [b.key, b]));
+  const pool = (await poolOf(id)).filter((t) => fits(id, t.title));
+  const own = bank(readHistory()).filter((b) => genreOfSong(b.track.title, b.track.artist) === id && fits(id, b.track.title) && airs(b.track)), heard = new Map(own.map((b) => [b.key, b]));
   const past = new Set(pastOf(id).slice(-Math.min(120, Math.floor((pool.length + own.length) * .6))));
   const all = new Map<string, { t: Track; w: number }>();
   for (const t of pool) all.set(songKey({ id: t.id, title: t.title, subtitle: t.artist }), { t, w: 1 });

@@ -27,6 +27,12 @@ export const STATIONS: Station[] = [
 ];
 export const stationOf = (x: string) => STATIONS.find((s) => s.id === x || s.name === x);
 
+/** A station that goes by the title takes nothing else: not from its playlists, not by who sings it. */
+export const fits = (id: string, title: string) => { const o = stationOf(id)?.only; return !o || o.test(title || ''); };
+/** Told only by the title. Slowed is a treatment; Inicjał D is made of old dance and disco polo songs, so the singer
+ *  of one plays something else in all the others (26.12: Lover Dance on the station). */
+export const byTitle = (id: string | null | undefined) => id === 'slowed' || id === 'inicjald';
+
 /** Fan uploads carry the artist in the title: "Viper / Kochaj mnie mix (Inicjał D)" by one channel for all. */
 export function unpack<T extends { title: string; artist: string }>(t: T): T {
   if (!/\(\s*inicja[lł]\s*d\s*\)/i.test(t.title)) return t;
@@ -71,7 +77,7 @@ export function vote(near: readonly (string | null)[]): string | null {
 export function learn(pools: Record<string, readonly string[]>, sure = true): Record<string, string> {
   const best = new Map<string, { id: string; v: number; next: number }>();
   for (const [id, artists] of Object.entries(pools)) {
-    if (id === 'slowed') continue; // a treatment, not a genre: everybody gets slowed, and it made a draw of the biggest names
+    if (byTitle(id)) continue; // everybody gets slowed: it made a draw of the biggest names
     const n = new Map<string, number>();
     for (const a of artists) if (a) n.set(a, (n.get(a) || 0) + 1);
     for (const [a, k] of n) {
