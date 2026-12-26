@@ -1,4 +1,5 @@
 import type React from 'react';
+import { useState } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, PixelRatio, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -28,13 +29,35 @@ export function sized(uri: string | undefined, size: number) {
   return uri;
 }
 
+// The address YouTube Music gives for a frame carries crop parameters (?sqp=…): it is often zoomed in and
+// loses the titles at the edges. The plain files are the whole picture. The big ones don't exist for every
+// clip (404), so the next one is tried; hqdefault always exists (4:3, with bars that the 16:9 box cuts off).
+// Offline, with none of them in the cache, the given address is the last resort.
+const missing = new Map<string, number>(); // clip → how many files of the list it lacks (this run)
+export function frames(uri: string, size: number) {
+  const id = uri.match(/\/vi(?:_webp)?\/([\w-]{11})\//)?.[1];
+  if (!id) return [uri];
+  const names = size >= 200 ? ['maxresdefault', 'hq720', 'hqdefault'] : ['hqdefault'];
+  return [...names.map((n) => `https://i.ytimg.com/vi/${id}/${n}.jpg`), uri];
+}
+function Frame({ uri, size }: { uri: string; size: number }) {
+  const list = frames(uri, size);
+  const [at, setAt] = useState(() => Math.min(missing.get(list[0]) ?? 0, list.length - 1));
+  const h = Math.round(size * 9 / 16);
+  return (
+    <Image source={{ uri: list[at] }} style={{ position: 'absolute', left: 0, top: Math.round((size - h) / 2), width: size, height: h }} contentFit="cover" transition={150} cachePolicy="memory-disk"
+      onLoad={() => { if (at < list.length - 1) missing.set(list[0], at); }}
+      onError={() => setAt((n) => (n === at && n < list.length - 1 ? n + 1 : n))} />
+  );
+}
+
 export function Cover({ uri: full, size, radius = 8 }: { uri?: string; size: number; radius?: number }) {
   const uri = sized(full, size);
   if (size >= 120 && isVideoFrame(uri)) {
     return (
       <View style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: C.card }}>
         <Image source={{ uri }} blurRadius={24} style={{ position: 'absolute', inset: 0, opacity: .75 }} contentFit="cover" cachePolicy="memory-disk" />
-        <Image source={{ uri }} style={{ width: size, height: size }} contentFit="contain" transition={150} cachePolicy="memory-disk" recyclingKey={uri} />
+        <Frame key={uri} uri={uri!} size={size} />
       </View>
     );
   }
