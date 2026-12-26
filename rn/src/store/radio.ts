@@ -28,6 +28,7 @@ const store = jsonFile<Saved>('radio.json', {});
 if (store.get().ty || Array.isArray(store.get().past)) { const { ty, past, pairs } = store.get(); store.set({ on: ty ? { [MINE]: ty } : {}, past: { [MINE]: (past as string[]) || [] }, pairs }); }
 // Programmes made by older rules do not go on; yours is made of your own songs.
 if (store.get().rules !== RULES) { const m = store.get().on?.[MINE]; store.set({ ...store.get(), on: m ? { [MINE]: m } : {}, rules: RULES }); }
+for (const [id, p] of Object.entries(store.get().on || {})) if (p.tracks.some((t) => !fits(id, t.title))) { const on = { ...store.get().on }; delete on[id]; store.set({ ...store.get(), on }); }
 const saved = (id: string) => store.get().on?.[id];
 const keep = (id: string, p: Programme, now = false) => store.set({ ...store.get(), on: { ...store.get().on, [id]: p } }, now);
 const pastOf = (id: string) => (store.get().past as Record<string, string[]> | undefined)?.[id] || [];
