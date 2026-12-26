@@ -22,7 +22,7 @@ import { record } from './log';
 import { arrange, type Shape } from './set';
 
 type Programme = { started: number; tracks: Track[] };
-type Saved = { rules?: number; on?: Record<string, Programme>; past?: Record<string, string[]> | string[]; pairs?: string[]; ty?: Programme };
+type Saved = { rules?: number; on?: Record<string, Programme>; past?: Record<string, string[]> | string[]; pairs?: string[]; ty?: Programme; heard?: Record<string, Track[]> };
 const store = jsonFile<Saved>('radio.json', {});
 // The first version had one station, "Radio Ty": its programme and memory go on as "Moje radio".
 if (store.get().ty || Array.isArray(store.get().past)) { const { ty, past, pairs } = store.get(); store.set({ on: ty ? { [MINE]: ty } : {}, past: { [MINE]: (past as string[]) || [] }, pairs }); }
@@ -37,7 +37,10 @@ function aired(id: string, tracks: Track[]) {
   store.set({ ...store.get(), past: { ...(store.get().past as Record<string, string[]>), [id]: [...pastOf(id), ...tracks.map((t) => t.id)].slice(-200) },
     pairs: [...(store.get().pairs || []), ...tracks.slice(1).map((t, i) => `${tracks[i].id}>${t.id}`)].slice(-900) });
 }
+/** The last songs really played on a station: they outlive its programme, so "previous" does too. */
+const heardOn = (id: string) => (store.get().heard?.[id] || []).filter((t) => fits(id, t.title));
 const NEED = 8, KNOWN = 24;
+const LAST = 30; // s; a song this close to its end is not worth tuning in to, the next one starts
 const len = (t: Track) => t.durationSec || beatInfo(t.id)?.structure?.duration || 200;
 
 type Bank = { track: Track; key: string; plays: number; last: number; bpm: number | null; en: number | null }[];
@@ -118,17 +121,17 @@ export const radioReady = (rows: HistoryRow[]) => { let n = 0; const seen = new 
 export const RADIO_NEEDS = NEED;
 
 let asked = 0;
-export async function tuneIn(id: string = MINE) {
-  if (status.busy && status.id === id) return;
+export async function tuneIn(id: string = MINE): Promise<boolean> {
+  if (status.busy && status.id === id) return true;
   const st = stationOf(id), me = ++asked; // another station chosen meanwhile: that one plays
-  if (!st) return;
+  if (!st) return false;
   show({ id, busy: true, error: '' });
   try {
     let n = now(id);
     // A programme about to end is followed by a new one, which starts now.
     if (!n || n.on.index >= n.p.tracks.length - 2) {
       // What went out last stays in front of the new programme, so there is always a "previous".
-      const old = saved(id)?.tracks || [], tail = n ? old.slice(Math.max(0, n.on.index - 3), n.on.index + 1) : old.slice(-4);
+      const old = saved(id)?.tracks || [], tail = n ? old.slice(Math.max(0, n.on.index - 3), n.on.index + 1) : heardOn(id).length ? heardOn(id).slice(-4) : old.slice(-4);
       const fresh = await programme(id, new Set((n ? old : tail).map((t) => t.id))), tracks = [...tail, ...fresh];
       if (fresh.length < 3) throw new Error(id === MINE ? 'Za mało muzyki w historii. Posłuchaj jeszcze trochę.' : 'Nie udało się zebrać numerów. Spróbuj za chwilę.');
       // It has been on for a while already: that is what a radio is.
@@ -137,20 +140,44 @@ export async function tuneIn(id: string = MINE) {
       keep(id, p, true);
       n = { p, on: onAir(tracks.map(len), p.started)! };
     }
-    if (me !== asked) return;
+    if (me !== asked) return true;
+    if (n.on.index + 1 < n.p.tracks.length && len(n.p.tracks[n.on.index]) - n.on.at < LAST) n = { p: n.p, on: { index: n.on.index + 1, at: 0 } };
     if (!getFx().cross) toggleSaved('cross');
     show({ id, busy: false, error: '' });
     // With the songs before it: "previous" is not blank after a restart.
     const from = Math.max(0, n.on.index - 10);
     await player.playQueue(n.p.tracks.slice(from), n.on.index - from, { station: st.name, at: n.on.at });
-  } catch (e: any) { if (me === asked) show({ id, busy: false, error: e?.message || String(e) }); }
+    return true;
+  } catch (e: any) { if (me === asked) show({ id, busy: false, error: e?.message || String(e) }); return me !== asked; }
 }
+// A paused station goes on without you: after a minute, playing again means what is on now, not the song that was
+// left. From the app's button before anything is heard; from the lock screen, headphones or after a call as soon
+// as the engine reports that it plays.
+const AWAY = 60000;
+let left = 0; // when the station was paused, 0 = it is on
+function back(): Promise<boolean> | null {
+  const id = stationOf(player.getState().station)?.id;
+  if (!id || !left || Date.now() - left < AWAY) return null;
+  record(`[radio] ${id}: back after ${Math.round((Date.now() - left) / 60000)} min`);
+  left = 0;
+  return tuneIn(id);
+}
+player.setStationBack(back);
+let was = false;
+player.subscribe(() => {
+  const s = player.getState();
+  if (!s.station) { left = 0; was = false; return; }
+  if (s.loading) { if (!left) was = false; return; }
+  if (s.playing) { if (!was && left) void back(); left = 0; } else if (was) left = Date.now();
+  was = s.playing;
+});
 // The clock follows what is really heard. Transitions end each song a few seconds early (and slowed ones run longer),
 // so after a while the clock was behind, and starting the app again went back to a song that had already been.
 let synced = '';
 function sync(force = false) {
   const s = player.getState(), t = s.queue[s.index], id = s.station && stationOf(s.station)?.id;
   if (!id) { synced = ''; return; }
+  if (status.busy) return;
   const p = saved(id);
   if (!p || !t || s.loading || !s.playing || !(s.duration > 0) || (!force && synced === id + t.id)) return;
   const i = p.tracks.findIndex((x) => x.id === t.id);
@@ -160,8 +187,10 @@ function sync(force = false) {
   if (force) try { pos = player.position(); } catch { /* */ }
   const tracks = p.tracks.map((x, j) => (j === i ? { ...x, durationSec: Math.round(s.duration) } : x));
   const before = tracks.slice(0, i).reduce((n, x) => n + len(x), 0);
+  if (!force) { const h = (store.get().heard?.[id] || []).filter((x) => x.id !== t.id); store.set({ ...store.get(), heard: { ...store.get().heard, [id]: [...h, tracks[i]].slice(-6) } }); }
   keep(id, { tracks, started: Date.now() - Math.round((before + pos) * 1000) }, true);
 }
+// (Before the pause watcher's tuneIn has loaded the new song, the old one must not pull the clock back.)
 player.subscribe(() => sync());
 AppState.addEventListener('change', (a) => { if (a !== 'active') sync(true); });
 

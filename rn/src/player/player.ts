@@ -91,7 +91,7 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean, again = 
     const duration = await DripAudio.load(file, { title: t.title, artist: byline(t), album: t.album, artwork: t.artworkUrl });
     if (seq !== loadSeq) return;
     // Tuning in to the radio: the song is already playing somewhere in its middle.
-    const at = enter?.id === t.id && duration - enter.at > 45 ? enter.at : 0;
+    const at = enter?.id === t.id && duration - enter.at > 10 ? enter.at : 0;
     enter = null; failed = 0;
     if (at) { await DripAudio.seek(at); if (seq !== loadSeq) return; }
     set({ duration, loading: false, position: at, joined: at ? t.id : '' });
@@ -118,6 +118,7 @@ const nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const metaOf = (t: Track) => ({ title: t.title, artist: byline(t), album: t.album, artwork: t.artworkUrl });
 /** True when the song has been started (or skipped meanwhile); false = it is to be waited for as usual. */
 async function startHead(t: Track, i: number, seq: number, autoplay: boolean, whole: Promise<{ file: string }>): Promise<boolean> {
+  if (enter?.id === t.id && enter.at > 5) return false; // the radio enters in the middle: only the whole file has it
   let done = false;
   whole.then(() => { done = true; }, () => { done = true; });
   await nap(0);
@@ -324,7 +325,21 @@ export function playQueue(queue: Track[], start = 0, radio?: { station: string; 
   state = { ...state, queue };
   return loadIndex(start);
 }
-export const toggle = () => (state.playing ? DripAudio.pause() : DripAudio.play());
+/** The radio went on while it was paused: true = store/radio.ts tuned in to what is on now. */
+let stationBack: (() => Promise<boolean> | null) | null = null;
+export const setStationBack = (f: typeof stationBack) => { stationBack = f; };
+let tuning = false;
+export const toggle = (): Promise<unknown> => {
+  if (tuning) return Promise.resolve();
+  if (state.playing) return DripAudio.pause();
+  const back = live() && !state.loading && !state.error ? stationBack?.() : null;
+  if (!back) return DripAudio.play();
+  const seq = loadSeq;
+  tuning = true;
+  set({ loading: true }); // a new programme can take a few seconds to put together
+  // It could not (no network): the song that was paused goes on.
+  return back.catch(() => false).then((ok) => { tuning = false; if (ok || seq !== loadSeq) return; set({ loading: false }); return DripAudio.play(); });
+};
 /** The radio plays what it plays: no skipping, no choosing, no winding, wherever the command comes from. */
 export const live = () => !!state.station;
 export const next = async (natural = false) => {
