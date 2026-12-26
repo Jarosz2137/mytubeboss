@@ -3,7 +3,7 @@
 import { AppState, LayoutAnimation, Platform } from 'react-native';
 
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
-import { cancelOthers, downloadTrack } from '../engine/download';
+import { cancelOthers, downloadTrack, dropHeads, sofar, takeHead } from '../engine/download';
 import { engine } from '../engine/engine';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
 import { noteDownload } from '../store/downloads';
@@ -67,6 +67,7 @@ function loadIndex(i: number, autoplay = true, natural = false): Promise<void> {
   const delay = switchDelay(natural);
   aim.until = 0;
   dropHold();
+  if (partial) { partial = null; dropHeads(); }
   set({ index: i, loading: true, playing: false, position: 0, duration: t.durationSec || 0, progress: 0, error: '' });
   void (DripAudio.hold ? DripAudio.hold() : DripAudio.pause()).catch(() => {});
   if (loadTimer) clearTimeout(loadTimer);
@@ -81,7 +82,10 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean, again = 
   cancelOthers([t.id]);
   if (noArtist(t.artist)) fillArtist(t);
   try {
-    const { file } = await downloadTrack(t.id, (b) => { if (seq === loadSeq) set({ progress: b }); });
+    const whole = downloadTrack(t.id, (b) => { if (seq === loadSeq) set({ progress: b }); });
+    if (await startHead(t, i, seq, autoplay, whole)) return;
+    const { file } = await whole;
+    if (seq !== loadSeq) return;
     noteDownload(t, file, state.queue.slice(Math.max(0, i - 1), i + 3).map((x) => x.id));
     if (seq !== loadSeq) return; // user skipped meanwhile
     const duration = await DripAudio.load(file, { title: t.title, artist: byline(t), album: t.album, artwork: t.artworkUrl });
@@ -105,6 +109,93 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean, again = 
   }
 }
 
+// A long mix (over 10 min) is played from its first minute and a half, while the rest downloads. The engine plays
+// files, so it gets a longer copy each time the one it has runs short, and the whole one as soon as that is there:
+// a crossfade of the song into itself at the same second, too short to hear.
+let partial: { t: Track; seq: number; end: number; total: number; whole: string; err: any; busy: boolean } | null = null;
+const HEAD = 90; // s
+const nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const metaOf = (t: Track) => ({ title: t.title, artist: byline(t), album: t.album, artwork: t.artworkUrl });
+/** True when the song has been started (or skipped meanwhile); false = it is to be waited for as usual. */
+async function startHead(t: Track, i: number, seq: number, autoplay: boolean, whole: Promise<{ file: string }>): Promise<boolean> {
+  let done = false;
+  whole.then(() => { done = true; }, () => { done = true; });
+  await nap(0);
+  while (!done && seq === loadSeq && (sofar(t.id)?.until || 0) < HEAD) await nap(120);
+  if (seq !== loadSeq) return true;
+  const total = sofar(t.id)?.total || 0, head = done ? null : takeHead(t.id);
+  if (!head) return false;
+  let d = 0;
+  try { d = await DripAudio.load(head.file, metaOf(t)); } catch (e: any) { record(`[player] head ${t.id}: ${e?.message || e}`, true); return false; }
+  if (seq !== loadSeq) return true;
+  // The engine sees another length than what was cut: not to be trusted, wait for the whole one.
+  if (Math.abs(d - head.until) > 6) { record(`[player] head ${t.id}: ${d.toFixed(0)} s instead of ${head.until.toFixed(0)}`, true); return false; }
+  const p = partial = { t, seq, end: d, total, whole: '', err: null as any, busy: false };
+  record(`[player] ${t.id} starts with ${d.toFixed(0)} of ${total.toFixed(0)} s`);
+  enter = null; failed = 0;
+  set({ duration: total, loading: false, position: 0, joined: '' });
+  whole.then(async ({ file }) => {
+    noteDownload(t, file, state.queue.slice(Math.max(0, i - 1), i + 3).map((x) => x.id));
+    await (DripAudio as any).prepare(file).catch(() => {});
+    p.whole = file;
+  }).catch((e) => { p.err = e; });
+  if (autoplay) await DripAudio.play();
+  return true;
+}
+/** Asked twice a second: is there a longer copy to go over to? */
+async function grow(pos: number) {
+  const p = partial;
+  if (!p || p.busy || p.seq !== loadSeq || !state.playing || state.loading || !DripAudio.crossTo || p.end - pos < 1.5) return;
+  const more = !p.whole && p.end - pos < 20 && (sofar(p.t.id)?.until || 0) > p.end + 30;
+  if (!(p.whole && pos > 2) && !more) return;
+  p.busy = true;
+  try {
+    const cut = p.whole ? null : takeHead(p.t.id), file = p.whole || cut?.file;
+    if (!file) return;
+    if (cut) await (DripAudio as any).prepare(file);
+    if (partial !== p || p.seq !== loadSeq || !state.playing) return;
+    const at = DripAudio.getPosition().position + .6;
+    if (at > p.end - .3) return; // too late: its end takes care of it
+    const d = await DripAudio.crossTo(file, metaOf(p.t), { at, startAt: at, seconds: .06, tempo: 1, glide: 0, swapBass: 0 });
+    if (!d || partial !== p) return; // paused or moved in that moment: asked again
+    if (cut) p.end = d; else { partial = null; set({ duration: d }); }
+    record(`[player] ${p.t.id} goes on with ${cut ? `${d.toFixed(0)} s` : 'the whole file'}`);
+    setTimeout(() => dropHeads(cut ? file : ''), 1500);
+  } catch (e: any) { record(`[player] longer copy: ${e?.message || e}`, true); } finally { p.busy = false; }
+}
+/** To a place that may not be there yet: waits for it, then goes on from it. */
+async function reach(s: number, play: boolean) {
+  const p = partial, seq = loadSeq;
+  if (!p) return;
+  p.busy = true;
+  set({ loading: true, playing: false, position: s });
+  void (DripAudio.hold ? DripAudio.hold() : DripAudio.pause()).catch(() => {});
+  const gone = () => partial !== p || seq !== loadSeq;
+  try {
+    while (!gone() && !p.whole && !p.err && (sofar(p.t.id)?.until || 0) < Math.min(s + 30, p.total - 5)) await nap(150);
+    if (gone()) return;
+    let cut = p.whole || p.err ? null : takeHead(p.t.id);
+    while (!cut && !gone() && !p.whole && !p.err) { await nap(150); }
+    if (gone()) return;
+    if (!cut && !p.whole) throw p.err;
+    const d = await DripAudio.load(cut?.file || p.whole, metaOf(p.t));
+    if (gone()) return;
+    const to = Math.min(s, d - 1);
+    await DripAudio.seek(to);
+    if (gone()) return;
+    if (cut) p.end = d; else partial = null;
+    set({ loading: false, position: to, duration: cut ? p.total : d });
+    if (play) await DripAudio.play();
+    dropHeads(cut?.file || '');
+  } catch (e: any) {
+    if (gone()) return;
+    partial = null;
+    record(`[player] rest of ${p.t.id}: ${e?.message || e}`, true);
+    set({ loading: false, error: e?.message || String(e) });
+    if (live()) void next(true);
+  } finally { p.busy = false; }
+}
+
 // Tracks from some radio/related lists come without an artist: look it up once and fill it in.
 function fillArtist(t: Track) {
   authorOf(t.id).then((artist: string) => {
@@ -119,7 +210,7 @@ let prefetchedAfter = '';
 let ready = { id: '', file: '' }; // the next track, downloaded and prepared
 function maybePrefetch(pos: number) {
   const t = current();
-  if (!t || prefetchedAfter === t.id || state.loading) return;
+  if (!t || prefetchedAfter === t.id || state.loading || partial) return;
   if (pos >= 5 || (state.duration > 0 && state.duration - pos < 25)) { prefetchedAfter = t.id; prefetch(state.index + 1); }
 }
 function prefetch(i: number, tries = 0) {
@@ -147,7 +238,7 @@ function maybeCross(pos: number) {
   const cur = current();
   const i = state.index + 1 < state.queue.length ? state.index + 1 : state.repeat === 'all' ? 0 : -1;
   const next = state.queue[i];
-  if (!mixer || !DripAudio.crossTo || crossing || hold || crossFailed === loadSeq || !cur || !next || next.id === cur.id) return;
+  if (partial || !mixer || !DripAudio.crossTo || crossing || hold || crossFailed === loadSeq || !cur || !next || next.id === cur.id) return;
   if (state.loading || !state.playing || state.mode !== 'audio' || state.repeat === 'one' || state.sleep === 'track') return;
   if (ready.id !== next.id) return;
   const plan = mixer(cur, next, state.duration, pos);
@@ -272,6 +363,7 @@ export const seek = (s: number): Promise<void> => {
   if (live()) return Promise.resolve();
   if (hold) { takeOver(); return Promise.resolve(); }
   if (state.loading || !current()) return Promise.resolve(); // the engine still holds the previous track
+  if (partial && s > partial.end - 2) { if (!partial.busy) void reach(Math.min(s, partial.total - 1), state.playing); return Promise.resolve(); }
   aimAt(s);
   return DripAudio.seek(aim.to);
 };
@@ -402,10 +494,11 @@ let pausedAtMs = 0, resumeAfterCall = false;
 DripAudio.addListener('onState', (e) => {
   // Play, pause or a jump in the middle of a transition: the engine drops the old track, so does the screen.
   if (hold && (e.state === 'playing' || e.state === 'paused' || e.state === 'ended')) takeOver();
-  if (e.state === 'playing') set({ playing: true, position: settled(e.position), duration: e.duration || state.duration });
+  if (e.state === 'playing') set({ playing: true, position: settled(e.position), duration: partial ? partial.total : e.duration || state.duration });
   else if (e.state === 'paused' || e.state === 'stopped') { pausedAtMs = Date.now(); set({ playing: false, position: settled(e.position) }); }
   else if (e.state === 'crossed') crossed(e.position);
   else if (e.state === 'ended') {
+    if (partial) { void reach(e.duration, true); return; } // only the end of the copy: the rest is on its way
     if (state.sleep === 'track') { set({ sleep: 0, playing: false }); return; }
     if (state.repeat === 'one') { void DripAudio.seek(0).then(() => DripAudio.play()); return; }
     set({ playing: false, position: e.duration }); void next(true);
@@ -435,11 +528,11 @@ setInterval(() => {
   if (!state.playing) return;
   // In the background nothing is on screen (lock screen time comes from the native side): skip the UI update,
   // but read the position every 5 s for the listening history (it used to miss all background listening).
-  if (AppState.currentState === 'active') { try { const p = hold ? enginePos() : settled(enginePos()); set({ position: p }); maybePrefetch(p); maybeCross(p); } catch { /* module missing */ } }
+  if (AppState.currentState === 'active') { try { const p = hold ? enginePos() : settled(enginePos()); set({ position: p }); maybePrefetch(p); maybeCross(p); if (partial) void grow(p); } catch { /* module missing */ } }
   // The position is kept without telling anyone (nothing is drawn): left at its old value, the next change of anything
   // else handed out a time from the start of the song, and the history took it for a new play.
-  else if (++bgCount % 10 === 0 || (mixer && DripAudio.crossTo && ready.id)) {
-    try { const p = enginePos(); maybeCross(p); if (bgCount % 10 === 0) { state = { ...state, position: p }; maybePrefetch(p); bgSubs.forEach((f) => f(p)); } } catch { /* module missing */ }
+  else if (++bgCount % 10 === 0 || (mixer && DripAudio.crossTo && ready.id) || partial) {
+    try { const p = enginePos(); maybeCross(p); if (partial) void grow(p); if (bgCount % 10 === 0) { state = { ...state, position: p }; maybePrefetch(p); bgSubs.forEach((f) => f(p)); } } catch { /* module missing */ }
   }
   if (typeof state.sleep === 'number' && state.sleep && Date.now() >= state.sleep) { set({ sleep: 0 }); void DripAudio.pause(); }
   if (state.index >= state.queue.length - 2 && state.repeat === 'off') void extendRadio();

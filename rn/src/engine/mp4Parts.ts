@@ -27,7 +27,7 @@ export function mp4Parts(write: (u8: Uint8Array) => void) {
   let rest = new Uint8Array(0);       // the start of a box whose header or body isn't complete yet
   let pass = 0;                       // bytes of the current media box still to come
   let held: Uint8Array[] = [];        // the fragment being received: written once it is whole
-  let scale = 0, until = 0, sidxAt = -1, written = 0, inFragment = false;
+  let scale = 0, until = 0, sidxAt = -1, mehdAt = -1, written = 0, inFragment = false;
   const out = (u8: Uint8Array) => { if (inFragment) held.push(u8); else { write(u8); written += u8.length; } };
   const flush = () => { for (const u of held) { write(u); written += u.length; } held = []; };
   return {
@@ -35,6 +35,8 @@ export function mp4Parts(write: (u8: Uint8Array) => void) {
     get until() { return until; },
     /** Where the segment index was, renamed to "free" (it lists parts that aren't there yet); -1 = there was none. */
     get sidxAt() { return sidxAt; },
+    /** Where the header says how long the whole thing will be: a copy cut short must not claim that. -1 = it doesn't. */
+    get mehdAt() { return mehdAt; },
     push(chunk: Uint8Array) {
       let b = chunk;
       if (rest.length) { b = new Uint8Array(rest.length + chunk.length); b.set(rest); b.set(chunk, rest.length); rest = new Uint8Array(0); }
@@ -50,6 +52,8 @@ export function mp4Parts(write: (u8: Uint8Array) => void) {
         i += x.size;
         if (x.type === 'moov') {
           const m = find(u, 0, ['trak', 'mdia', 'mdhd']);
+          const h = find(u, 0, ['mvex', 'mehd']);
+          if (h >= 0 && mehdAt < 0) mehdAt = written + h;
           if (m >= 0) scale = u32(u, m + (u[m + 8] === 1 ? 28 : 20));
         } else if (x.type === 'sidx') {
           sidxAt = written; u.set([102, 114, 101, 101], 4); // "free"

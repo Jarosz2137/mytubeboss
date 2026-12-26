@@ -61,7 +61,7 @@ const methods: Record<string, (...a: any[]) => unknown> = {
     // only partly (curves covered a few seconds, so the wave and the cover pulse stood still).
     for (const name of [`audio-${id}.plain.m4a`, `audio-${id}.pcm.caf`, `audio-${id}.m4a`, `audio-${id}.webm`]) {
       const f = new File(Paths.cache, name);
-      if (f.exists) return fn.call(DripAudio, f.uri);
+      if (f.exists) return (f.size ?? 0) > 26e6 ? null : fn.call(DripAudio, f.uri); // half an hour and more: minutes of decoding for nothing
     }
     return null;
   },

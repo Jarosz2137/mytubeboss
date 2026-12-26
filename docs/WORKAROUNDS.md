@@ -13,3 +13,4 @@ Szukaj w kodzie po znaczniku `WORKAROUND(<id>)`.
 ## Usunięte
 
 - 6.12.2026, IPA z gałęzi `ipa-next`: lock-sync, position-guard, false-end, marquee-nomask.
+- **long-heads** (26.12.2026, `rn/src/player/player.ts` startHead/grow/reach, `rn/src/engine/download.ts` takeHead): silnik gra tylko całe pliki, więc długi mix (ponad 10 min) dostaje kolejne kopie pobranej części, a potem cały plik. Usunąć, gdy natywny player (następna IPA) sam będzie grał z pliku, który jeszcze się pobiera.
