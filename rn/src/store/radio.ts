@@ -14,7 +14,7 @@ import * as player from '../player/player';
 import type { Track } from '../sources/MusicSource';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
 import { beatInfo, energyOf } from './beat';
-import { artistKey, genreOfSong, poolOf } from './genres';
+import { V as RULES, artistKey, genreOfSong, poolOf } from './genres';
 import { getFx, toggleSaved } from './fx';
 import { readHistory, type HistoryRow } from './history';
 import { jsonFile } from './jsonFile';
@@ -22,12 +22,12 @@ import { record } from './log';
 import { arrange, type Shape } from './set';
 
 type Programme = { started: number; tracks: Track[] };
-type Saved = { on?: Record<string, Programme>; past?: Record<string, string[]> | string[]; pairs?: string[]; ty?: Programme };
+type Saved = { rules?: number; on?: Record<string, Programme>; past?: Record<string, string[]> | string[]; pairs?: string[]; ty?: Programme };
 const store = jsonFile<Saved>('radio.json', {});
 // The first version had one station, "Radio Ty": its programme and memory go on as "Moje radio".
 if (store.get().ty || Array.isArray(store.get().past)) { const { ty, past, pairs } = store.get(); store.set({ on: ty ? { [MINE]: ty } : {}, past: { [MINE]: (past as string[]) || [] }, pairs }); }
-// A programme made before a station got stricter does not go on.
-for (const [id, p] of Object.entries(store.get().on || {})) if (p.tracks.some((t) => !fits(id, t.title))) { const on = { ...store.get().on }; delete on[id]; store.set({ ...store.get(), on }); }
+// Programmes made by older rules do not go on; yours is made of your own songs.
+if (store.get().rules !== RULES) { const m = store.get().on?.[MINE]; store.set({ ...store.get(), on: m ? { [MINE]: m } : {}, rules: RULES }); }
 const saved = (id: string) => store.get().on?.[id];
 const keep = (id: string, p: Programme, now = false) => store.set({ ...store.get(), on: { ...store.get().on, [id]: p } }, now);
 const pastOf = (id: string) => (store.get().past as Record<string, string[]> | undefined)?.[id] || [];

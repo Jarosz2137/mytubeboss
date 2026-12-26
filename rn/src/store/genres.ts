@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { engine } from '../engine/engine';
-import { byTitle, fits, KNOWN, MINE, OTHER, STATIONS, airs, learn, saidIn, slowedIn, stationOf, unpack, vote } from '../lib/genres';
+import { byTitle, fits, sift, KNOWN, MINE, OTHER, STATIONS, airs, learn, saidIn, slowedIn, stationOf, unpack, vote } from '../lib/genres';
 import { listens, mainArtist, noArtist, songKey } from '../lib/listens';
 import type { Track } from '../sources/MusicSource';
 import { isPlayable, toTrack } from '../sources/YouTubeSource';
@@ -13,7 +13,7 @@ import { record } from './log';
 
 type Pool = { at: number; tracks: Track[]; v?: number };
 export { OTHER };
-const V = 4; // 4: Vaper126 and Casual whole; 3: Inicjał D by the title only; 2: artists learned from whole playlists, not only from the songs kept
+export const V = 6; // 5: only playlists that prove their genre; 4: Vaper126 and Casual whole; 3: Inicjał D by the title only; 2: artists learned from whole playlists, not only from the songs kept
 const WEEK = 7 * 864e5, MOST = 160;
 const files = new Map<string, ReturnType<typeof jsonFile<Pool>>>();
 const file = (id: string) => { let f = files.get(id); if (!f) files.set(id, f = jsonFile<Pool>(`genre_${id}.json`, { at: 0, tracks: [] })); return f; };
@@ -58,7 +58,7 @@ export const genreOfSong = (title: string, subtitle: string): string | null => (
 
 const slim = (t: Track): Track => ({ id: t.id, title: t.title, artist: t.artist, artworkUrl: t.artworkUrl, durationSec: t.durationSec, artistId: t.artistId, source: 'youtube', kind: 'song' });
 async function fetchPool(id: string): Promise<{ tracks: Track[]; artists: string[] }> {
-  const st = stationOf(id)!, lists: { id: string; ours: boolean }[] = (st.lists || []).map((x) => ({ id: x, ours: true })), loose: Track[] = [];
+  const st = stationOf(id)!, lists: { id: string; ours: boolean; name?: string }[] = (st.lists || []).map((x) => ({ id: x, ours: true })), loose: Track[] = [];
   // The channels of a station are found by the songs they put up; their id is on the raw row only.
   const channels = new Map<string, string>(), who = (x: any): string[] => [...(x?.artists || []).map((a: any) => String(a?.name || '')), ...String(x?.subtitle || '').split(' • ')].map((s) => s.trim());
   const theirs = (x: any) => !!st.by && who(x).some((n) => st.by!.test(n));
@@ -75,19 +75,34 @@ async function fetchPool(id: string): Promise<{ tracks: Track[]; artists: string
       if (isPlayable(x)) spot(x);
       if (st.only && !st.only.test(String(x.title || '')) && !(isPlayable(x) && theirs(x))) continue;
       if (isPlayable(x)) loose.push(read(x));
-      else if (/^(VL)?(RDCLAK|PL)/.test(String(x.id || ''))) lists.push({ id: x.id, ours: /RDCLAK/.test(x.id) });
+      else if (/^(VL)?(RDCLAK|PL)/.test(String(x.id || ''))) lists.push({ id: x.id, ours: /RDCLAK/.test(x.id), name: String(x.title || '') });
     }
   }
   // YouTube's own playlists first: people's have anything in them.
-  const seen = new Set<string>(), pick = lists.sort((a, b) => Number(b.ours) - Number(a.ours)).filter((l) => !seen.has(l.id) && seen.add(l.id)).slice(0, 6);
+  const seen = new Set<string>(), pick = lists.sort((a, b) => Number(b.ours) - Number(a.ours)).filter((l) => !seen.has(l.id) && seen.add(l.id)).slice(0, st.only ? 6 : 9);
   const got = await Promise.all(pick.map((l) => engine.call<{ tracks: any[] }>('playlist', l.id).catch(() => null)));
   for (const p of got) (p?.tracks || []).forEach(spot);
-  const all = got.map((p) => (p?.tracks || []).filter(isPlayable).map((x: any) => read(x)));
+  let all = got.map((p) => (p?.tracks || []).filter(isPlayable).map((x: any) => read(x)));
   // UU + the rest of a channel's id is the list of all it ever put up.
   for (const [c, name] of [...channels].slice(0, 4)) {
     const p = await engine.call<{ tracks: any[] }>('playlist', `UU${c.slice(2)}`).catch(() => null), t = (p?.tracks || []).filter(isPlayable).map((x: any) => read(x, true));
     record(`[genre] ${id}: channel ${name}, ${t.length} songs`);
     all.unshift(t);
+  }
+  if (!st.only) {
+    const s = sift(id, all, (a) => known.get().told?.[a] || shared.get().artists[a]);
+    record(`[genre] ${id}: ${pick.map((l, i) => `${(l.name || l.id).slice(0, 34)} ${Math.round(s.trust[i] * 100)}% ${s.lists[i].length}/${all[i].length}`).join(' | ')}`);
+    all = s.lists;
+    const found = sift(id, [loose], (a) => known.get().told?.[a] || shared.get().artists[a]).lists[0];
+    loose.length = 0; loose.push(...found);
+    // Too little left: straight to the names known for it.
+    const names = (st.who || '').replace('tyler, the creator', 'tyler').split(',').sort(() => Math.random() - .5);
+    for (let i = 0; i < Math.min(names.length, 20) && new Set([...all.flat(), ...loose].map((t) => t.id)).size < 90; i += 5) {
+      await Promise.all(names.slice(i, i + 5).map(async (n) => {
+        const secs = await engine.call<{ items: any[] }[]>('search', n).catch(() => []);
+        loose.push(...(secs || []).flatMap((x) => x.items || []).filter(isPlayable).map((x: any) => toTrack(x)).filter((t: Track) => artistKey(t.artist) === n.trim() && !slowedIn(t.title)).slice(0, 8));
+      }));
+    }
   }
   const keys = new Set<string>(), per = new Map<string, number>(), out: Track[] = [];
   const add = (raw?: Track) => {
@@ -99,7 +114,7 @@ async function fetchPool(id: string): Promise<{ tracks: Track[]; artists: string
   };
   // One from each in turn, so no playlist fills the pool alone.
   for (let i = 0; i < (st.by ? 400 : 120); i++) for (const l of all) add(l[i]);
-  if (out.length < 30 || st.by) loose.forEach(add);
+  if (out.length < 90 || st.by) loose.forEach(add);
   record(`[genre] ${id}: ${pick.length} playlists (${pick.filter((p) => p.ours).length} by YouTube), ${out.length} songs`);
   const artists = all.flat().map((t) => artistKey(unpack(t).artist)).filter((a) => !noArtist(a)).slice(0, 900);
   return { tracks: out, artists: artists.length ? artists : out.map((t) => artistKey(t.artist)) };
@@ -108,11 +123,12 @@ const jobs = new Map<string, Promise<Track[]>>();
 /** The songs of a genre; an old pool is used at once and renewed behind. */
 export function poolOf(id: string): Promise<Track[]> {
   const f = file(id), have = f.get(), fresh = have.v === V && Date.now() - have.at < WEEK;
-  if (have.tracks.length >= 20 && fresh) return Promise.resolve(have.tracks);
+  const usable = have.v === V && have.tracks.length >= 20; // a pool made by older rules is not played while waiting
+  if (usable && fresh) return Promise.resolve(have.tracks);
   let job = jobs.get(id);
   if (!job) {
     job = fetchPool(id).then(({ tracks, artists }) => {
-      if (tracks.length < 12) return have.tracks;
+      if (tracks.length < 12) return tracks.length >= 3 ? tracks : have.v === V ? have.tracks : [];
       f.set({ at: Date.now(), tracks, v: V });
       const k = known.get();
       known.set({ ...k, artists: { ...k.artists, [id]: artists }, at: { ...k.at, [id]: Date.now() } });
@@ -121,11 +137,12 @@ export function poolOf(id: string): Promise<Track[]> {
     }).finally(() => { jobs.delete(id); });
     jobs.set(id, job);
   }
-  return have.tracks.length >= 20 ? Promise.resolve(have.tracks) : job;
+  return usable ? Promise.resolve(have.tracks) : job;
 }
 
 const ALL = STATIONS.filter((s) => s.id !== MINE);
-if (known.get().v !== V) known.set({ ...known.get(), at: {}, v: V });
+// Learned from playlists nobody checked: learned again. What you named yourself stays.
+if (known.get().v !== V) known.set({ ...known.get(), at: {}, artists: {}, near: {}, v: V });
 if (Object.values(known.get().near || {}).some((x) => byTitle(x.g))) known.set({ ...known.get(), near: Object.fromEntries(Object.entries(known.get().near!).filter(([, x]) => !byTitle(x.g))) });
 let state = { done: ALL.filter((s) => known.get().at[s.id]).length, of: ALL.length, busy: false };
 const subs = new Set<() => void>();
