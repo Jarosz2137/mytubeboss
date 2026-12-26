@@ -5,13 +5,15 @@ export type Station = { id: string; name: string; about: string; ask: string[]; 
   lists?: string[];
   /** Only playlists and songs whose title says so: where a search brings too much else. */
   only?: RegExp;
+  /** Channels whose every upload belongs here, whatever its title says. */
+  by?: RegExp;
   /** Names nobody needs to look up. They settle it when an artist is on the playlists of several genres. */
   who?: string };
 export const MINE = 'moje';
 export const STATIONS: Station[] = [
   { id: MINE, name: 'Moje radio', about: 'Twoja muzyka i trochę nowości', ask: [], c: ['#ff3b5c', '#5a1030'] },
-  { id: 'inicjald', name: 'Inicjał D', about: 'Polski eurobeat, ręczny na zakręcie', ask: ['inicjał d', 'polski eurobeat inicjał d'], c: ['#ff7a00', '#7e0719'],
-    lists: ['VLPLqQskcPgsYH7tuafo9ShmbZxw4lkD47wB'], only: /inicja[lł]\s*d|polski\s+(eurobeat|eurodance|power\s*dance)/i },
+  { id: 'inicjald', name: 'Inicjał D', about: 'Polski eurobeat, ręczny na zakręcie', ask: ['inicjał d', 'polski eurobeat inicjał d', 'casual inicjał d', 'vaper126 inicjał d'], by: /^(vaper\s?126|casual([\s_]*01)?)$/i, c: ['#ff7a00', '#7e0719'],
+    lists: ['VLPLqQskcPgsYH7tuafo9ShmbZxw4lkD47wB', 'VLPLhJjdW1wVgu3HOYq9fdSbJmKp5SN0ER4Y'], only: /inicja[lł]\s*d|polski\s+(eurobeat|eurodance|power\s*dance)/i },
   { id: 'phonk', name: 'Phonk', about: 'Drift, funk i cowbell', ask: ['phonk', 'brazilian phonk'], who: 'kordhell,dvrst,playaphonk,interworld,ghostface playa,slowboy,hensonn,moondeity,freddie dredd,soudiere,kaito shoma,eternxlkz,dj samir,mc orsen', c: ['#8a2be2', '#1a0533'] },
   { id: 'hardbass', name: 'Hardbass', about: 'Dres, przysiad, 150 BPM', ask: ['hardbass', 'hardstyle'], who: 'hard bass school,xs project,uamee,dj blyatman,headhunterz,brennan heart,da tweekaz,sub zero project,d-block & s-te-fan,warface', c: ['#ff5a00', '#3a0d00'] },
   { id: 'plrap', name: 'Polski rap', about: 'Stara i nowa szkoła', ask: ['polski rap', 'polski trap'], who: 'taco hemingway,quebonafide,mata,bedoes,bedoes 2115,white 2115,sobel,żabson,young igi,guzior,otsochodzi,oki,pezet,sokół,peja,o.s.t.r.,paluch,kękę,szpaku,białas,malik montana,kizo,wac toja,gibbs,jan-rapowanie,tede,kaz bałagane,koza,zippy ogar,avi,kabe,smolasty,reto,borixon,palion,gedz,włodi,hemp gru,molesta ewenement,kaliber 44,paktofonika,łona i webber,opał,vkie,macias,buffalo,lil bercik', c: ['#e8e8ee', '#5b1220'] },

@@ -13,7 +13,7 @@ import { record } from './log';
 
 type Pool = { at: number; tracks: Track[]; v?: number };
 export { OTHER };
-const V = 3; // 3: Inicjał D by the title only; 2: artists learned from whole playlists, not only from the songs kept
+const V = 4; // 4: Vaper126 and Casual whole; 3: Inicjał D by the title only; 2: artists learned from whole playlists, not only from the songs kept
 const WEEK = 7 * 864e5, MOST = 160;
 const files = new Map<string, ReturnType<typeof jsonFile<Pool>>>();
 const file = (id: string) => { let f = files.get(id); if (!f) files.set(id, f = jsonFile<Pool>(`genre_${id}.json`, { at: 0, tracks: [] })); return f; };
@@ -59,29 +59,47 @@ export const genreOfSong = (title: string, subtitle: string): string | null => (
 const slim = (t: Track): Track => ({ id: t.id, title: t.title, artist: t.artist, artworkUrl: t.artworkUrl, durationSec: t.durationSec, artistId: t.artistId, source: 'youtube', kind: 'song' });
 async function fetchPool(id: string): Promise<{ tracks: Track[]; artists: string[] }> {
   const st = stationOf(id)!, lists: { id: string; ours: boolean }[] = (st.lists || []).map((x) => ({ id: x, ours: true })), loose: Track[] = [];
+  // The channels of a station are found by the songs they put up; their id is on the raw row only.
+  const channels = new Map<string, string>(), who = (x: any): string[] => [...(x?.artists || []).map((a: any) => String(a?.name || '')), ...String(x?.subtitle || '').split(' • ')].map((s) => s.trim());
+  const theirs = (x: any) => !!st.by && who(x).some((n) => st.by!.test(n));
+  const spot = (x: any) => {
+    if (!st.by) return;
+    for (const a of x?.artists || []) { const c = String(a?.channel_id || a?.id || ''); if (st.by.test(String(a?.name || '').trim()) && c.startsWith('UC')) channels.set(c, a.name); }
+    if (theirs(x) && String(x.artistId || '').startsWith('UC') && !(x.artists?.length > 1)) channels.set(x.artistId, who(x).find((n) => st.by!.test(n))!);
+  };
+  // Theirs without the words in the title get them: everything later goes by the title.
+  const read = (x: any, sure = false): Track => toTrack((sure || theirs(x)) && !fits(id, x.title) ? { ...x, title: `${x.title} (Inicjał D)` } : x);
   for (const q of st.ask) {
     const secs = await engine.call<{ title: string; items: any[] }[]>('search', q).catch(() => []);
     for (const s of secs || []) for (const x of s.items || []) {
-      if (st.only && !st.only.test(String(x.title || ''))) continue;
-      if (isPlayable(x)) loose.push(toTrack(x));
+      if (isPlayable(x)) spot(x);
+      if (st.only && !st.only.test(String(x.title || '')) && !(isPlayable(x) && theirs(x))) continue;
+      if (isPlayable(x)) loose.push(read(x));
       else if (/^(VL)?(RDCLAK|PL)/.test(String(x.id || ''))) lists.push({ id: x.id, ours: /RDCLAK/.test(x.id) });
     }
   }
   // YouTube's own playlists first: people's have anything in them.
   const seen = new Set<string>(), pick = lists.sort((a, b) => Number(b.ours) - Number(a.ours)).filter((l) => !seen.has(l.id) && seen.add(l.id)).slice(0, 6);
   const got = await Promise.all(pick.map((l) => engine.call<{ tracks: any[] }>('playlist', l.id).catch(() => null)));
-  const all = got.map((p) => (p?.tracks || []).filter(isPlayable).map(toTrack));
+  for (const p of got) (p?.tracks || []).forEach(spot);
+  const all = got.map((p) => (p?.tracks || []).filter(isPlayable).map((x: any) => read(x)));
+  // UU + the rest of a channel's id is the list of all it ever put up.
+  for (const [c, name] of [...channels].slice(0, 4)) {
+    const p = await engine.call<{ tracks: any[] }>('playlist', `UU${c.slice(2)}`).catch(() => null), t = (p?.tracks || []).filter(isPlayable).map((x: any) => read(x, true));
+    record(`[genre] ${id}: channel ${name}, ${t.length} songs`);
+    all.unshift(t);
+  }
   const keys = new Set<string>(), per = new Map<string, number>(), out: Track[] = [];
   const add = (raw?: Track) => {
     const t = raw && unpack(raw);
-    if (!t || !fits(id, t.title) || out.length >= MOST || !airs(t) || noArtist(t.artist)) return;
+    if (!t || !fits(id, t.title) || out.length >= (st.by ? 400 : MOST) || !airs(t) || noArtist(t.artist)) return;
     const k = songKey({ id: t.id, title: t.title, subtitle: t.artist }), a = artistKey(t.artist);
     if (keys.has(k) || (per.get(a) || 0) >= 8) return;
     keys.add(k); per.set(a, (per.get(a) || 0) + 1); out.push(slim(t));
   };
   // One from each in turn, so no playlist fills the pool alone.
-  for (let i = 0; i < 120; i++) for (const l of all) add(l[i]);
-  if (out.length < 30) loose.forEach(add);
+  for (let i = 0; i < (st.by ? 400 : 120); i++) for (const l of all) add(l[i]);
+  if (out.length < 30 || st.by) loose.forEach(add);
   record(`[genre] ${id}: ${pick.length} playlists (${pick.filter((p) => p.ours).length} by YouTube), ${out.length} songs`);
   const artists = all.flat().map((t) => artistKey(unpack(t).artist)).filter((a) => !noArtist(a)).slice(0, 900);
   return { tracks: out, artists: artists.length ? artists : out.map((t) => artistKey(t.artist)) };
