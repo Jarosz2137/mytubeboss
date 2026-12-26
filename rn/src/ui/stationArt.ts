@@ -12,6 +12,7 @@ export const STATION_ART: Record<string, number> = {
   eurodance: require('../../assets/radio/eurodance.webp'),
   slowed: require('../../assets/radio/slowed.webp'),
   synthwave: require('../../assets/radio/synthwave.webp'),
+  wave: require('../../assets/radio/wave.webp'),
   rock: require('../../assets/radio/rock.webp'),
   discopolo: require('../../assets/radio/discopolo.webp'),
 };

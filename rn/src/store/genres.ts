@@ -13,7 +13,7 @@ import { record } from './log';
 
 type Pool = { at: number; tracks: Track[]; v?: number };
 export { OTHER };
-export const V = 7; // 5: only playlists that prove their genre; 4: Vaper126 and Casual whole; 3: Inicjał D by the title only; 2: artists learned from whole playlists, not only from the songs kept
+export const V = 8; // 5: only playlists that prove their genre; 4: Vaper126 and Casual whole; 3: Inicjał D by the title only; 2: artists learned from whole playlists, not only from the songs kept
 const WEEK = 7 * 864e5, MOST = 160;
 const files = new Map<string, ReturnType<typeof jsonFile<Pool>>>();
 const file = (id: string) => { let f = files.get(id); if (!f) files.set(id, f = jsonFile<Pool>(`genre_${id}.json`, { at: 0, tracks: [] })); return f; };
