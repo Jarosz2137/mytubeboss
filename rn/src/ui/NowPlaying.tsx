@@ -459,11 +459,13 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 )}
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 16, marginTop: 14 }}>
-                <Pressable style={{ maxWidth: '46%', gap: 2, opacity: prev ? 1 : .3 }} onPress={() => { tap(); void player.previous(); }} disabled={!prev || live}>
+                {/* A set width, not one that follows the title: the scrolling title is wider than the still one, so a box that
+                    grew with it said "fits", went back, shrank, said "too long"… and the title kept jumping. */}
+                <Pressable style={{ width: '46%', gap: 2, opacity: prev ? 1 : .3 }} onPress={() => { tap(); void player.previous(); }} disabled={!prev || live}>
                   <Text style={navLabel}>‹ POPRZEDNIO</Text>
                   <Marquee style={{ color: 'rgba(255,255,255,.7)', fontSize: 13 }}>{prev?.title || '—'}</Marquee>
                 </Pressable>
-                <Pressable style={{ maxWidth: '46%', gap: 2, alignItems: 'flex-end' }} disabled={live} onPress={() => { tap(); void player.next(); }}>
+                <Pressable style={{ width: '46%', gap: 2, alignItems: 'flex-end' }} disabled={live} onPress={() => { tap(); void player.next(); }}>
                   <Text style={navLabel}>NASTĘPNIE ›</Text>
                   <Marquee style={{ color: 'rgba(255,255,255,.7)', fontSize: 13, textAlign: 'right' }}>{nxt?.title || 'Radio z tego utworu'}</Marquee>
                 </Pressable>
