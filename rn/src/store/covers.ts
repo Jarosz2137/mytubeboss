@@ -11,8 +11,9 @@ import { record } from './log';
 
 export type Made = { uri: string; aspect: number };
 export const clipOf = (uri?: string) => uri?.match(/i\.ytimg\.com\/vi(?:_webp)?\/([\w-]{11})\//)?.[1];
-const dir = new Directory(Paths.cache, 'covers');
+const dir = new Directory(Paths.cache, 'covers2'); // the first ones lost the top and bottom of 4:3 clips
 const made = new Map<string, Made>(), KEEP = 300;
+try { const old = new Directory(Paths.cache, 'covers'); if (old.exists) old.delete(); } catch { /* */ }
 try {
   dir.create({ intermediates: true, idempotent: true });
   const files = dir.list().filter((f): f is File => f instanceof File && f.name.endsWith('.jpg'));
@@ -23,9 +24,10 @@ try {
 
 const free = (...xs: unknown[]) => xs.forEach((x) => { try { (x as any)?.dispose?.(); } catch { /* */ } });
 async function make(id: string): Promise<Made | null> {
-  // The big ones don't exist for every clip (404); hqdefault does, 4:3 with the 16:9 picture in its middle.
+  // The big ones don't exist for every clip (404). sddefault and hqdefault are 4:3: a wide clip has black bars above
+  // and below there, an old 4:3 clip fills them whole. Never cut to 16:9 blindly, only bars that are really there.
   let bytes: Uint8Array | null = null;
-  for (const name of ['maxresdefault', 'hq720', 'hqdefault']) {
+  for (const name of ['maxresdefault', 'hq720', 'sddefault', 'hqdefault']) {
     const r = await fetch(`https://i.ytimg.com/vi/${id}/${name}.jpg`);
     if (r.ok) { bytes = new Uint8Array(await r.arrayBuffer()); break; }
     if (r.status !== 404) return null;
@@ -33,14 +35,14 @@ async function make(id: string): Promise<Made | null> {
   if (!bytes) return null;
   const data = Skia.Data.fromBytes(bytes), img = Skia.Image.MakeImageFromEncoded(data);
   if (!img) { free(data); return null; }
-  const W = img.width(), H = Math.min(img.height(), Math.round(W * 9 / 16)), top = (img.height() - H) / 2;
-  const w = 160, h = 90, paint = Skia.Paint(), small = Skia.Surface.Make(w, h);
-  small?.getCanvas().drawImageRect(img, Skia.XYWHRect(0, top, W, H), Skia.XYWHRect(0, 0, w, h), paint);
+  const W = img.width(), H = img.height();
+  const w = 160, h = Math.round(w * H / W), paint = Skia.Paint(), small = Skia.Surface.Make(w, h);
+  small?.getCanvas().drawImageRect(img, Skia.XYWHRect(0, 0, W, H), Skia.XYWHRect(0, 0, w, h), paint);
   small?.flush();
   const px = small?.makeImageSnapshot().readPixels(0, 0, { width: w, height: h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul });
   const cut = px ? withoutBars(px as Uint8Array, w, h) : { x: 0, y: 0, w: 1, h: 1 };
   const cw = Math.round(cut.w * W), ch = Math.round(cut.h * H), out = Skia.Surface.Make(cw, ch);
-  out?.getCanvas().drawImageRect(img, Skia.XYWHRect(cut.x * W, top + cut.y * H, cw, ch), Skia.XYWHRect(0, 0, cw, ch), paint);
+  out?.getCanvas().drawImageRect(img, Skia.XYWHRect(cut.x * W, cut.y * H, cw, ch), Skia.XYWHRect(0, 0, cw, ch), paint);
   out?.flush();
   const jpg = out?.makeImageSnapshot().encodeToBytes(ImageFormat.JPEG, 90);
   free(data, img, small, out);
