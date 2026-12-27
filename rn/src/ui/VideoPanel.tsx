@@ -120,7 +120,7 @@ function Clip({ src, feed, trackId, visible, shown, onPlayer, onSize, onWait, on
       const t = player.current();
       if (gone || !t || t.id !== trackId || player.getState().loading) return;
       const pos = DripAudio.getPosition();
-      await DripAudio.load(src.swapAudio, { title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl });
+      await DripAudio.load(src.swapAudio, player.metaOf(t));
       if (gone) return;
       swapped.current = true;
       await DripAudio.seek(pos.position);
@@ -135,7 +135,7 @@ function Clip({ src, feed, trackId, visible, shown, onPlayer, onSize, onWait, on
       if (!t || t.id !== trackId || st.loading) return; // the queue moved on: the next track is loading anyway
       const pos = DripAudio.getPosition();
       downloadTrack(trackId).then(async (d) => {
-        await DripAudio.load(d.file, { title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl });
+        await DripAudio.load(d.file, player.metaOf(t));
         await DripAudio.seek(Math.min(pos.position, Math.max(0, (t.durationSec || pos.position) - 1)));
         if (pos.playing) await DripAudio.play();
       }).catch(() => {});

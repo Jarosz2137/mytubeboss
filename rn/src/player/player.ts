@@ -88,7 +88,7 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean, again = 
     if (seq !== loadSeq) return;
     noteDownload(t, file, state.queue.slice(Math.max(0, i - 1), i + 3).map((x) => x.id));
     if (seq !== loadSeq) return; // user skipped meanwhile
-    const duration = await DripAudio.load(file, { title: t.title, artist: byline(t), album: t.album, artwork: t.artworkUrl });
+    const duration = await DripAudio.load(file, metaOf(t));
     if (seq !== loadSeq) return;
     // Tuning in to the radio: the song is already playing somewhere in its middle.
     const at = enter?.id === t.id && duration - enter.at > 10 ? enter.at : 0;
@@ -115,7 +115,10 @@ async function run(t: Track, i: number, seq: number, autoplay: boolean, again = 
 let partial: { t: Track; seq: number; end: number; total: number; whole: string; err: any; busy: boolean } | null = null;
 const HEAD = 90; // s
 const nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const metaOf = (t: Track) => ({ title: t.title, artist: byline(t), album: t.album, artwork: t.artworkUrl });
+/** Clips have their covers made on the phone (store/covers.ts). */
+let coverOf = (uri?: string): string | undefined => uri;
+export const setCoverOf = (f: typeof coverOf) => { coverOf = f; };
+export const metaOf = (t: Track) => ({ title: t.title, artist: byline(t), album: t.album, artwork: coverOf(t.artworkUrl) });
 /** True when the song has been started (or skipped meanwhile); false = it is to be waited for as usual. */
 async function startHead(t: Track, i: number, seq: number, autoplay: boolean, whole: Promise<{ file: string }>): Promise<boolean> {
   if (enter?.id === t.id && enter.at > 5) return false; // the radio enters in the middle: only the whole file has it
@@ -217,6 +220,7 @@ function maybePrefetch(pos: number) {
 function prefetch(i: number, tries = 0) {
   const t = state.queue[i], now = current()?.id;
   if (!t) return;
+  coverOf(t.artworkUrl);
   downloadTrack(t.id).then((d) => {
     noteDownload(t, d.file);
     // and get it ready to play (newer IPAs re-wrap SABR's fragmented MP4 here, not at the switch)
@@ -251,7 +255,7 @@ function maybeCross(pos: number) {
   const { speed, how, ...o } = plan, seq = loadSeq;
   if (left < 0) o.seconds += left * 2; // starting late: the middle of the fade stays at the end of the song
   crossing = { id: next.id, from: cur.id, at: Math.max(plan.at, pos), seconds: o.seconds, speed, how };
-  DripAudio.crossTo(ready.file, { title: next.title, artist: byline(next), album: next.album, artwork: next.artworkUrl }, o)
+  DripAudio.crossTo(ready.file, metaOf(next), o)
     .catch(() => { crossFailed = seq; }) // 0 = paused or moved in the last moment: may be asked again
     .finally(() => { setTimeout(() => { crossing = null; }, 300); });
 }
@@ -496,7 +500,7 @@ export function shuffleRest() {
 export function restoreLockScreen() {
   const t = sounding();
   if (!t || state.loading) return;
-  DripAudio.setNowPlaying({ title: t.title, artist: t.artist, album: t.album, artwork: t.artworkUrl })
+  DripAudio.setNowPlaying(metaOf(t))
     .then(() => DripAudio.setRate?.(state.rate || 1)).catch(() => {});
 }
 // WORKAROUND(lock-paused): the native side rewrites the lock screen only while music plays, so one lost

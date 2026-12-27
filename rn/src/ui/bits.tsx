@@ -7,6 +7,7 @@ import { Marquee, MarqueeGroup } from './Marquee';
 
 import type { Track } from '../sources/MusicSource';
 import * as player from '../player/player';
+import { useMade } from '../store/covers';
 import { isDownloaded } from '../store/downloads';
 import { Eq } from './Eq';
 import { DownloadIcon, PlusIcon } from './icons';
@@ -51,15 +52,22 @@ function Frame({ uri, size }: { uri: string; size: number }) {
   );
 }
 
+// The finished picture once it is made (store/covers.ts): one without its bars that is about square fills the cover.
+function ClipCover({ uri, size, radius }: { uri: string; size: number; radius: number }) {
+  const m = useMade(uri, size >= 200), square = !!m && m.aspect > .8 && m.aspect < 1.25;
+  return (
+    <View style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: C.card }}>
+      {!square && <Image source={{ uri: m?.uri || uri }} blurRadius={24} style={{ position: 'absolute', inset: 0, opacity: .75 }} contentFit="cover" cachePolicy="memory-disk" />}
+      {m ? <Image source={{ uri: m.uri }} style={{ position: 'absolute', inset: 0 }} contentFit={square ? 'cover' : 'contain'} transition={150} cachePolicy="memory-disk" />
+        : <Frame key={uri} uri={uri} size={size} />}
+    </View>
+  );
+}
+
 export function Cover({ uri: full, size, radius = 8 }: { uri?: string; size: number; radius?: number }) {
   const uri = sized(full, size);
   if (size >= 120 && isVideoFrame(uri)) {
-    return (
-      <View style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: C.card }}>
-        <Image source={{ uri }} blurRadius={24} style={{ position: 'absolute', inset: 0, opacity: .75 }} contentFit="cover" cachePolicy="memory-disk" />
-        <Frame key={uri} uri={uri!} size={size} />
-      </View>
-    );
+    return <ClipCover uri={uri!} size={size} radius={radius} />;
   }
   return (
     <Image source={uri ? { uri } : undefined} style={{ width: size, height: size, borderRadius: radius, backgroundColor: C.card }}
