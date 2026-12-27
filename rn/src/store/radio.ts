@@ -150,16 +150,18 @@ export async function tuneIn(id: string = MINE): Promise<boolean> {
     return true;
   } catch (e: any) { if (me === asked) show({ id, busy: false, error: e?.message || String(e) }); return me !== asked; }
 }
-// A paused station goes on without you: after a minute, playing again means what is on now, not the song that was
-// left. From the app's button before anything is heard; from the lock screen, headphones or after a call as soon
+// A paused station goes on without you: playing again means what is on now: further in the same song,
+// or another one. From the app's button before anything is heard; from the lock screen, headphones or after a call as soon
 // as the engine reports that it plays.
-const AWAY = 60000;
+const AWAY = 1500;
 let left = 0; // when the station was paused, 0 = it is on
 function back(): Promise<boolean> | null {
   const id = stationOf(player.getState().station)?.id;
   if (!id || !left || Date.now() - left < AWAY) return null;
-  record(`[radio] ${id}: back after ${Math.round((Date.now() - left) / 60000)} min`);
+  record(`[radio] ${id}: back after ${Math.round((Date.now() - left) / 1000)} s`);
   left = 0;
+  const n = now(id), t = player.current(), on = n && n.p.tracks[n.on.index];
+  if (n && t && on?.id === t.id && len(on) - n.on.at >= LAST) return player.catchUp(n.on.at).then((ok) => ok || tuneIn(id), () => tuneIn(id));
   return tuneIn(id);
 }
 player.setStationBack(back);
@@ -168,8 +170,9 @@ player.subscribe(() => {
   const s = player.getState();
   if (!s.station) { left = 0; was = false; return; }
   if (s.loading) { if (!left) was = false; return; }
-  if (s.playing) { if (!was && left) void back(); left = 0; } else if (was) left = Date.now();
-  was = s.playing;
+  const before = was;
+  was = s.playing; // before back(): what that loads comes through here again
+  if (s.playing) { if (!before && left) void back(); left = 0; } else if (before) { left = Date.now(); sync(true); }
 });
 // The clock follows what is really heard. Transitions end each song a few seconds early (and slowed ones run longer),
 // so after a while the clock was behind, and starting the app again went back to a song that had already been.
@@ -179,20 +182,21 @@ function sync(force = false) {
   if (!id) { synced = ''; return; }
   if (status.busy) return;
   const p = saved(id);
-  if (!p || !t || s.loading || !s.playing || !(s.duration > 0) || (!force && synced === id + t.id)) return;
+  if (!p || !t || s.loading || (!s.playing && !force) || !(s.duration > 0) || (!force && synced === id + t.id)) return;
   const i = p.tracks.findIndex((x) => x.id === t.id);
   if (i < 0) return;
+  const first = synced !== id + t.id;
   synced = id + t.id;
   let pos = s.position;
   if (force) try { pos = player.position(); } catch { /* */ }
   const tracks = p.tracks.map((x, j) => (j === i ? { ...x, durationSec: Math.round(s.duration) } : x));
   const before = tracks.slice(0, i).reduce((n, x) => n + len(x), 0);
-  if (!force) { const h = (store.get().heard?.[id] || []).filter((x) => x.id !== t.id); store.set({ ...store.get(), heard: { ...store.get().heard, [id]: [...h, tracks[i]].slice(-6) } }); }
+  if (first) { const h = (store.get().heard?.[id] || []).filter((x) => x.id !== t.id); store.set({ ...store.get(), heard: { ...store.get().heard, [id]: [...h, tracks[i]].slice(-6) } }); }
   keep(id, { tracks, started: Date.now() - Math.round((before + pos) * 1000) }, true);
 }
 // (Before the pause watcher's tuneIn has loaded the new song, the old one must not pull the clock back.)
 player.subscribe(() => sync());
-AppState.addEventListener('change', (a) => { if (a !== 'active') sync(true); });
+AppState.addEventListener('change', (a) => { if (a !== 'active' && player.getState().playing) sync(true); });
 
 player.setStationMore(async (have) => {
   const id = stationOf(player.getState().station)?.id;

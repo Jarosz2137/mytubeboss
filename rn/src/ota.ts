@@ -9,6 +9,7 @@ import { Platform } from 'react-native';
 
 import DripAudio from '../modules/drip-audio/src/DripAudioModule';
 import { jsonFile } from './store/jsonFile';
+import { record } from './store/log';
 
 // Each platform has its own prerelease channel (rn-ios / rn-android) and, inside it, a manifest per native runtime.
 // Every push lands in the test channel (rn-<platform>-beta) first; only a tested build is promoted to the
@@ -69,16 +70,31 @@ async function doCheck() {
     }
     const dir = new Directory(Paths.document, 'ota', m.build);
     dir.create({ intermediates: true, idempotent: true });
+    // Files that have not changed (covers of the stations, fonts) are already on the phone, in the build that runs:
+    // copied from there instead of downloaded one by one every time. The checks below are the same for both.
+    const have = info.current && info.current !== m.build ? new Directory(Paths.document, 'ota', info.current) : null;
+    const began = Date.now();
+    let copied = 0, fetched = 0;
     for (const f of m.files) {
       const target = new File(dir, f.path);
       target.parentDirectory.create({ intermediates: true, idempotent: true });
+      if (!(target.exists && target.size === f.size) && have && !f.path.endsWith('.jsbundle')) try {
+        const old = new File(have, f.path);
+        if (old.exists && old.size === f.size && (await old.digest('SHA-256')).toLowerCase() === f.sha256) {
+          if (target.exists) target.delete();
+          await old.copy(target);
+          copied++;
+        }
+      } catch { /* downloaded then */ }
       if (!(target.exists && target.size === f.size)) {
+        fetched++;
         await File.downloadFileAsync(`${BASE}/${f.name}`, target, { idempotent: true });
       }
       if (target.size !== f.size) throw new Error(`zły rozmiar ${f.path}`);
       const sum = (await target.digest('SHA-256')).toLowerCase();
       if (/^[0-9a-f]{64}$/.test(sum) && sum !== f.sha256) throw new Error(`zła suma ${f.path}`);
     }
+    record(`[ota] ${m.build}: ${fetched} files downloaded, ${copied} copied, ${((Date.now() - began) / 1000).toFixed(1)} s`);
     DripAudio.otaSet(m.build, m.runtime);
     setStatus({ ...status, ready: m.build, checking: false, upToDate: false });
     cleanup(runningBuild, m.build);

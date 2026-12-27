@@ -332,6 +332,14 @@ export function playQueue(queue: Track[], start = 0, radio?: { station: string; 
 /** The radio went on while it was paused: true = store/radio.ts tuned in to what is on now. */
 let stationBack: (() => Promise<boolean> | null) | null = null;
 export const setStationBack = (f: typeof stationBack) => { stationBack = f; };
+/** The station is still on the same song: go to where it is by now. False when that can't be done on the spot. */
+export async function catchUp(at: number): Promise<boolean> {
+  if (!live() || hold || partial || state.error || !(at < state.duration - 1)) return false;
+  aimAt(at);
+  await DripAudio.seek(at);
+  await DripAudio.play();
+  return true;
+}
 let tuning = false;
 export const toggle = (): Promise<unknown> => {
   if (tuning) return Promise.resolve();
@@ -342,7 +350,7 @@ export const toggle = (): Promise<unknown> => {
   tuning = true;
   set({ loading: true }); // a new programme can take a few seconds to put together
   // It could not (no network): the song that was paused goes on.
-  return back.catch(() => false).then((ok) => { tuning = false; if (ok || seq !== loadSeq) return; set({ loading: false }); return DripAudio.play(); });
+  return back.catch(() => false).then((ok) => { tuning = false; if (seq !== loadSeq) return; set({ loading: false }); if (!ok) return DripAudio.play(); });
 };
 /** The radio plays what it plays: no skipping, no choosing, no winding, wherever the command comes from. */
 export const live = () => !!state.station;

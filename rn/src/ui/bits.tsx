@@ -54,7 +54,7 @@ function Frame({ uri, size }: { uri: string; size: number }) {
 
 // The finished picture once it is made (store/covers.ts): one without its bars that is about square fills the cover.
 function ClipCover({ uri, size, radius }: { uri: string; size: number; radius: number }) {
-  const m = useMade(uri, size >= 200), square = !!m && m.aspect > .8 && m.aspect < 1.25;
+  const m = useMade(uri, size >= 200), square = !!m && m.aspect > .93 && m.aspect < 1.07; // an old 4:3 clip is not one: filling cut its sides
   return (
     <View style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: C.card }}>
       {!square && <Image source={{ uri: m?.uri || uri }} blurRadius={24} style={{ position: 'absolute', inset: 0, opacity: .75 }} contentFit="cover" cachePolicy="memory-disk" />}
