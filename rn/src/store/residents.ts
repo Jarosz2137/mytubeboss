@@ -10,6 +10,11 @@ const store = jsonFile<Resident[]>('residents.json', []);
 const sub = (f: () => void) => store.subscribe(f);
 export const useResidents = () => useSyncExternalStore(sub, store.get);
 export const useResident = (artist: string | undefined) => residentIn(artist, useResidents());
+/** Only the background, without the cover: a tap on the cover of a resident's song, kept until the next tap. */
+const bare = jsonFile<{ on: boolean }>('resident-bare.json', { on: false });
+const bareSub = (f: () => void) => bare.subscribe(f);
+export const useBare = () => useSyncExternalStore(bareSub, () => bare.get().on);
+export const toggleBare = () => bare.set({ on: !bare.get().on });
 export function removeResident(name: string) { store.set(store.get().filter((r) => nameKey(r.name) !== nameKey(name)), true); }
 export async function addResident(): Promise<string> {
   const picked = await File.pickFileAsync({ mimeTypes: ['application/json'] });

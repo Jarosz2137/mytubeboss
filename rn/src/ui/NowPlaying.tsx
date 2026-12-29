@@ -8,7 +8,7 @@ import { record } from '../store/log';
 import { ActivityIndicator, Animated, Easing, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Marquee, MarqueeGroup, OnTop, setCovered } from './Marquee';
 import { AppState } from 'react-native';
-import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
+import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import { Easing as REasing, runOnJS, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
@@ -37,8 +37,8 @@ import { QueueList } from './QueueList';
 import { RouteButton } from './RouteButton';
 import { Scene, weatherFits } from './Scene';
 import { ChromeScene, chromeWorks } from './ChromeScene';
-import { CoverUnless, ResidentBadge, useAtDrop } from './Resident';
-import { useResident } from '../store/residents';
+import { CoverOver, ResidentBadge, useAtDrop } from './Resident';
+import { toggleBare, useBare, useResident } from '../store/residents';
 import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
 import { C, fmt, sh } from './theme';
 import { openArtistOf } from './open';
@@ -164,7 +164,7 @@ function Scrubber({ drop }: { drop?: number | null }) {
 
 // Boss .np-strip: centre cover with reflection, neighbours tilted in 3D, sway while playing. The sideways
 // swipe runs on the native UI thread (gesture handler + Reanimated) like the card drag.
-function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: string }) {
+function ArtStrip({ width, height, c1, resident = false }: { width: number; height: number; c1: string; resident?: boolean }) {
   countRender('ArtStrip');
   const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing, sliding: st.sliding, wraps: st.repeat === 'all', live: !!st.station }));
   const t = s.queue[s.index];
@@ -294,7 +294,13 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
     disableReanimated: true, enabled: hasFx, numberOfTaps: 2, maxDelay: 260,
     onActivate: () => { if (getFx().slow) { tap(true); setSlow(0, true, .9); } },
   });
-  const gestures = useCompetingGestures(grab, pan, twice);
+  // A resident's song: a tap on the cover puts it away, a tap anywhere there brings it back.
+  const bare = useBare() && resident;
+  const once = useTapGesture({
+    disableReanimated: true, enabled: resident, numberOfTaps: 1, maxDuration: 200,
+    onActivate: (e) => { if (bare || Math.abs(e.x - width / 2) < base * .5) { tap(); toggleBare(); } },
+  });
+  const gestures = useCompetingGestures(grab, pan, useExclusiveGestures(twice, once));
   if (!t || !slots.current) return null;
   const motion = { sway, bob, big, held, pull, pulse: isOff('art') ? null : pulse };
   return (
@@ -304,7 +310,7 @@ function ArtStrip({ width, height, c1 }: { width: number; height: number; c1: st
           {covers(slots.current, s.wraps).map((c) => {
             const d = c.slot - slot;
             return <CoverTile key={c.key} uri={c.track.artworkUrl} slot={c.slot} at={at} swing={swing} main={!d} motion={motion} size={base} step={step} near={Math.abs(d) < 2} dark={isQuiet()}
-              glow={!d && !isQuiet() && !isOff('anim') ? c1 : undefined} onPress={Math.abs(d) === 1 && !s.live ? () => press(d) : undefined} />;
+              glow={!d && !isQuiet() && !isOff('anim') ? c1 : undefined} onPress={Math.abs(d) === 1 && !s.live && !bare ? () => press(d) : undefined} />;
           })}
         </View>
         <SlowTag grabbed={grabbed} />
@@ -457,7 +463,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
                 {/* The clip stays mounted (hidden, paused) under the queue and lyrics: unmounting would swap the clip's audio back to the song's. */}
                 {s.mode === 'video' && <View style={{ flex: 1, display: panel === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} isVideo={t.kind === 'video'} isSong={t.kind === 'song'} artwork={t.artworkUrl} visible={panel === 'art'} art={<View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>} /></View>}
-                {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><CoverUnless hidden={chrome} style={{ flex: 1 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></CoverUnless></FadeIn>}
+                {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><CoverOver resident={chrome} drop={drop} style={{ flex: 1 }}><ArtStrip width={art.w} height={art.h} c1={c1} resident={chrome} /></CoverOver></FadeIn>}
                 {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><FxPanel accent={accent} /></FadeIn>}
                 {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
                 {panel === 'queue' && (

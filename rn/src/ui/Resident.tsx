@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Animated, Platform, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop, Text } from 'react-native-svg';
 
-import { useResident } from '../store/residents';
+import { useBare, useResident } from '../store/residents';
 import { usePlayer } from './usePlayer';
 
 const FONT = Platform.OS === 'ios' ? 'Unbounded-ExtraBold' : 'Unbounded_800ExtraBold';
@@ -44,9 +44,10 @@ export function ResidentBadge({ artist, size = 9 }: { artist?: string; size?: nu
 /** The drop is on now: the first seconds after it. */
 export const useAtDrop = (drop: number | null) => usePlayer((s) => !!drop && s.playing && s.position >= drop - .1 && s.position < drop + 5);
 
-/** A resident's song shows only their background: the covers fade out, but stay there for the swipe to the next song. */
-export function CoverUnless({ hidden, style, children }: { hidden: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+/** The cover over a resident's background: away after a tap on it (until the next one), and for the drop. */
+export function CoverOver({ resident, drop, style, children }: { resident: boolean; drop: number | null; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const bare = useBare(), atDrop = useAtDrop(drop), hidden = resident && (bare || atDrop);
   const o = useRef(new Animated.Value(hidden ? 0 : 1)).current;
-  useEffect(() => { Animated.timing(o, { toValue: hidden ? 0 : 1, duration: 450, useNativeDriver: true }).start(); }, [hidden, o]);
+  useEffect(() => { Animated.timing(o, { toValue: hidden ? 0 : 1, duration: atDrop ? 120 : 350, useNativeDriver: true }).start(); }, [hidden, o]); // eslint-disable-line react-hooks/exhaustive-deps
   return <Animated.View style={[style, { opacity: o }]}>{children}</Animated.View>;
 }
