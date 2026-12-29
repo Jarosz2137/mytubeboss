@@ -41,11 +41,14 @@ export function ResidentBadge({ artist, size = 9 }: { artist?: string; size?: nu
   );
 }
 
-/** The cover steps aside for the mask when a resident's song starts, and at its drop with Beat on. */
+/** The drop is on now: the first seconds after it. */
+export const useAtDrop = (drop: number | null) => usePlayer((s) => !!drop && s.playing && s.position >= drop - .1 && s.position < drop + 5);
+
+/** The cover steps aside for the mask when a resident's song starts, and at its drop. */
 export function Reveal({ id, on, drop, style, children }: { id: string; on: boolean; drop: number | null; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   const o = useRef(new Animated.Value(1)).current;
   const playing = usePlayer((s) => s.playing);
-  const atDrop = usePlayer((s) => !!drop && s.beat && s.playing && s.position >= drop - .1 && s.position < drop + 4);
+  const atDrop = useAtDrop(drop);
   const seen = useRef('');
   const show = (to: number, duration: number) => Animated.timing(o, { toValue: to, duration, useNativeDriver: true });
   useEffect(() => {

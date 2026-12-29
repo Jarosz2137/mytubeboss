@@ -37,7 +37,7 @@ import { QueueList } from './QueueList';
 import { RouteButton } from './RouteButton';
 import { Scene, weatherFits } from './Scene';
 import { ChromeScene, chromeWorks } from './ChromeScene';
-import { ResidentBadge, Reveal } from './Resident';
+import { ResidentBadge, Reveal, useAtDrop } from './Resident';
 import { useResident } from '../store/residents';
 import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
 import { C, fmt, sh } from './theme';
@@ -563,10 +563,11 @@ function LiveScene({ beatInfo, ...p }: Omit<React.ComponentProps<typeof Scene>, 
   const speed = useFx((f) => speedOf(f.slow)); // the scene goes with the music: slowed rain, slowed rings
   return <Scene {...p} motion={motion * speed * speed} />;
 }
-function LiveChrome({ beatInfo, ...p }: Omit<React.ComponentProps<typeof ChromeScene>, 'motion'> & { beatInfo: ReturnType<typeof useBeat> }) {
+function LiveChrome({ beatInfo, ...p }: Omit<React.ComponentProps<typeof ChromeScene>, 'motion' | 'drop'> & { beatInfo: ReturnType<typeof useBeat> }) {
   const motion = usePlayer((st) => (st.beat ? motionAt(beatInfo, st.position) : 1));
   const speed = useFx((f) => speedOf(f.slow));
-  return <ChromeScene {...p} motion={motion * speed * speed} />;
+  const drop = useAtDrop(beatInfo?.drop ?? null);
+  return <ChromeScene {...p} drop={drop} motion={motion * speed * speed} />;
 }
 function LiveLyrics(p: Omit<React.ComponentProps<typeof Lyrics>, 'position'>) {
   const position = usePlayer((st) => Math.round(st.position * 4) / 4);

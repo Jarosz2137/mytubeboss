@@ -63,6 +63,7 @@ float3 figure(float3 col, float2 p, float2 s, float px) {
 const MASK = `
 uniform shader mask;
 uniform float2 px2;
+uniform float rage;
 uniform float4 spikes[5];
 uniform float2 reach[5];
 float3 figure(float3 col, float2 p, float2 s, float px) {
@@ -98,7 +99,10 @@ float3 figure(float3 col, float2 p, float2 s, float px) {
   metal *= 1.0 + grown * 3.0;
   float solid = smoothstep(0.35, 0.65, g.b);
   float eye = smoothstep(0.3, 0.7, lit.g);
-  metal = mix(metal, tint * (0.10 + 1.35 * kick), eye);
+  // Empty black eyes; they burn red only at the drop.
+  metal = mix(metal, float3(1.0, 0.06, 0.08) * rage * (0.75 + 0.75 * kick), eye);
+  float2 glow = (q - float2(0.17, 0.515)) / float2(0.13, 0.075);
+  metal += float3(0.55, 0.02, 0.03) * rage * (0.4 + 0.6 * kick) * exp(-dot(glow, glow)) * (1.0 - eye);
   return mix(col, metal, solid);
 }
 `;

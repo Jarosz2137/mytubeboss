@@ -23,20 +23,22 @@ export function chromeWorks() {
 }
 
 const tint3 = (hex: string) => { const n = parseInt(hex.replace('#', '').slice(0, 6), 16); return Number.isFinite(n) ? [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] : [1, 1, 1]; };
-type St = { t: number; kick: number; age: number[]; power: number[]; next: number; armed: boolean; idle: number; dim: number; drawn: boolean };
+type St = { t: number; kick: number; age: number[]; power: number[]; next: number; armed: boolean; idle: number; dim: number; rage: number; drawn: boolean };
 
-export function ChromeScene({ who, playing, beat, motion = 1, color, dim, width, height }: { who: Resident; playing: boolean; beat: boolean; motion?: number; color: string; dim: number; width: number; height: number }) {
+export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, width, height }: { who: Resident; playing: boolean; beat: boolean; drop: boolean; motion?: number; color: string; dim: number; width: number; height: number }) {
   // Points of the surface, not pixels of the screen: soft metal looks the same drawn smaller.
   const K = useQuality().effective === 'low' ? 3 : 2;
   const w = Math.ceil(width / K), h = Math.ceil(height / K);
   const { ref, id: view } = useDirectCanvas('chrome');
   const mask = useMemo(() => (who.image && who.spikes && who.reach ? { key: `${who.name}:${who.image.length}`, data: who.image, numbers: [...who.spikes.flat(), ...who.reach.flat()] } : null), [who]);
-  const st = useSharedValue<St>({ t: 20, kick: 0, age: [9, 9, 9, 9], power: [0, 0, 0, 0], next: 0, armed: true, idle: 0, dim, drawn: false });
+  const st = useSharedValue<St>({ t: 20, kick: 0, age: [9, 9, 9, 9], power: [0, 0, 0, 0], next: 0, armed: true, idle: 0, dim, rage: 0, drawn: false });
   const playSV = useSharedValue(playing), beatSV = useSharedValue(beat), dimSV = useSharedValue(dim), motionSV = useSharedValue(motion), tint = useSharedValue(tint3(color));
   useEffect(() => { playSV.value = playing; beatSV.value = beat; motionSV.value = motion; dimSV.value = dim; }, [playing, beat, motion, dim]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { tint.value = tint3(color); st.modify((s) => { 'worklet'; s.drawn = false; return s; }); }, [color]); // eslint-disable-line react-hooks/exhaustive-deps
   const kicks = useKick();
   useEffect(() => { if (!beat || !playing) return; kicks.start(); return kicks.stop; }, [beat, playing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dropSV = useSharedValue(drop);
+  useEffect(() => { dropSV.value = drop; }, [drop]); // eslint-disable-line react-hooks/exhaustive-deps
   const last = useSharedValue(0);
   useVisualFrames('chrome', (now) => {
     'worklet';
@@ -55,6 +57,9 @@ export function ChromeScene({ who, playing, beat, motion = 1, color, dim, width,
       s.dim += (dimSV.value - s.dim) * Math.min(1, dt * 8);
       s.kick = Math.max(bass, s.kick * Math.pow(.02, dt * 1.6));
       if (!reactive && play) { s.kick = Math.max(s.kick, .16 + .14 * Math.sin(s.t * .9)); s.idle += dt; }
+      const burn = dropSV.value && play ? 1 : 0;
+      s.rage += (burn - s.rage) * Math.min(1, dt * (burn ? 14 : 2.5));
+      if (!reactive && play) s.kick = Math.max(s.kick, s.rage * (.6 + .3 * Math.sin(s.t * 9))); // no Beat: the crown still grows at the drop
       const hit = (reactive && s.armed && bass > .5) || (!reactive && play && s.idle > 5);
       if (hit) { s.age[s.next] = 0; s.power[s.next] = reactive ? bass : .5; s.next = (s.next + 1) % 4; s.armed = false; s.idle = 0; }
       if (bass < .3) s.armed = true;
@@ -73,7 +78,7 @@ export function ChromeScene({ who, playing, beat, motion = 1, color, dim, width,
       const own = mask && c.child;
       if (own) { if (!c.mask) c.mask = Skia.RuntimeEffect.Make(CHROME_MASK); } else if (!c.ball) c.ball = Skia.RuntimeEffect.Make(CHROME_BALL);
       const u = [w, h, s.t, s.kick, ...s.age, ...s.power, ...tint.value, s.dim];
-      const shader = own ? c.mask.makeShaderWithChildren([...u, c.img.width() / 2, c.img.height(), ...mask.numbers], [c.child]) : c.ball.makeShader(u);
+      const shader = own ? c.mask.makeShaderWithChildren([...u, c.img.width() / 2, c.img.height(), s.rage, ...mask.numbers], [c.child]) : c.ball.makeShader(u);
       const rec = Skia.PictureRecorder(), canvas = rec.beginRecording(Skia.XYWHRect(0, 0, w, h)), p = Skia.Paint();
       p.setShader(shader);
       canvas.drawRect(Skia.XYWHRect(0, 0, w, h), p);
