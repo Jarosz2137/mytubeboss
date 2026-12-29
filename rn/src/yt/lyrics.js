@@ -20,10 +20,12 @@ async function request(path, params) {
   if(r.status>=400)return null;
   return typeof r.data==='string'?JSON.parse(r.data||'null'):r.data;
 }
+// YouTube Music ends its lines with \r\n; a stray \r is drawn as an empty line of its own.
+export const plainLines = text => String(text||'').replace(/\r\n?/g,'\n').trim().replace(/\n{3,}/g,'\n\n').split('\n').map(l=>({text:l.trim()}));
 function result(d) {
   const lines=parseLrc(d?.syncedLyrics);
   if(lines.length && lines.some(l=>l.text))return {synced:true,lines,source:'LRCLIB'};
-  if(d?.plainLyrics)return {synced:false,lines:d.plainLyrics.split('\n').map(text=>({text})),source:'LRCLIB'};
+  if(d?.plainLyrics)return {synced:false,lines:plainLines(d.plainLyrics),source:'LRCLIB'};
   return null;
 }
 export function getLyrics(track) {
@@ -53,14 +55,45 @@ async function fetchLyrics(track) {
     if(v?.synced)return v;
     if(!fallback&&v)fallback=v;
   }
+  const timed=await ytTimed(track.id);
+  if(timed)return timed;
   if(fallback)return fallback;
   try{
     const ytm=await yt.getYT();
     const l=await ytm.music.getLyrics(track.id);
     const text=yt.txt(l?.description);
-    if(text)return {synced:false,lines:text.split('\n').map(text=>({text})),source:'YouTube Music'};
+    if(text)return {synced:false,lines:plainLines(text),source:'YouTube Music'};
   }catch(e){console.warn('[lyrics] yt',e?.message);}
   return null;
+}
+/** Timed lines out of YouTube Music's mobile answer, wherever they sit in it; null = it has none. */
+export function timedOf(json) {
+  let data=null;
+  const walk=o=>{ if(data||!o||typeof o!=='object')return; if(Array.isArray(o.timedLyricsData)){data=o.timedLyricsData;return;} for(const k in o)walk(o[k]); };
+  walk(json);
+  const lines=(data||[]).map(l=>({t:Number(l?.cueRange?.startTimeMilliseconds)/1000,text:String(l?.lyricLine||'').trim()}))
+    .filter(l=>Number.isFinite(l.t)).map(l=>({t:l.t,text:l.text==='♪'?'':l.text})).sort((a,b)=>a.t-b.t);
+  return lines.some(l=>l.text)&&lines.some(l=>l.t>0)?{synced:true,lines,source:'YouTube Music'}:null;
+}
+async function ytm(path,client,body){
+  const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),6000);
+  try{
+    const r=await fetch('https://music.youtube.com/youtubei/v1/'+path+'?prettyPrint=false',{method:'POST',credentials:'omit',signal:ctrl.signal,
+      headers:{'Content-Type':'application/json',Origin:'https://music.youtube.com'},body:JSON.stringify({context:{client:{hl:'en',gl:'US',...client}},...body})});
+    if(!r.ok)throw new Error(path+' '+r.status);
+    return await r.json();
+  }finally{clearTimeout(timer);}
+}
+/** Only the mobile Music client gets lyrics with times. Asked without the account. */
+async function ytTimed(id){
+  try{
+    const next=await ytm('next',{clientName:'WEB_REMIX',clientVersion:'1.20260301.01.00'},{videoId:id,isAudioOnly:true});
+    const browseId=JSON.stringify(next).match(/"browseId":"(MPLYt[^"]+)"/)?.[1];
+    if(!browseId){console.info('[lyrics] ytm timed: no lyrics page',id);return null;}
+    const v=timedOf(await ytm('browse',{clientName:'ANDROID_MUSIC',clientVersion:'7.21.50'},{browseId}));
+    console.info('[lyrics] ytm timed',id,v?v.lines.length:'plain only');
+    return v;
+  }catch(e){console.warn('[lyrics] ytm timed',e?.message);return null;}
 }
 async function lrclib(title,artist,duration){
   const params={track_name:title,artist_name:artist};

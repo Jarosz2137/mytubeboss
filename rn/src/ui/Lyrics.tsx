@@ -33,11 +33,11 @@ export function Lyrics({ t, position, accent }: { t: Track; position: number; ac
           <Pressable key={i} disabled={!ly.synced} onPress={() => l.t != null && void player.seek(l.t)} onLayout={(e) => { ys.current[i] = e.nativeEvent.layout.y; }}>
             <Text style={{ fontSize: ly.synced ? 24 : 18, lineHeight: ly.synced ? 31 : 26, fontWeight: '800', marginVertical: 6, letterSpacing: -.3,
               color: !ly.synced ? 'rgba(255,255,255,.85)' : on ? '#fff' : past ? 'rgba(255,255,255,.32)' : 'rgba(255,255,255,.45)',
-              textShadowColor: on ? accent : 'transparent', textShadowRadius: on ? 14 : 0 }}>{l.text || '♪'}</Text>
+              textShadowColor: on ? accent : 'transparent', textShadowRadius: on ? 14 : 0 }}>{l.text || (ly.synced ? '♪' : ' ')}</Text>
           </Pressable>
         );
       })}
-      {ly && <View style={{ marginTop: 18 }}><Text style={{ color: 'rgba(255,255,255,.45)', fontSize: 12 }}>Tekst: {ly.source}{ly.synced ? ' · zsynchronizowany' : ''}</Text></View>}
+      {ly && <View style={{ marginTop: 18 }}><Text style={{ color: 'rgba(255,255,255,.45)', fontSize: 12 }}>Tekst: {ly.source}{ly.synced ? ' · zsynchronizowany' : ' · bez czasów, przewijasz palcem'}</Text></View>}
     </ScrollView>
   );
 }
