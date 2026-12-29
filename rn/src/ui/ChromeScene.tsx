@@ -7,7 +7,7 @@ import { useSharedValue } from 'react-native-reanimated';
 import type { Resident } from '../lib/resident';
 import { record } from '../store/log';
 import { useQuality } from '../store/quality';
-import { CHROME_BALL, CHROME_MASK } from './chromeShader';
+import { CHROME_BALL, CHROME_MASK, chromeWith } from './chromeShader';
 import { show, useDirectCanvas } from './directPicture';
 import { levelsSV as lv, useKick } from './kick';
 import { skiaStats, visualFrameMs } from './skiaStats';
@@ -22,12 +22,24 @@ export function chromeWorks() {
   return works;
 }
 
+// A look comes from a file, so it is tried before it is used; one that does not compile leaves the flat mask.
+const tried = new Map<string, boolean>();
+function lookWorks(look: string) {
+  if (!tried.has(look)) {
+    let ok = false;
+    try { ok = !!Skia.RuntimeEffect.Make(chromeWith(look)); } catch (e: any) { record(`[visual] look: ${String(e?.message || e).slice(0, 300)}`, true); }
+    tried.set(look, ok);
+  }
+  return tried.get(look)!;
+}
+
 const tint3 = (hex: string) => { const n = parseInt(hex.replace('#', '').slice(0, 6), 16); return Number.isFinite(n) ? [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] : [1, 1, 1]; };
 type St = { t: number; kick: number; age: number[]; power: number[]; next: number; armed: boolean; idle: number; dim: number; rage: number; peak: number; drawn: boolean };
 
 export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, width, height }: { who: Resident; playing: boolean; beat: boolean; drop: boolean; motion?: number; color: string; dim: number; width: number; height: number }) {
   // Points of the surface, not pixels of the screen: soft metal looks the same drawn smaller.
-  const K = useQuality().effective === 'low' ? 3 : 2;
+  const level = useQuality().effective, K = level === 'low' ? 3 : 2;
+  const look = useMemo(() => (who.look && level !== 'low' && lookWorks(who.look) ? { key: `${who.name}:${who.look.length}`, code: chromeWith(who.look) } : null), [who, level]);
   const w = Math.ceil(width / K), h = Math.ceil(height / K);
   const { ref, id: view } = useDirectCanvas('chrome');
   const mask = useMemo(() => (who.image && who.spikes && who.reach ? { key: `${who.name}:${who.image.length}`, data: who.image, numbers: [...who.spikes.flat(), ...who.reach.flat()] } : null), [who]);
@@ -70,19 +82,21 @@ export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, 
       for (let i = 0; i < 4; i++) s.age[i] = Math.min(9, s.age[i] + dt);
       const t0 = Date.now(), g = globalThis as any;
       // Made here, on the UI side, once for the app: what another side made and freed took the picture with it before.
-      if (!g.__chrome) g.__chrome = { ball: null, mask: null, key: '', img: null, child: null };
+      if (!g.__chrome) g.__chrome = { ball: null, mask: null, look: null, lookKey: '', key: '', img: null, child: null };
       const c = g.__chrome;
-      if (mask && c.key !== mask.key) {
+      if (look && c.lookKey !== look.key) { c.look?.dispose?.(); c.look = Skia.RuntimeEffect.Make(look.code); c.lookKey = look.key; }
+      const solid = look && c.look;
+      if (!solid && mask && c.key !== mask.key) {
         const data = Skia.Data.fromBase64(mask.data);
         c.child?.dispose?.(); c.img?.dispose?.();
         c.img = Skia.Image.MakeImageFromEncoded(data); data.dispose?.();
         c.child = c.img ? c.img.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Linear, MipmapMode.None) : null;
         c.key = mask.key;
       }
-      const own = mask && c.child;
-      if (own) { if (!c.mask) c.mask = Skia.RuntimeEffect.Make(CHROME_MASK); } else if (!c.ball) c.ball = Skia.RuntimeEffect.Make(CHROME_BALL);
+      const own = !solid && mask && c.child;
+      if (solid) { /* made above */ } else if (own) { if (!c.mask) c.mask = Skia.RuntimeEffect.Make(CHROME_MASK); } else if (!c.ball) c.ball = Skia.RuntimeEffect.Make(CHROME_BALL);
       const u = [w, h, s.t, s.kick, ...s.age, ...s.power, ...tint.value, s.dim];
-      const shader = own ? c.mask.makeShaderWithChildren([...u, c.img.width() / 2, c.img.height(), s.rage, ...mask.numbers], [c.child]) : c.ball.makeShader(u);
+      const shader = solid ? c.look.makeShader([...u, s.rage]) : own ? c.mask.makeShaderWithChildren([...u, c.img.width() / 2, c.img.height(), s.rage, ...mask.numbers], [c.child]) : c.ball.makeShader(u);
       const rec = Skia.PictureRecorder(), canvas = rec.beginRecording(Skia.XYWHRect(0, 0, w, h)), p = Skia.Paint();
       p.setShader(shader);
       canvas.drawRect(Skia.XYWHRect(0, 0, w, h), p);

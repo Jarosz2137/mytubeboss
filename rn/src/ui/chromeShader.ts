@@ -126,3 +126,5 @@ half4 main(float2 xy) {
 }`;
 export const CHROME_BALL = COMMON + BALL + MAIN;
 export const CHROME_MASK = COMMON + MASK + MAIN;
+/** With a figure of the resident's own, drawn by a `float3 figure(float3 col, float2 p, float2 s, float px)` from their file. */
+export const chromeWith = (look: string) => COMMON + 'uniform float rage;\n' + look + MAIN;

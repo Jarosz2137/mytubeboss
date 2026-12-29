@@ -21,5 +21,5 @@ export async function addResident(): Promise<string> {
   if (picked.canceled || !picked.result) return '';
   const r = readResident(await picked.result.text());
   store.set([...store.get().filter((x) => nameKey(x.name) !== nameKey(r.name)), r], true);
-  return `${r.name} ma teraz znaczek${r.image ? ' i swoją maskę' : ''}. Włącz jego numer.`;
+  return `${r.name} ma teraz znaczek${r.image || r.look ? ' i swoją maskę' : ''}. Włącz jego numer.`;
 }
