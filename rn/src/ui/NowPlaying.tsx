@@ -36,6 +36,9 @@ import { covers, place, type Slots } from './coverSlots';
 import { QueueList } from './QueueList';
 import { RouteButton } from './RouteButton';
 import { Scene, weatherFits } from './Scene';
+import { ChromeScene, chromeWorks } from './ChromeScene';
+import { ResidentBadge, Reveal } from './Resident';
+import { useResident } from '../store/residents';
 import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
 import { C, fmt, sh } from './theme';
 import { openArtistOf } from './open';
@@ -416,6 +419,8 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   const sceneWeather = useMemo(() => weatherFits(beatInfo?.bpm, [c1, c2, c3, accent]), [t?.id, !!pal]); // eslint-disable-line react-hooks/exhaustive-deps
   const toArtist = () => { if (t) openArtistOf(t, onClose); };
   const live = !!s.station;
+  // A resident's song has a background of its own instead of everything below.
+  const who = useResident(t?.artist), chrome = !!who && s.mode !== 'video' && !calm && !isOff('scene') && chromeWorks();
   const navLabel = { color: mixHex(c1, '#ffffff', .55), fontSize: 10.5, fontWeight: '800' as const, letterSpacing: 1.3 };
   const W = Math.min(width, 560) - 48;
   return (
@@ -423,15 +428,16 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
      <CardSheet onClose={onClose} enabled={panel === 'art'}>
      <OnTop>
       <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
-        {isOff('blur') || !fg ? <View style={{ position: 'absolute', inset: 0, backgroundColor: '#000' }} /> : <FadingBackdrop uri={t?.artworkUrl} width={width} height={height} />}
-        {!isOff('ambient') && <>
+        {isOff('blur') || !fg || chrome ? <View style={{ position: 'absolute', inset: 0, backgroundColor: '#000' }} /> : <FadingBackdrop uri={t?.artworkUrl} width={width} height={height} />}
+        {!isOff('ambient') && !chrome && <>
         <Blob color={c1} size={width * 1.3} style={{ top: height * .02, left: -width * .3 }} dur={18000} delay={0} />
         <Blob color={c2} size={width * 1.3} style={{ top: height * .3, right: -width * .45 }} dur={23000} delay={600} />
         <Blob color={c3} size={width * 1.3} style={{ bottom: -height * .08, left: -width * .05 }} dur={27000} delay={1200} />
         </>}
-        {!calm && <Mood color={c1} />}
-        {fg && !calm && <Grain width={width} height={height} />}
-        {t && fg && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
+        {!calm && !chrome && <Mood color={c1} />}
+        {fg && !calm && !chrome && <Grain width={width} height={height} />}
+        {t && fg && chrome && <LiveChrome beatInfo={beatInfo} who={who!} playing={s.playing} beat={s.beat} color={accent} dim={panel === 'lyrics' || panel === 'queue' ? .42 : 1} width={width} height={height} />}
+        {t && fg && !chrome && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         {panel === 'fx' && !calm && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,.6)' }} />}
         {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
         <View style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
@@ -451,7 +457,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
                 {/* The clip stays mounted (hidden, paused) under the queue and lyrics: unmounting would swap the clip's audio back to the song's. */}
                 {s.mode === 'video' && <View style={{ flex: 1, display: panel === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} isVideo={t.kind === 'video'} isSong={t.kind === 'song'} artwork={t.artworkUrl} visible={panel === 'art'} art={<View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>} /></View>}
-                {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></FadeIn>}
+                {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><Reveal id={t.id} on={chrome} drop={drop} style={{ flex: 1 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></Reveal></FadeIn>}
                 {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><FxPanel accent={accent} /></FadeIn>}
                 {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
                 {panel === 'queue' && (
@@ -481,7 +487,10 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <MarqueeGroup>
                   <Marquee style={{ color: '#fff', fontSize: 23, fontWeight: '800', letterSpacing: -.2 }}>{t.title}</Marquee>
-                  <Marquee onPress={t.artist ? toArtist : undefined} style={{ color: 'rgba(255,255,255,.65)', fontSize: 19 }}>{t.artist}</Marquee>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Marquee containerStyle={{ flex: 1 }} onPress={t.artist ? toArtist : undefined} style={{ color: 'rgba(255,255,255,.65)', fontSize: 19 }}>{t.artist}</Marquee>
+                    <ResidentBadge artist={t.artist} />
+                  </View>
                   </MarqueeGroup>
                 </View>
                 <Pressable onPress={() => { tap(); openTrackMenu(t, { fromPlayer: true }); }} hitSlop={6} accessibilityLabel="Więcej opcji" style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -553,6 +562,11 @@ function LiveScene({ beatInfo, ...p }: Omit<React.ComponentProps<typeof Scene>, 
   const motion = usePlayer((st) => (st.beat ? motionAt(beatInfo, st.position) : 1));
   const speed = useFx((f) => speedOf(f.slow)); // the scene goes with the music: slowed rain, slowed rings
   return <Scene {...p} motion={motion * speed * speed} />;
+}
+function LiveChrome({ beatInfo, ...p }: Omit<React.ComponentProps<typeof ChromeScene>, 'motion'> & { beatInfo: ReturnType<typeof useBeat> }) {
+  const motion = usePlayer((st) => (st.beat ? motionAt(beatInfo, st.position) : 1));
+  const speed = useFx((f) => speedOf(f.slow));
+  return <ChromeScene {...p} motion={motion * speed * speed} />;
 }
 function LiveLyrics(p: Omit<React.ComponentProps<typeof Lyrics>, 'position'>) {
   const position = usePlayer((st) => Math.round(st.position * 4) / 4);

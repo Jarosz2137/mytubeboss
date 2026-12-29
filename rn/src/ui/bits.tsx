@@ -13,6 +13,7 @@ import { Eq } from './Eq';
 import { DownloadIcon, PlusIcon } from './icons';
 import { openTrackMenu } from './sheets';
 import { usePlayer } from './usePlayer';
+import { ResidentMark } from './Resident';
 import { C, fmt, sh } from './theme';
 
 // YouTube video frames (16:9) are not album covers: cropped to a square they lose the logos and
@@ -91,6 +92,7 @@ export function TrackRow({ t, onPress, active, glass, onLongPress, right }: { t:
         <Marquee style={[st.title, on && { color: C.accent }]}>{t.title}</Marquee>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {t.kind === 'video' && <Text style={st.pill}>TELEDYSK</Text>}
+          <ResidentMark artist={t.kind === 'artist' ? t.title : t.artist} />
           <Marquee style={st.sub} containerStyle={{ flex: 1 }}>{t.artist}</Marquee>
         </View>
         </MarqueeGroup>

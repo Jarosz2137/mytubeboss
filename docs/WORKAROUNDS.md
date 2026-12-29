@@ -10,6 +10,7 @@ Szukaj w kodzie po znaczniku `WORKAROUND(<id>)`.
 | lock-paused | Info, czas i stan na ekranie blokady wpisywane z JS po powrocie do apki, po seeku i po rozmowie (natywnie odświeżane tylko podczas grania) | `rn/src/player/player.ts`: `restoreLockScreen` na `AppState`, `aimAt`, `resumeAfterCall` | wgrana IPA z `ipa-next` z 22.12 (robi to natywnie, też w tle) |
 | skia-direct | Fala i scena podają każdą klatkę prosto do widoku Skii (`SkiaViewApi.setJsiProperty(id, 'picture')`, wewnętrzne API) zamiast `<Picture picture={sharedValue}/>`; pośrednik Skii na iPhonie nie rysował nic do pierwszego przerysowania playera (24.12, Skia 2.14.0) | `rn/src/ui/directPicture.ts` (`WORKAROUND(skia-direct)`), `Wave.tsx`, `Scene.tsx` | nowsza Skia rysuje falę od pierwszej sekundy po zimnym starcie na iPhonie przez zwykłe `<Picture>`; przy każdej aktualizacji Skii sprawdzić, czy to API jeszcze istnieje |
 | long-heads | Silnik gra tylko całe pliki, więc długi mix (ponad 10 min) dostaje kolejne kopie pobranej części, a potem cały plik (26.12) | `rn/src/player/player.ts`: `startHead`, `grow`, `reach`; `rn/src/engine/download.ts`: `takeHead` | natywny player (następna IPA) sam gra z pliku, który jeszcze się pobiera |
+| residents-file | Lista residentów (znaczek i własne tło) siedzi w pliku na telefonie, wgrywanym ręcznie w Ustawieniach na kanale testowym. Nazwisk i grafik celowo nie ma w kodzie | `rn/src/store/residents.ts`, `rn/src/ui/screens/Settings.tsx`: `Residents` | lista przychodzi z serwera (przed wersją publiczną) |
 
 ## Usunięte
 

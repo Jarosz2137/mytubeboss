@@ -15,6 +15,8 @@ import { nav } from '../nav';
 import { Chips } from './Stats';
 import { usePalette } from '../colors';
 import { PlayIcon } from '../icons';
+import { ResidentBadge } from '../Resident';
+import { useResident } from '../../store/residents';
 import { SectionBlock } from '../SectionBlock';
 import { C, sh } from '../theme';
 
@@ -45,7 +47,7 @@ export function Artist({ id }: { id: string }) {
     } catch (e: any) { setErr(e?.message || String(e)); }
   };
   useEffect(() => { void load(); }, [id]);
-  const pal = usePalette(a?.thumb);
+  const pal = usePalette(a?.thumb), resident = useResident(a?.title);
   const heroH = Math.min(520, Math.max(320, height * .56));
   const first = a?.sections.find((s) => s.items.some((t) => !t.kind || t.kind === 'song' || t.kind === 'video'));
   const playAll = () => { if (first) void player.playQueue(first.items.filter((t) => !t.kind || t.kind === 'song' || t.kind === 'video'), 0); };
@@ -62,9 +64,12 @@ export function Artist({ id }: { id: string }) {
             <Image source={a.thumb ? { uri: a.thumb } : undefined} style={{ position: 'absolute', width, height: heroH, backgroundColor: C.card }} contentFit="cover" transition={200} />
             <LinearGradient colors={['transparent', 'rgba(10,10,12,.55)', C.bg]} locations={[.35, .7, 1]} style={{ position: 'absolute', inset: 0 }} />
           </Animated.View>
-          <Animated.View style={{ position: 'absolute', left: 16, right: 16, top: heroH - 88, flexDirection: 'row', alignItems: 'flex-end', gap: 12,
+          <Animated.View style={{ position: 'absolute', left: 16, right: 16, top: heroH - 88 - (resident ? 32 : 0), flexDirection: 'row', alignItems: 'flex-end', gap: 12,
             opacity: y.interpolate({ inputRange: [0, 280], outputRange: [1, 0], extrapolate: 'clamp' }) }}>
-            <Text style={{ flex: 1, color: '#fff', fontSize: 40, fontWeight: '900', letterSpacing: -1.2, lineHeight: 42 }} numberOfLines={2}>{a.title}</Text>
+            <View style={{ flex: 1, gap: 8 }}>
+              <ResidentBadge artist={a.title} size={11} />
+              <Text style={{ color: '#fff', fontSize: 40, fontWeight: '900', letterSpacing: -1.2, lineHeight: 42 }} numberOfLines={2}>{a.title}</Text>
+            </View>
             {first && (
               <Pressable onPress={playAll} accessibilityLabel={`Odtwórz ${a.title}`}
                 style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 26, backgroundColor: pal?.accent || C.accent, alignItems: 'center', justifyContent: 'center', ...sh(pal?.accent || C.accent, .45, 9, 6), transform: [{ scale: pressed ? .94 : 1 }] })}>

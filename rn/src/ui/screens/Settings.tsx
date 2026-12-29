@@ -7,6 +7,9 @@ import { hasFx, slowLabel } from '../../store/fx';
 import { restoreBackup, shareBackup, useBackup } from '../../store/backup';
 import { setMode, useModes } from '../../store/modes';
 import { setQuality, useQuality, type QualitySetting } from '../../store/quality';
+import { addResident, removeResident, useResidents } from '../../store/residents';
+import { otaBeta } from '../../ota';
+import { ResidentBadge } from '../Resident';
 import { BackBar } from '../BackBar';
 import { BigTitle } from '../BigTitle';
 import { tap } from '../haptics';
@@ -76,6 +79,23 @@ function Backup() {
   );
 }
 
+// Test channel only: residents come from a file until the public version has their list on the server.
+function Residents() {
+  const all = useResidents();
+  const add = async () => { tap(); try { const msg = await addResident(); if (msg) Alert.alert('Jest resident', msg); } catch (e: any) { Alert.alert('Nie udało się', e?.message || String(e)); } };
+  return (
+    <Group title="Residenci" about="Znaczek przy nazwie i własne tło w odtwarzaczu. Tylko na tym telefonie.">
+      {all.map((r) => (
+        <Pressable key={r.name} accessibilityRole="button" accessibilityLabel={`Usuń residenta ${r.name}`} onPress={() => Alert.alert(r.name, 'Zabrać znaczek i tło?', [{ text: 'Zostaw', style: 'cancel' }, { text: 'Zabierz', style: 'destructive', onPress: () => removeResident(r.name) }])}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 14, ...line }}>
+          <Text style={{ flex: 1, color: '#fff', fontSize: 15, fontWeight: '600' }}>{r.name}</Text><ResidentBadge artist={r.name} />
+        </Pressable>
+      ))}
+      <Pressable onPress={add} accessibilityRole="button" style={{ minHeight: 52, paddingHorizontal: 14, justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>Wgraj plik residenta</Text></Pressable>
+    </Group>
+  );
+}
+
 const MIX = {
   auto: 'Numery nakładają się na siebie, a jak tempo na to pozwala, to równo w bit.',
   fade: 'Numery nakładają się na siebie, a jak tempo na to pozwala, to równo w bit.',
@@ -114,6 +134,7 @@ export function Settings() {
         <Pick<QualitySetting> label="Jakość" value={q.setting} options={[['auto', 'Auto'], ['high', 'Wysoka'], ['medium', 'Średnia'], ['low', 'Niska']]} onChange={(v) => setQuality(v)} />
       </Group>
       <Backup />
+      {otaBeta() && <Residents />}
       <Pressable onPress={() => nav.open({ type: 'diag', id: 'diag', title: 'Diagnostyka' })} accessibilityRole="button"
         style={({ pressed }) => ({ margin: 16, marginTop: 24, padding: 14, borderRadius: 16, backgroundColor: pressed ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.05)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' })}>
         <View><Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>Diagnostyka zasilania</Text><Text style={{ color: C.sub, fontSize: 12.5, marginTop: 2 }}>CPU, bateria na godzinę, temperatura, logi</Text></View>
