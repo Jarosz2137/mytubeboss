@@ -61,32 +61,37 @@ float3 figure(float3 col, float2 p, float2 s, float px) {
 // `spikes`: base x, y, tip x, y of each spike of the right side (the mask is symmetric), in heights of the mask from its middle
 // top; `reach`: how wide it is and how far it grows.
 const MASK = `
+const float GROW = 2.6;
 uniform shader mask;
 uniform float2 px2;
 uniform float rage;
 uniform float4 spikes[5];
 uniform float2 reach[5];
 float3 figure(float3 col, float2 p, float2 s, float px) {
-  const float TALL = 1.66;
+  float TALL = 1.40 * (1.0 + 0.09 * kick);
   col *= 0.30 + 0.70 * smoothstep(0.55, 1.35, length(p));
-  float2 q = float2(abs(p.x), p.y + 0.98) / TALL;
+  float2 q = float2(abs(p.x), p.y - 0.02) / TALL + float2(0.0, 0.54);
   float grown = 0.0;
   float2 move = float2(0.0);
+  float sum = 0.00000001;
   for (int i = 0; i < 5; i++) {
     float2 b = spikes[i].xy, a = spikes[i].zw - b;
     float len = length(a); a /= len;
     float2 o = q - b;
     float u = dot(o, a);
     if (u <= 0.0) continue;
-    float grow = kick * reach[i].y * (0.85 + 0.15 * sin(t * 1.3 + float(i) * 2.1));
-    float w = dot(o, float2(-a.y, a.x)) / reach[i].x;
+    // The third spike points at the viewer, right under the second: it hardly grows, or the two melt into one slab.
+    float wide = reach[i].x * (i == 1 ? 0.62 : 1.0);
+    float grow = kick * reach[i].y * GROW * (i == 2 ? 0.12 : i == 1 ? 1.25 : 1.0) * (0.92 + 0.08 * sin(t * 1.3 + float(i) * 2.1));
+    float w = dot(o, float2(-a.y, a.x)) / wide;
     float m = exp(-w * w * w * w);
     float soft = u * u / (u + len * 0.25);
     float back = (soft - soft * len / (len + grow)) * m;
-    move -= a * back;
+    move -= a * back * back * back;
+    sum += back * back;
     grown = max(grown, back);
   }
-  q += move;
+  q += move / sum; // where two overlap, the one that pulls harder wins
   if (q.x > 0.4565 || q.y < 0.002 || q.y > 0.998) return col;
   float2 uv = float2(0.4571 + (p.x < 0.0 ? -q.x : q.x), q.y) * px2.y;
   float3 g = mask.eval(float2(min(uv.x, px2.x - 1.0), uv.y)).rgb;

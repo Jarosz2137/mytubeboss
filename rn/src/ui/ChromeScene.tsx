@@ -23,7 +23,7 @@ export function chromeWorks() {
 }
 
 const tint3 = (hex: string) => { const n = parseInt(hex.replace('#', '').slice(0, 6), 16); return Number.isFinite(n) ? [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] : [1, 1, 1]; };
-type St = { t: number; kick: number; age: number[]; power: number[]; next: number; armed: boolean; idle: number; dim: number; rage: number; drawn: boolean };
+type St = { t: number; kick: number; age: number[]; power: number[]; next: number; armed: boolean; idle: number; dim: number; rage: number; peak: number; drawn: boolean };
 
 export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, width, height }: { who: Resident; playing: boolean; beat: boolean; drop: boolean; motion?: number; color: string; dim: number; width: number; height: number }) {
   // Points of the surface, not pixels of the screen: soft metal looks the same drawn smaller.
@@ -31,7 +31,7 @@ export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, 
   const w = Math.ceil(width / K), h = Math.ceil(height / K);
   const { ref, id: view } = useDirectCanvas('chrome');
   const mask = useMemo(() => (who.image && who.spikes && who.reach ? { key: `${who.name}:${who.image.length}`, data: who.image, numbers: [...who.spikes.flat(), ...who.reach.flat()] } : null), [who]);
-  const st = useSharedValue<St>({ t: 20, kick: 0, age: [9, 9, 9, 9], power: [0, 0, 0, 0], next: 0, armed: true, idle: 0, dim, rage: 0, drawn: false });
+  const st = useSharedValue<St>({ t: 20, kick: 0, age: [9, 9, 9, 9], power: [0, 0, 0, 0], next: 0, armed: true, idle: 0, dim, rage: 0, peak: .6, drawn: false });
   const playSV = useSharedValue(playing), beatSV = useSharedValue(beat), dimSV = useSharedValue(dim), motionSV = useSharedValue(motion), tint = useSharedValue(tint3(color));
   useEffect(() => { playSV.value = playing; beatSV.value = beat; motionSV.value = motion; dimSV.value = dim; }, [playing, beat, motion, dim]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { tint.value = tint3(color); st.modify((s) => { 'worklet'; s.drawn = false; return s; }); }, [color]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -55,7 +55,11 @@ export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, 
       const L = lv.value, bass = reactive ? (L[0] + L[1]) / 2 : 0;
       if (play) s.t += dt * motionSV.value;
       s.dim += (dimSV.value - s.dim) * Math.min(1, dt * 8);
-      s.kick = Math.max(bass, s.kick * Math.pow(.02, dt * 1.6));
+      // Length = how much bass there is now against the loudest of the last seconds, so a quiet bass line gives short
+      // spikes and a slam the longest. Out in two frames, back in about a third of a second.
+      s.peak = Math.max(bass, .3, s.peak * Math.pow(.9, dt));
+      const want = Math.pow(bass / s.peak, 1.6);
+      s.kick += (want - s.kick) * (want > s.kick ? Math.min(1, dt * 38) : Math.min(1, dt * 7));
       if (!reactive && play) { s.kick = Math.max(s.kick, .16 + .14 * Math.sin(s.t * .9)); s.idle += dt; }
       const burn = dropSV.value && play ? 1 : 0;
       s.rage += (burn - s.rage) * Math.min(1, dt * (burn ? 14 : 2.5));
