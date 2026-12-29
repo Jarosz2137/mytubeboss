@@ -37,7 +37,7 @@ import { QueueList } from './QueueList';
 import { RouteButton } from './RouteButton';
 import { Scene, weatherFits } from './Scene';
 import { ChromeScene, chromeWorks } from './ChromeScene';
-import { ResidentBadge, Reveal, useAtDrop } from './Resident';
+import { CoverUnless, ResidentBadge, useAtDrop } from './Resident';
 import { useResident } from '../store/residents';
 import { SheetHost, openDiscovery, openTrackMenu } from './sheets';
 import { C, fmt, sh } from './theme';
@@ -457,7 +457,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
                 {/* The clip stays mounted (hidden, paused) under the queue and lyrics: unmounting would swap the clip's audio back to the song's. */}
                 {s.mode === 'video' && <View style={{ flex: 1, display: panel === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} isVideo={t.kind === 'video'} isSong={t.kind === 'song'} artwork={t.artworkUrl} visible={panel === 'art'} art={<View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>} /></View>}
-                {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><Reveal id={t.id} on={chrome} drop={drop} style={{ flex: 1 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></Reveal></FadeIn>}
+                {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><CoverUnless hidden={chrome} style={{ flex: 1 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></CoverUnless></FadeIn>}
                 {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><FxPanel accent={accent} /></FadeIn>}
                 {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
                 {panel === 'queue' && (

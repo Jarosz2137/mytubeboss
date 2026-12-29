@@ -44,21 +44,9 @@ export function ResidentBadge({ artist, size = 9 }: { artist?: string; size?: nu
 /** The drop is on now: the first seconds after it. */
 export const useAtDrop = (drop: number | null) => usePlayer((s) => !!drop && s.playing && s.position >= drop - .1 && s.position < drop + 5);
 
-/** The cover steps aside for the mask when a resident's song starts, and at its drop. */
-export function Reveal({ id, on, drop, style, children }: { id: string; on: boolean; drop: number | null; style?: StyleProp<ViewStyle>; children: ReactNode }) {
-  const o = useRef(new Animated.Value(1)).current;
-  const playing = usePlayer((s) => s.playing);
-  const atDrop = useAtDrop(drop);
-  const seen = useRef('');
-  const show = (to: number, duration: number) => Animated.timing(o, { toValue: to, duration, useNativeDriver: true });
-  useEffect(() => {
-    if (!on) { seen.current = ''; o.stopAnimation(); o.setValue(1); return; }
-    if (!playing || seen.current === id) return;
-    seen.current = id;
-    const a = Animated.sequence([show(0, 350), Animated.delay(2400), show(1, 700)]);
-    a.start();
-    return () => { a.stop(); o.setValue(1); };
-  }, [on, id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!on || !atDrop) return; show(0, 120).start(); return () => { show(1, 700).start(); }; }, [on, atDrop]); // eslint-disable-line react-hooks/exhaustive-deps
+/** A resident's song shows only their background: the covers fade out, but stay there for the swipe to the next song. */
+export function CoverUnless({ hidden, style, children }: { hidden: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const o = useRef(new Animated.Value(hidden ? 0 : 1)).current;
+  useEffect(() => { Animated.timing(o, { toValue: hidden ? 0 : 1, duration: 450, useNativeDriver: true }).start(); }, [hidden, o]);
   return <Animated.View style={[style, { opacity: o }]}>{children}</Animated.View>;
 }
