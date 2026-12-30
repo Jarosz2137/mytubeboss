@@ -14,7 +14,7 @@ import { pulse, useKick } from './kick';
 import { PlayPause } from './PlayPause';
 import { C, sh } from './theme';
 import { usePlayer } from './usePlayer';
-import { ResidentMark } from './Resident';
+import { ArtistLine } from './Resident';
 import { progress } from './progress';
 
 export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
@@ -55,7 +55,7 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
             <Marquee style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>{t.title}</Marquee>
             {s.error || s.loading
               ? <Text style={{ color: s.error ? '#ff8a9c' : C.sub, fontSize: 13 }} numberOfLines={1}>{s.error || `Ładuję… ${s.mb.toFixed(1)} MB`}</Text>
-              : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><ResidentMark artist={t.artist} /><Marquee containerStyle={{ flex: 1 }} style={{ color: C.sub, fontSize: 13 }}>{t.artist}</Marquee></View>}
+              : <View style={{ flexDirection: 'row' }}><ArtistLine style={{ color: C.sub, fontSize: 13 }} artist={t.artist} size={13} /></View>}
             </MarqueeGroup>
           </View>
           <Pressable onPress={() => void player.previous()} hitSlop={4} accessibilityLabel="Poprzedni utwór" disabled={player.live()} style={[btn, player.live() && { opacity: .2 }]}><PrevIcon color={C.text} size={26} /></Pressable>

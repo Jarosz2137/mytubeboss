@@ -9,7 +9,7 @@ import { setMode, useModes } from '../../store/modes';
 import { setQuality, useQuality, type QualitySetting } from '../../store/quality';
 import { addResident, removeResident, useResidents } from '../../store/residents';
 import { otaBeta } from '../../ota';
-import { ResidentBadge } from '../Resident';
+import { ResidentMark } from '../Resident';
 import { BackBar } from '../BackBar';
 import { BigTitle } from '../BigTitle';
 import { tap } from '../haptics';
@@ -88,7 +88,7 @@ function Residents() {
       {all.map((r) => (
         <Pressable key={r.name} accessibilityRole="button" accessibilityLabel={`Usuń residenta ${r.name}`} onPress={() => Alert.alert(r.name, 'Zabrać znaczek i tło?', [{ text: 'Zostaw', style: 'cancel' }, { text: 'Zabierz', style: 'destructive', onPress: () => removeResident(r.name) }])}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 14, ...line }}>
-          <Text style={{ flex: 1, color: '#fff', fontSize: 15, fontWeight: '600' }}>{r.name}</Text><ResidentBadge artist={r.name} />
+          <Text style={{ flex: 1, color: '#fff', fontSize: 15, fontWeight: '600' }}>{r.name}</Text><ResidentMark artist={r.name} size={16} word />
         </Pressable>
       ))}
       <Pressable onPress={add} accessibilityRole="button" style={{ minHeight: 52, paddingHorizontal: 14, justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>Wgraj plik residenta</Text></Pressable>

@@ -82,7 +82,7 @@ export function MarqueeGroup({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={g}>{children}</Ctx.Provider>;
 }
 
-type Props = { children: string; style?: StyleProp<TextStyle>; containerStyle?: StyleProp<ViewStyle>; onPress?: () => void };
+type Props = { children: string; style?: StyleProp<TextStyle>; containerStyle?: StyleProp<ViewStyle>; onPress?: () => void; /** As wide as its text, so that something can stand right behind it; in a row. */ hug?: boolean };
 
 /** One line of text; scrolls when it doesn't fit. Outside a MarqueeGroup it has its own clock. */
 export function Marquee(props: Props) {
@@ -113,7 +113,7 @@ function addProbe(p: Probe) {
   return () => { probes.delete(p); if (!probes.size && probeTimer) { clearInterval(probeTimer); probeTimer = null; } };
 }
 
-function Line({ children, style, containerStyle, onPress }: Props) {
+function Line({ children, style, containerStyle, onPress, hug }: Props) {
   const g = useContext(Ctx)!;
   const key = useRef(0);
   if (!key.current) key.current = nextKey++;
@@ -128,7 +128,7 @@ function Line({ children, style, containerStyle, onPress }: Props) {
   useEffect(() => { g.report(key.current, run); }, [run]);
   useEffect(() => () => g.report(key.current, 0), []);
   return (
-    <View ref={ref} style={[{ overflow: 'hidden', alignSelf: 'stretch' }, containerStyle]} onLayout={(e) => setBox(e.nativeEvent.layout.width)}>
+    <View ref={ref} style={[{ overflow: 'hidden', alignSelf: 'stretch' }, hug && { flexShrink: 1, width: w ? Math.ceil(w) + 1 : undefined, flexGrow: w ? 0 : 1 }, containerStyle]} onLayout={(e) => setBox(e.nativeEvent.layout.width)}>
       {/* natural width of the text, measured off screen */}
       <View style={{ position: 'absolute', left: 0, top: 0, width: 5000, opacity: 0 }} pointerEvents="none">
         <Text key={children} style={[style, { alignSelf: 'flex-start' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{children}</Text>

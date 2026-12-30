@@ -15,7 +15,7 @@ import { nav } from '../nav';
 import { Chips } from './Stats';
 import { usePalette } from '../colors';
 import { PlayIcon } from '../icons';
-import { ResidentBadge } from '../Resident';
+import { ResidentMark } from '../Resident';
 import { useResident } from '../../store/residents';
 import { SectionBlock } from '../SectionBlock';
 import { C, sh } from '../theme';
@@ -64,10 +64,10 @@ export function Artist({ id }: { id: string }) {
             <Image source={a.thumb ? { uri: a.thumb } : undefined} style={{ position: 'absolute', width, height: heroH, backgroundColor: C.card }} contentFit="cover" transition={200} />
             <LinearGradient colors={['transparent', 'rgba(10,10,12,.55)', C.bg]} locations={[.35, .7, 1]} style={{ position: 'absolute', inset: 0 }} />
           </Animated.View>
-          <Animated.View style={{ position: 'absolute', left: 16, right: 16, top: heroH - 88 - (resident ? 32 : 0), flexDirection: 'row', alignItems: 'flex-end', gap: 12,
+          <Animated.View style={{ position: 'absolute', left: 16, right: 16, top: heroH - 88 - (resident ? 28 : 0), flexDirection: 'row', alignItems: 'flex-end', gap: 12,
             opacity: y.interpolate({ inputRange: [0, 280], outputRange: [1, 0], extrapolate: 'clamp' }) }}>
             <View style={{ flex: 1, gap: 8 }}>
-              <ResidentBadge artist={a.title} size={11} />
+              <ResidentMark artist={a.title} size={19} word />
               <Text style={{ color: '#fff', fontSize: 40, fontWeight: '900', letterSpacing: -1.2, lineHeight: 42 }} numberOfLines={2}>{a.title}</Text>
             </View>
             {first && (
