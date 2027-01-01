@@ -21,7 +21,7 @@ export function setOtaBeta(beta: boolean) { channelStore.set({ beta }, true); se
 const base = () => `https://github.com/Jarosz2137/mytubeboss-ota/releases/download/rn-${Platform.OS === 'android' ? 'android' : 'ios'}${otaBeta() ? '-beta' : ''}`;
 type Manifest = { build: string; runtime: string; files: { path: string; name: string; size: number; sha256: string }[] };
 
-export type OtaStatus = { running: string; ready?: string; error?: string; checking?: boolean; upToDate?: boolean };
+export type OtaStatus = { running: string; ready?: string; error?: string; checking?: boolean; upToDate?: boolean; /** the newest build the server has */ server?: string };
 let status: OtaStatus = { running: 'ipa' };
 const subs = new Set<(s: OtaStatus) => void>();
 const setStatus = (s: OtaStatus) => { status = s; subs.forEach((f) => f(s)); };
@@ -58,15 +58,19 @@ async function doCheck() {
   try {
     // Each native runtime has its own channel, so an older IPA keeps getting updates it can run.
     const BASE = base();
-    const get = async (name: string) => { const r = await fetch(`${BASE}/${name}?t=${Date.now()}`, { cache: 'no-store' } as RequestInit); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<Manifest>; };
+    const get = async (name: string) => { const r = await fetch(`${BASE}/${name}?t=${Date.now()}`, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' } } as RequestInit); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<Manifest>; };
     const m: Manifest = await get(`manifest-${info.runtime}.json`).catch(() => get('manifest.json'));
     const newest = [info.current, info.build].filter(Boolean).sort().pop() || '0';
     if (m.runtime !== info.runtime) {
       setStatus({ ...status, checking: false, error: `aktualizacja z serwera jest dla innej wersji IPA (apka ${info.runtime || '?'}, serwer ${m.runtime})` });
       return cleanup(runningBuild, info.current);
     }
+    record(`[ota] server ${m.build}, on disk ${info.current || '-'}, running ${runningBuild || info.build}`);
     if (m.build <= newest) {
-      setStatus({ ...status, checking: false, upToDate: !ready });
+      // Downloaded earlier but not the one that runs (another copy of the app did it, a start that was cut): it waits
+      // for the button, and is not "the newest version you have".
+      const waiting = info.current && info.current > (runningBuild || info.build) ? info.current : ready;
+      setStatus({ ...status, ready: waiting, checking: false, upToDate: !waiting, server: m.build });
       return cleanup(runningBuild, info.current);
     }
     const dir = new Directory(Paths.document, 'ota', m.build);
