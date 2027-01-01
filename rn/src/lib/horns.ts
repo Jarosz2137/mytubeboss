@@ -17,11 +17,17 @@ export function hornsStep(s: Horns, L: number[], env: number, dt: number) {
     const range = Math.max(s.hi[b] - s.lo[b], b < 8 ? .09 : .22);
     c[b] = Math.max(0, Math.min(1, (v - s.lo[b]) / range));
   }
-  const loud = (L[0] + L[1]) / 2;
-  s.peak = Math.max(loud, .3, s.peak * Math.pow(.9, dt));
+  // How big the movement may be. The bands are scaled to the loudest moments of the whole song, so this tells a calm
+  // part from a full one. Measured against the last seconds instead, a calm part became the loudest thing around after
+  // ten seconds and was danced to like the drop. `peak`: that level, up at once and down over a second.
+  let all = 0;
+  for (let b = 2; b < 8; b++) all += L[b] / 6;
+  const loud = .65 * (L[0] + L[1]) / 2 + .35 * all;
+  s.peak += (loud - s.peak) * Math.min(1, dt / (loud > s.peak ? .12 : 1.3));
   // Two things on top of each other: a body that stands as long as there is bass (only hits looked as if there was hardly
   // any), and the hit, which takes the rest of the way up to the full length.
-  const full = Math.min(1, loud / s.peak), body = .24 * Math.pow(full, 1.4), size = .45 + .55 * full;
+  const f = Math.max(0, Math.min(1, (s.peak - .08) / .46)), full = f * f * (3 - 2 * f);
+  const body = .24 * full, size = .09 + .91 * full;
   const bass = Math.pow(Math.min(1, c[8] * .95 + (c[0] + c[1]) / 2 * .4), .8);
   s.hit = bass * size;
   //            top   up    front  middle  side  low
