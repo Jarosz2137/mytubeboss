@@ -14,7 +14,7 @@ permissions:
   actions: read
 jobs:
   build:
-    runs-on: macos-27
+    runs-on: xcode-27
     timeout-minutes: 120
     defaults:
       run:
