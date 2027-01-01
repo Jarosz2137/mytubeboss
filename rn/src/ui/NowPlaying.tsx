@@ -605,14 +605,14 @@ function CleanScreen({ title, drop, bottom, live, onLeave }: { title: string; dr
   });
   const leave = useTapGesture({ disableReanimated: true, numberOfTaps: 1, maxDuration: 250, onActivate: () => { tap(); onLeave(); } });
   const both = useCompetingGestures(swipe, leave);
-  // From its place over the clock up to the figure's chin, which at the hardest hit comes down to .56 of the screen.
+  // From its place over the clock up to the figure's chin, which at the hardest hit comes down to .66 of the screen (seen on a phone).
   const [way, setWay] = useState(0), pad = Math.max(bottom, 10);
   return (
     <FadeIn style={{ position: 'absolute', inset: 0 }}>
       <GestureDetector gesture={both}>
         <View collapsable={false} accessibilityRole="button" accessibilityLabel="Wróć do odtwarzacza" style={{ flex: 1 }} />
       </GestureDetector>
-      <View pointerEvents="box-none" onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setWay(Math.max(0, y - (y + height + pad) * .565 - 4)); }} style={{ position: 'absolute', left: 24, right: 24, bottom: pad }}>
+      <View pointerEvents="box-none" onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setWay(Math.max(0, y - (y + height + pad) * .665 - 4)); }} style={{ position: 'absolute', left: 24, right: 24, bottom: pad }}>
         <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(0,0,0,.72)']} style={{ position: 'absolute', left: -24, right: -24, top: -70, bottom: -pad }} />
         <View pointerEvents="none"><Riding way={way}><ResidentTitle title={title} drop={drop} /></Riding></View>
         <Scrubber thin drop={drop} />
