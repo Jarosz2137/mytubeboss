@@ -20,3 +20,8 @@ export function Beating({ by, style, children }: { by: number; style?: StyleProp
   const move = useAnimatedStyle(() => ({ transform: [{ scale: 1 + by * figureSV.value.kick }] }));
   return <Animated.View style={[style, move]}>{children}</Animated.View>;
 }
+/** Carries the title slowly up by `way` points and back down, sixteen seconds there and back, softest at both ends. */
+export function Riding({ way, children }: { way: number; children: ReactNode }) {
+  const move = useAnimatedStyle(() => ({ transform: [{ translateY: -way * (.5 - .5 * Math.cos(figureSV.value.t * .4)) }] }), [way]);
+  return <Animated.View style={move}>{children}</Animated.View>;
+}
