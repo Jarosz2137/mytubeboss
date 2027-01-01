@@ -69,7 +69,7 @@ export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, 
       const H = s.horns;
       if (play) s.t += dt * motionSV.value;
       s.dim += (dimSV.value - s.dim) * Math.min(1, dt * 8);
-      if (reactive) { hornsStep(H, lv.value, strikeSV.value, dt); s.kick += (H.hit - s.kick) * Math.min(1, dt * (H.hit > s.kick ? 38 : 9)); }
+      if (reactive) { hornsStep(H, lv.value, strikeSV.value, dt); s.kick += (H.hit - s.kick) * Math.min(1, dt * (H.hit > s.kick ? H.up : 9)); }
       else s.kick *= Math.exp(-dt * 7);
       const bass = reactive ? H.hit : 0;
       if (!reactive && play) { s.kick = Math.max(s.kick, .16 + .14 * Math.sin(s.t * .9)); s.idle += dt; }
