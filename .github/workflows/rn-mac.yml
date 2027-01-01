@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: write
+  actions: read
 jobs:
   build:
     runs-on: macos-latest
@@ -27,11 +28,14 @@ jobs:
           cache: npm
           cache-dependency-path: rn/package-lock.json
       - run: npm ci
+      # A run's id in this file: take the app compiled there, renew only its JavaScript, and package it (minutes, not half an hour).
+      - run: echo "REUSE=$(cat scripts/mac/compiled-run 2>/dev/null)" >> "$GITHUB_ENV"
       - name: Build stamp
         run: |
           echo "DRIP_BUILD=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_ENV"
           echo "Native runtime: $(node scripts/runtime.js ios)" | tee -a "$RUNNER_TEMP/out/machine.txt"
       - name: Project
+        if: env.REUSE == ''
         run: |
           set -o pipefail
           python3 scripts/mac/skia-catalyst.py node_modules/react-native-skia-apple-ios/libs
@@ -42,18 +46,48 @@ jobs:
           (cd ios && pod install) 2>&1 | tee "$RUNNER_TEMP/pods.log"
           find ios/Pods -name Info.plist -path '*xcframework/Info.plist' -exec sh -c 'grep -q maccatalyst "$1" && echo "mac  $1" || echo "NONE $1"' _ {} \; | tee "$RUNNER_TEMP/out/slices.txt"
       - name: Build
+        if: env.REUSE == ''
         run: |
           xcodebuild -workspace ios/Dripring.xcworkspace -scheme Dripring -configuration Release \
             -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$RUNNER_TEMP/dd" \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
             -IDEBuildingContinueBuildingAfterErrors=YES build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|Undefined" -A4 "$RUNNER_TEMP/build.log" | head -150; exit 1; }
+          mkdir -p "$RUNNER_TEMP/raw" && ditto "$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name Dripring.app | head -1)" "$RUNNER_TEMP/raw/Dripring.app"
+          cp ios/Dripring/Mac.entitlements "$RUNNER_TEMP/raw/" && tar czf "$RUNNER_TEMP/raw.tgz" -C "$RUNNER_TEMP/raw" .
+      - uses: actions/upload-artifact@v4
+        if: env.REUSE == ''
+        with:
+          name: compiled
+          path: ${{ runner.temp }}/raw.tgz
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/download-artifact@v4
+        if: env.REUSE != ''
+        with:
+          name: compiled
+          run-id: ${{ env.REUSE }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - name: New JavaScript in the compiled app
+        if: env.REUSE != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/raw" && tar xzf "$RUNNER_TEMP/raw.tgz" -C "$RUNNER_TEMP/raw"
+          RES="$RUNNER_TEMP/raw/Dripring.app/Contents/Resources"
+          npx expo export:embed --platform ios --dev false --entry-file index.ts --bundle-output "$RUNNER_TEMP/main.js" --assets-dest "$RES"
+          node_modules/hermes-compiler/hermesc/osx-bin/hermesc -emit-binary -max-diagnostic-width=80 -O -w -out "$RES/main.jsbundle" "$RUNNER_TEMP/main.js"
+          /usr/libexec/PlistBuddy -c "Set :DripBuild $DRIP_BUILD" "$RUNNER_TEMP/raw/Dripring.app/Contents/Info.plist"
+      - name: Package
+        run: |
+          set -o pipefail
+          python3 scripts/mac/package.py "$RUNNER_TEMP/raw/Dripring.app" "$RUNNER_TEMP/raw/Mac.entitlements" 2>&1 | tee "$RUNNER_TEMP/out/package.txt"
+          ditto -c -k --keepParent "$RUNNER_TEMP/raw/Dripring.app" "$GITHUB_WORKSPACE/Dripring-mac.zip"
+          du -sh "$RUNNER_TEMP/raw/Dripring.app" "$GITHUB_WORKSPACE/Dripring-mac.zip" | tee -a "$RUNNER_TEMP/out/package.txt"
       - name: Start it and look
         run: |
-          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name Dripring.app | head -1)
-          codesign -dv --entitlements - "$APP" 2>&1 | head -40 > "$RUNNER_TEMP/out/sign.txt"
-          ditto -c -k --keepParent "$APP" "$GITHUB_WORKSPACE/Dripring-mac.zip"
+          APP="/Applications/Dripring.app" && ditto "$RUNNER_TEMP/raw/Dripring.app" "$APP"
           open "$APP" || true
-          for s in 15 45; do sleep $((s == 15 ? 15 : 30)); screencapture -x "$RUNNER_TEMP/out/shot-$s.png" || true; done
+          sleep 40; screencapture -x "$RUNNER_TEMP/out/1-home.png" || true
+          for s in search library settings; do open "dripring://mac/$s" || true; sleep 6; screencapture -x "$RUNNER_TEMP/out/2-$s.png" || true; done
           pgrep -l Dripring > "$RUNNER_TEMP/out/alive.txt" || echo "NOT RUNNING" > "$RUNNER_TEMP/out/alive.txt"
           log show --last 3m --style compact --predicate 'process == "Dripring"' 2>/dev/null | grep -iE "error|fault|javascript|\[" | tail -300 > "$RUNNER_TEMP/out/app.log" || true
           find ~/Library/Logs/DiagnosticReports -name 'Dripring*' -exec sh -c 'head -c 15000 "$1"' _ {} \; > "$RUNNER_TEMP/out/crash.txt" 2>/dev/null || true
@@ -69,7 +103,7 @@ jobs:
           O="$RUNNER_TEMP/out"
           tail -n 120 "$RUNNER_TEMP/pods.log" > "$O/pods.txt" 2>/dev/null || true
           grep -E "error:|Undefined|symbol\(s\)|^\s+(CompileC|SwiftCompile|Ld) .*\(in target" -A4 "$RUNNER_TEMP/build.log" 2>/dev/null | grep -v "^ *CompileC\|clang -x" | cut -c1-400 | awk '!seen[$0]++' | head -500 > "$O/errors.txt" || true
-          tail -n 60 "$RUNNER_TEMP/build.log" > "$O/build-end.txt" 2>/dev/null || true
+          tail -n 150 "$RUNNER_TEMP/build.log" 2>/dev/null | cut -c1-600 > "$O/build-end.txt" 2>/dev/null || true
           cd "$O" && git init -q && git checkout -q -b mac-ci && git add -A
           git -c user.name=CI -c user.email=noreply@github.com commit -qm "Mac build $GITHUB_RUN_ID"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" mac-ci
