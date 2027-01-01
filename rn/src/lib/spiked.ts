@@ -1,6 +1,8 @@
 // Spiked letters for a resident's title: the outlines of Metal Mania (Open Font License, see assets/fonts), 512 units to
 // the em, drawn as shapes. As a font loaded with the update iOS took it and then drew "?" in a box for every letter.
 export const CAP = 369;
+/** The way a resident writes: EIFFEL is 3!FF3L. Only on the clean screen; lists and search keep the real title. */
+export const coded = (title: string) => title.normalize('NFC').toUpperCase().replace(/[EIO]/g, (c) => ({ E: '3', I: '!', O: '0' })[c]!);
 /** The whole title as one shape, so the chrome runs evenly across it; null when a letter is not here (Japanese, emoji). */
 export function outline(title: string) {
   let x = 0, d = '';
