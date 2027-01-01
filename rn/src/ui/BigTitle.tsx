@@ -1,11 +1,11 @@
 // Boss page title (h1.big): 36/800, white fading into the cover color.
-import { useWindowDimensions } from 'react-native';
 import Svg, { Defs, LinearGradient, Stop, Text } from 'react-native-svg';
 
 import { C } from './theme';
+import { useArea } from './wide';
 
 export function BigTitle({ children, c1 = C.c1 }: { children: string; c1?: string }) {
-  const { width } = useWindowDimensions();
+  const width = Math.min(useArea().area, 560);
   return (
     <Svg width={width} height={52} accessibilityRole="header" accessibilityLabel={children} style={{ marginTop: 14, marginBottom: 10 }}>
       <Defs>

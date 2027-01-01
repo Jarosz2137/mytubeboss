@@ -12,8 +12,13 @@ import { Collection } from './src/ui/Collection';
 import { Home } from './src/ui/Home';
 import { Library } from './src/ui/Library';
 import { MiniPlayer } from './src/ui/MiniPlayer';
+import { DeskBar } from './src/ui/DeskBar';
+import { Sidebar } from './src/ui/Sidebar';
+import { useMacKeys } from './src/ui/keys';
+import { BAR, SIDE, useArea } from './src/ui/wide';
 import { nav, useNav, type Tab } from './src/ui/nav';
-import { NowPlaying } from './src/ui/NowPlaying';
+import { usePlayer } from './src/ui/usePlayer';
+import { NowPlaying, type Panel } from './src/ui/NowPlaying';
 import { Search } from './src/ui/Search';
 import { checkOta } from './src/ota';
 import './src/store/history';
@@ -45,6 +50,8 @@ function Shell() {
   const { tab, stack } = useNav();
   const [ready, setReady] = useState(false);
   const [np, setNp] = useState(false);
+  const [panel, setPanel] = useState<Panel>('art'); // what the player opens on (the big window's buttons)
+  const { wide } = useArea(), bar = usePlayer((s) => !!s.queue[s.index]);
   const [homeReady, setHomeReady] = useState(false);
   const [car, setCar] = useState(false);
   useEffect(() => { void checkOta(); }, []);
@@ -56,10 +63,13 @@ function Shell() {
   }, []);
   useEffect(() => engine.on('ready', () => { setReady(true); void loadFlags(); }), []);
   const top = stack[stack.length - 1];
+  const open = (p: Panel = 'art') => { setPanel(p); setNp(true); };
+  useMacKeys({ escape: () => { if (np) setNp(false); else if (top) nav.back(); }, player: () => (np ? setNp(false) : open()), lyrics: () => { setNp(false); setTimeout(() => open('lyrics'), 30); }, queue: () => { setNp(false); setTimeout(() => open('queue'), 30); } });
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: ins.top }}>
       <EngineHost />
       <MinterHost />
+      <View style={{ flex: 1, marginLeft: wide ? SIDE : 0, marginBottom: wide && bar ? BAR : 0 }}>
       <StackView stack={stack} base={<>
         <View style={{ flex: 1, display: tab === 'home' ? 'flex' : 'none' }}><Home ready={ready} active={tab === 'home' && !top && !np} onLoaded={() => setHomeReady(true)} /></View>
         <View style={{ flex: 1, display: tab === 'search' ? 'flex' : 'none' }}><Search shown={tab === 'search'} /></View>
@@ -73,8 +83,9 @@ function Shell() {
         {sc.type === 'diag' && <Diagnostics />}
         {sc.type === 'settings' && <Settings />}
       </>)} />
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: ins.bottom, backgroundColor: 'rgba(14,14,16,.94)' }}>
-        <MiniPlayer onOpen={() => setNp(true)} />
+      </View>
+      {wide ? <><Sidebar tabs={TABS} top={ins.top} bottom={bar ? BAR : 0} /><DeskBar onOpen={open} /></> : <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: ins.bottom, backgroundColor: 'rgba(14,14,16,.94)' }}>
+        <MiniPlayer onOpen={() => open()} />
         <View style={{ flexDirection: 'row', borderTopWidth: .5, borderTopColor: C.line }}>
           {TABS.map((x) => (
             <Pressable key={x.id} onPress={() => nav.tab(x.id)} accessibilityRole="tab" accessibilityState={{ selected: tab === x.id }}
@@ -84,8 +95,8 @@ function Shell() {
             </Pressable>
           ))}
         </View>
-      </View>
-      <NowPlaying visible={np} onClose={() => setNp(false)} onCar={() => { setNp(false); setTimeout(() => setCar(true), 450); }} />
+      </View>}
+      <NowPlaying visible={np} start={panel} onClose={() => setNp(false)} onCar={() => { setNp(false); setTimeout(() => setCar(true), 450); }} />
       <Car visible={car} onClose={() => setCar(false)} />
       <SheetHost />
       <DialogHost />

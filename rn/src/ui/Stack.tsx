@@ -3,16 +3,17 @@
 // finger and going back keeps its scroll and data. Back (button, edge swipe, Android back) slides out first.
 // Transform-only on the native driver; only the top screen and the one under it are laid out.
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { Animated, BackHandler, Dimensions, Easing, PanResponder, View } from 'react-native';
+import { Animated, BackHandler, Easing, PanResponder, View } from 'react-native';
 
 import { Layer, setStackDepth } from './Marquee';
+import { areaNow } from './wide';
 import { nav, setPopAnim, type Screen } from './nav';
 import { C } from './theme';
 
 const PARALLAX = .3;
 
 export function StackView({ base, stack, render }: { base: React.ReactNode; stack: Screen[]; render: (s: Screen) => React.ReactNode }) {
-  const w = Dimensions.get('window').width;
+  const w = areaNow();
   const xs = useRef(new Map<string, Animated.Value>()).current;
   // Always an animated node, never a plain 0: on Android, swapping a native-driven transform for a plain
   // number leaves the last native value on the view (home stayed shifted 30% left after going back).
@@ -75,7 +76,7 @@ export function StackView({ base, stack, render }: { base: React.ReactNode; stac
 }
 
 function StackLayer({ x, shift, dim, top, visible, level, children }: { x: Animated.Value; shift: Animated.AnimatedInterpolation<number> | 0; dim: Animated.AnimatedInterpolation<number> | 0; top: boolean; visible: boolean; level: number; children: React.ReactNode }) {
-  const w = Dimensions.get('window').width;
+  const w = areaNow();
   useEffect(() => { Animated.timing(x, { toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => top && g.x0 < 32 && g.dx > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2,

@@ -22,12 +22,12 @@ import { Cover } from './bits';
 import { shiftHex, usePalette } from './colors';
 import { DiscoveryLink } from './Discovery';
 import { FX_ICON, FxPanel } from './FxPanel';
-import { CardSheet } from './CardSheet';
+import { CardSheet, useCardClose } from './CardSheet';
 import { SHAPES, cancelSet, makeSet, useSetNote, useSetWork } from '../store/set';
 import { choose } from './dialogs';
 import { tap } from './haptics';
 import { NightDim } from './NightDim';
-import { NextIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
+import { ChevronDown, NextIcon, PrevIcon, RepeatIcon, ShuffleIcon } from './icons';
 import { dropFlash, pulse, useKick } from './kick';
 import { Lyrics } from './Lyrics';
 import { Grain, NpBackdrop } from './NpBackdrop';
@@ -40,6 +40,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { BinaryTime } from './BinaryTime';
 import { Riding } from './Afloat';
+import { useArea } from './wide';
 import { ResidentTitle } from './ResidentTitle';
 import { ChromeScene, chromeWorks } from './ChromeScene';
 import { ArtistLine, CoverOver, useAtDrop } from './Resident';
@@ -118,7 +119,7 @@ function Blob({ color, size, style, dur, delay }: { color: string; size: number;
 // Subscribes to the position itself (whole seconds for the labels); the bar moves on the native driver
 // from progress.ts, so playback causes one tiny render per second here and none in the rest of the player.
 /** `thin`: the clean screen's: the time in zeros and ones over a line; with a finger on it, in plain digits. */
-function Scrubber({ drop, thin = false }: { drop?: number | null; thin?: boolean }) {
+export function Scrubber({ drop, thin = false, desk = false }: { drop?: number | null; thin?: boolean; /** In the bar of the big window: closer together. */ desk?: boolean }) {
   const position = usePlayer((st) => Math.floor(st.position));
   const duration = usePlayer((st) => st.duration);
   const [w, setW] = useState(1);
@@ -151,20 +152,20 @@ function Scrubber({ drop, thin = false }: { drop?: number | null; thin?: boolean
   const active = drag != null;
   return (
     <GestureDetector gesture={pan}>
-    <View collapsable={false} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={thin ? { paddingTop: 8, paddingBottom: 12 } : { marginTop: 14, paddingTop: 12 }} accessibilityRole="adjustable" accessibilityLabel={`Pozycja ${fmt(val)} z ${fmt(duration)}`}>
+    <View collapsable={false} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={thin ? { paddingTop: 8, paddingBottom: 12 } : desk ? { paddingTop: 4 } : { marginTop: 14, paddingTop: 12 }} accessibilityRole="adjustable" accessibilityLabel={`Pozycja ${fmt(val)} z ${fmt(duration)}`}>
       {thin && (
         <View style={{ height: 34, marginBottom: 18, alignItems: 'center', justifyContent: 'flex-end' }}>
           {active ? <Text style={{ color: '#fff', fontSize: 26, lineHeight: 32, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{fmt(val)}<Text style={{ color: 'rgba(255,255,255,.5)' }}> / {fmt(duration)}</Text></Text> : <BinaryTime drop={drop ?? null} />}
         </View>
       )}
-      <View style={{ height: thin ? (active ? 8 : 2) : active ? 12 : 6, borderRadius: active ? 6 : 3, backgroundColor: 'rgba(255,255,255,.22)', overflow: 'hidden', marginTop: active ? -3 : 0, marginBottom: active && thin ? -3 : 0 }}>
+      <View style={{ height: thin ? (active ? 8 : 2) : desk ? (active ? 8 : 4) : active ? 12 : 6, borderRadius: active ? 6 : 3, backgroundColor: 'rgba(255,255,255,.22)', overflow: 'hidden', marginTop: active ? (desk ? -2 : -3) : 0, marginBottom: active && thin ? -3 : active && desk ? -2 : 0 }}>
         {active
           ? <View style={{ height: '100%', width: `${(val / max) * 100}%`, backgroundColor: '#fff' }} />
           : <Animated.View style={{ height: '100%', width: w, backgroundColor: 'rgba(255,255,255,.85)', transform: [
               { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-w / 2, 0] }) }, { scaleX: progress }] }} />}
       </View>
       {!thin && !!drop && duration > 0 && <View style={{ position: 'absolute', top: 9, left: `${(drop / max) * 100}%`, width: 4, height: 12, marginLeft: -2, borderRadius: 2, backgroundColor: '#ffe08a', ...sh('#ffe08a', 1, 4) }} />}
-      {!thin && <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+      {!thin && <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: desk ? 3 : 6 }}>
         <Text style={{ color: active ? '#fff' : 'rgba(255,255,255,.55)', fontSize: 12, fontVariant: ['tabular-nums'] }}>{fmt(val)}</Text>
         <Text style={{ color: active ? '#fff' : 'rgba(255,255,255,.55)', fontSize: 12, fontVariant: ['tabular-nums'] }}>-{fmt(Math.max(0, duration - val))}</Text>
       </View>}
@@ -367,7 +368,8 @@ function Mood({ color }: { color: string }) {
   </>;
 }
 
-export function NowPlaying(props: { visible: boolean; onClose: () => void; onCar?: () => void }) {
+export type Panel = 'art' | 'lyrics' | 'queue' | 'fx';
+export function NowPlaying(props: { visible: boolean; start?: Panel; onClose: () => void; onCar?: () => void }) {
   // Closed player = nothing mounted, nothing re-rendering.
   const has = usePlayer((s) => !!s.queue[s.index]);
   return props.visible && has ? <OpenPlayer {...props} /> : null;
@@ -410,7 +412,7 @@ function useForeground() {
   return fg;
 }
 
-function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: () => void; onCar?: () => void }) {
+function OpenPlayer({ visible, start = 'art', onClose, onCar }: { visible: boolean; start?: Panel; onClose: () => void; onCar?: () => void }) {
   countRender('NowPlaying');
   // Everything but the position and download progress: those tick twice a second and would re-render
   // the whole player (on Android each such commit is a layout pass on the UI thread = dropped frames).
@@ -424,8 +426,11 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   const calm = useFx((f) => f.spanko); // Spanko: a black, still player
   const pal = usePalette(t?.artworkUrl);
   const ins = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  const [panel, setPanel] = useState<'art' | 'lyrics' | 'queue' | 'fx'>('art');
+  const { width, height, wide } = useArea();
+  const [panel, setPanel] = useState<Panel>(start);
+  // In a big window the panels stand beside the cover, which stays where it is; `front` is what fills the cover's place.
+  const beside = wide && panel !== 'art', front = beside ? 'art' : panel;
+  const sideW = Math.min(480, width - 560 - 72), blobW = Math.min(width, 1000);
   const [tools, setTools] = useState(false);
   const [art, setArt] = useState({ w: width - 48, h: 360 });
   const liked = useLiked(t?.id);
@@ -452,17 +457,17 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
       <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
         {isOff('blur') || !fg || chrome ? <View style={{ position: 'absolute', inset: 0, backgroundColor: '#000' }} /> : <FadingBackdrop uri={t?.artworkUrl} width={width} height={height} />}
         {!isOff('ambient') && !chrome && <>
-        <Blob color={c1} size={width * 1.3} style={{ top: height * .02, left: -width * .3 }} dur={18000} delay={0} />
-        <Blob color={c2} size={width * 1.3} style={{ top: height * .3, right: -width * .45 }} dur={23000} delay={600} />
-        <Blob color={c3} size={width * 1.3} style={{ bottom: -height * .08, left: -width * .05 }} dur={27000} delay={1200} />
+        <Blob color={c1} size={blobW * 1.3} style={{ top: height * .02, left: -width * .3 }} dur={18000} delay={0} />
+        <Blob color={c2} size={blobW * 1.3} style={{ top: height * .3, right: -width * .45 }} dur={23000} delay={600} />
+        <Blob color={c3} size={blobW * 1.3} style={{ bottom: -height * .08, left: -width * .05 }} dur={27000} delay={1200} />
         </>}
         {!calm && !chrome && <Mood color={c1} />}
         {fg && !calm && !chrome && <Grain width={width} height={height} />}
-        {t && fg && chrome && <LiveChrome beatInfo={beatInfo} who={who!} playing={s.playing} beat={s.beat} color={accent} dim={only ? 2 : panel === 'lyrics' || panel === 'queue' ? .42 : 1} width={width} height={height} />}
+        {t && fg && chrome && <LiveChrome beatInfo={beatInfo} who={who!} playing={s.playing} beat={s.beat} color={accent} dim={only ? 2 : front === 'lyrics' || front === 'queue' ? .42 : 1} width={width} height={height} />}
         {t && fg && !chrome && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
-        {panel === 'fx' && !calm && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,.6)' }} />}
+        {front === 'fx' && !calm && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,.6)' }} />}
         {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
-        <Away on={only} style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
+        <Away on={only} style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center', left: beside ? -(sideW + 24) / 2 : 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: .7, height: 46, justifyContent: 'center', paddingBottom: 5 }}><RouteButton size={30} tint="rgba(255,255,255,.62)" /></View>
             <ConsoleKey d={D.song} label="Utwór" on={s.mode === 'audio'} onPress={() => {
@@ -478,11 +483,11 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
             <>
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
                 {/* The clip stays mounted (hidden, paused) under the queue and lyrics: unmounting would swap the clip's audio back to the song's. */}
-                {s.mode === 'video' && <View style={{ flex: 1, display: panel === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} isVideo={t.kind === 'video'} isSong={t.kind === 'song'} artwork={t.artworkUrl} visible={panel === 'art'} art={<View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>} /></View>}
-                {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} resident={chrome} drop={drop} onClean={() => setClean(true)} /></FadeIn>}
-                {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><FxPanel accent={accent} /></FadeIn>}
-                {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
-                {panel === 'queue' && (
+                {s.mode === 'video' && <View style={{ flex: 1, display: front === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} isVideo={t.kind === 'video'} isSong={t.kind === 'song'} artwork={t.artworkUrl} visible={front === 'art'} art={<View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>} /></View>}
+                {front === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} resident={chrome} drop={drop} onClean={() => setClean(true)} /></FadeIn>}
+                {front === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><FxPanel accent={accent} /></FadeIn>}
+                {front === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
+                {front === 'queue' && (
                   <FadeIn style={{ flex: 1 }}><QueueList queue={s.queue} index={s.index} radio={s.radio} width={width} fixed={live} header={live ? <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800', paddingHorizontal: 24, minHeight: 48, textAlignVertical: 'center', paddingTop: 10 }}>Zaraz w radiu</Text> : <QueueHeader />} /></FadeIn>
                 )}
               </View>
@@ -569,6 +574,14 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
             </>
           )}
         </Away>
+        {beside && t && !only && (
+          <View key={panel} style={{ position: 'absolute', top: ins.top + 16, bottom: ins.bottom + 24, width: sideW, left: (width + 560 - sideW - 24) / 2 + 24, borderRadius: 22, overflow: 'hidden', backgroundColor: 'rgba(10,10,14,.5)', borderWidth: .5, borderColor: 'rgba(255,255,255,.1)', paddingVertical: 8 }}>
+            {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 20 }}><FxPanel accent={accent} /></FadeIn>}
+            {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 20 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
+            {panel === 'queue' && <FadeIn style={{ flex: 1 }}><QueueList queue={s.queue} index={s.index} radio={s.radio} width={sideW} fixed={live} header={live ? <View /> : <QueueHeader />} /></FadeIn>}
+          </View>
+        )}
+        {wide && !only && <CloseKey top={ins.top + 12} />}
         {only && <CleanScreen title={t!.title} drop={drop} bottom={ins.bottom} live={live} onLeave={() => setClean(false)} />}
       </View>
      </OnTop>
@@ -584,6 +597,15 @@ function LiveScene({ beatInfo, ...p }: Omit<React.ComponentProps<typeof Scene>, 
   const motion = usePlayer((st) => (st.beat ? motionAt(beatInfo, st.position) : 1));
   const speed = useFx((f) => speedOf(f.slow)); // the scene goes with the music: slowed rain, slowed rings
   return <Scene {...p} motion={motion * speed * speed} />;
+}
+/** In a big window there is no finger to swipe the player away with. */
+function CloseKey({ top }: { top: number }) {
+  const close = useCardClose();
+  return (
+    <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Zamknij odtwarzacz" style={({ pressed }) => ({ position: 'absolute', top: Math.max(top, 40), left: 20, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,.1)', opacity: pressed ? .6 : 1 })}>
+      <ChevronDown color="#fff" size={24} />
+    </Pressable>
+  );
 }
 /** Everything but the background, faded out and untouchable while the screen is clean. */
 function Away({ on, style, children }: { on: boolean; style: React.ComponentProps<typeof View>['style']; children: React.ReactNode }) {
@@ -605,15 +627,17 @@ function CleanScreen({ title, drop, bottom, live, onLeave }: { title: string; dr
   });
   const leave = useTapGesture({ disableReanimated: true, numberOfTaps: 1, maxDuration: 250, onActivate: () => { tap(); onLeave(); } });
   const both = useCompetingGestures(swipe, leave);
-  // From its place over the clock up to the figure's chin, which at the hardest hit comes down to .66 of the screen (seen on a phone).
-  const [way, setWay] = useState(0), pad = Math.max(bottom, 10);
+  // From its place over the clock up to the figure's chin at the hardest hit (.66 of a phone's screen; the figure's size follows
+  // the shorter side, see MAIN in chromeShader.ts).
+  const [way, setWay] = useState(0), pad = Math.max(bottom, 10), { width, height: tall } = useWindowDimensions();
+  const edge = Math.max(24, (width - 560) / 2), chin = tall * .46 + Math.min(width, tall * .72) * .445;
   return (
     <FadeIn style={{ position: 'absolute', inset: 0 }}>
       <GestureDetector gesture={both}>
         <View collapsable={false} accessibilityRole="button" accessibilityLabel="Wróć do odtwarzacza" style={{ flex: 1 }} />
       </GestureDetector>
-      <View pointerEvents="box-none" onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setWay(Math.max(0, y - (y + height + pad) * .665 - 4)); }} style={{ position: 'absolute', left: 24, right: 24, bottom: pad }}>
-        <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(0,0,0,.72)']} style={{ position: 'absolute', left: -24, right: -24, top: -70, bottom: -pad }} />
+      <View pointerEvents="box-none" onLayout={(e) => { setWay(Math.max(0, e.nativeEvent.layout.y - chin - 4)); }} style={{ position: 'absolute', left: edge, right: edge, bottom: pad }}>
+        <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(0,0,0,.72)']} style={{ position: 'absolute', left: -edge, right: -edge, top: -70, bottom: -pad }} />
         <View pointerEvents="none"><Riding way={way}><ResidentTitle title={title} drop={drop} /></Riding></View>
         <Scrubber thin drop={drop} />
       </View>

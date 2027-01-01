@@ -20,6 +20,7 @@ import { DiscoverySheet } from './Discovery';
 import { SwipeDown } from './gestures';
 import { promptText } from './dialogs';
 import { C, fmt } from './theme';
+import { useArea } from './wide';
 
 type Req = { kind: 'menu' | 'add' | 'discovery'; t: Track; fromPlayer?: boolean; inList?: { id: string; index: number } };
 const subs = new Set<(r: Req) => void>();
@@ -33,10 +34,11 @@ const Ico = ({ d, color = '#fff', size = 23 }: { d: string; color?: string; size
 );
 
 export function Sheet({ visible, onClose, children, c1 = '#555' }: { visible: boolean; onClose: () => void; children: React.ReactNode; c1?: string }) {
+  const { wide, width } = useArea(), edge = wide ? (width - 560) / 2 : 0;
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.55)' }} onPress={onClose} accessibilityLabel="Zamknij" />
-      <SwipeDown capture slide onClose={onClose} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flex: 0, maxHeight: '86%' }}>
+      <SwipeDown capture slide onClose={onClose} style={{ position: 'absolute', left: edge, right: edge, bottom: 0, flex: 0, maxHeight: '86%' }}>
         <LinearGradient colors={[`${c1}22`, '#141418']} locations={[0, .7]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
           style={{ backgroundColor: '#17171c', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderBottomWidth: 0, borderColor: 'rgba(255,255,255,.1)', paddingTop: 10, paddingHorizontal: 20, paddingBottom: 34 }}>
           <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.35)', marginBottom: 8 }} />

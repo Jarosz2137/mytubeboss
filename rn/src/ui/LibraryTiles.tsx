@@ -3,7 +3,8 @@
 // Motion is transform/opacity only, on the native driver.
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Pressable, Text, View } from 'react-native';
+import { useArea } from './wide';
 import Svg, { Path } from 'react-native-svg';
 
 import { useDownloads } from '../store/downloads';
@@ -15,10 +16,11 @@ import { C, sh } from './theme';
 type TileProps = { title: string; sub: string; icon: React.ReactNode; colors?: string[]; dashed?: boolean; wide?: boolean; onPress: () => void; big?: boolean; children?: React.ReactNode };
 
 function Tile({ title, sub, icon, colors, dashed, wide, onPress, big, children }: TileProps) {
+  const { wide: room } = useArea();
   const scale = useRef(new Animated.Value(1)).current;
   const press = (v: number) => Animated.spring(scale, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 8 }).start();
   return (
-    <Animated.View style={{ width: wide ? '100%' : '48.3%', transform: [{ scale }], ...sh('#000', .7, 15, 14) }}>
+    <Animated.View style={{ width: wide ? '100%' : room ? 190 : '48.3%', flexGrow: room ? 1 : 0, transform: [{ scale }], ...sh('#000', .7, 15, 14) }}>
       <Pressable onPress={onPress} onPressIn={() => press(.96)} onPressOut={() => press(1)} accessibilityRole="button" accessibilityLabel={`${title}, ${sub}`}
         style={{ minHeight: big ? 132 : 112, borderRadius: 22, overflow: 'hidden', borderWidth: .5, borderColor: dashed ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.1)', borderStyle: dashed ? 'dashed' : 'solid', backgroundColor: 'rgba(255,255,255,.06)', justifyContent: 'flex-end', paddingVertical: 14, paddingHorizontal: 16 }}>
         {colors && <LinearGradient colors={colors as [string, string, ...string[]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 }} />}
@@ -77,7 +79,7 @@ export function LibraryTiles({ signedIn, onLiked, onDownloads, onImport, onNew, 
 }) {
   useProf();
   const moving = active && !isOff('anim');
-  const { width } = useWindowDimensions();
+  const { area: width } = useArea();
   const lists = useLocalLists();
   const dl = useDownloads();
   return (

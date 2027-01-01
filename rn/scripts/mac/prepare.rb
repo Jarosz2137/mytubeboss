@@ -47,6 +47,31 @@ edit('ios/Dripring/SceneDelegate.swift') do |s|
 end
 edit('ios/Dripring/AppDelegate.swift') do |s|
   swap(s, "    let delegate = ReactNativeDelegate()\n", "#if targetEnvironment(macCatalyst)\n    _ = MacWindow.watch\n#endif\n    let delegate = ReactNativeDelegate()\n")
+    .sub("  var window: UIWindow?\n") { "  var window: UIWindow?\n\n" + <<~SWIFT + "\n" }
+      #if targetEnvironment(macCatalyst)
+      // The menu and the keys. What was pressed goes to the app as an address (src/ui/keys.ts).
+      override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .main else { return }
+        func item(_ title: String, _ name: String, _ key: String, _ mods: UIKeyModifierFlags = .command) -> UIKeyCommand {
+          UIKeyCommand(title: title, action: #selector(dripKey(_:)), input: key, modifierFlags: mods, propertyList: name)
+        }
+        func group(_ items: [UIMenuElement]) -> UIMenu { UIMenu(title: "", options: .displayInline, children: items) }
+        builder.remove(menu: .format)
+        builder.insertSibling(UIMenu(title: "Odtwarzanie", children: [
+          group([item("Odtwórz / pauza", "space", " ", []), item("Następny utwór", "next", UIKeyCommand.inputRightArrow), item("Poprzedni utwór", "previous", UIKeyCommand.inputLeftArrow)]),
+          group([item("10 sekund do przodu", "forward", UIKeyCommand.inputRightArrow, [.command, .shift]), item("10 sekund do tyłu", "back", UIKeyCommand.inputLeftArrow, [.command, .shift])]),
+          group([item("Odtwarzacz", "player", "p"), item("Tekst", "lyrics", "l"), item("Kolejka", "queue", "k"), item("Beat", "beat", "b")]),
+        ]), afterMenu: .edit)
+        builder.insertChild(group([item("Główna", "home", "1"), item("Szukaj", "search", "2"), item("Biblioteka", "library", "3"), item("Wstecz", "escape", UIKeyCommand.inputEscape, [])]), atStartOfMenu: .view)
+        builder.insertSibling(group([item("Ustawienia…", "settings", ",")]), afterMenu: .about)
+      }
+      @objc func dripKey(_ command: UICommand) {
+        guard let name = command.propertyList as? String else { return }
+        NotificationCenter.default.post(name: Notification.Name("RCTOpenURLNotification"), object: nil, userInfo: ["url": "dripring://mac/\\(name)"])
+      }
+      #endif
+    SWIFT
 end
 
 # A sandbox of its own: without it the app's files would land loose in the person's Documents folder.

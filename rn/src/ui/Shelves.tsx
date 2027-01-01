@@ -1,7 +1,7 @@
 // Boss home shelves: quick picks (glass pages of 4 + "Odtwórz"), listen again (2-row tile grid)
 // and the cover-flow shelf (cards tilt and fade toward the edges while scrolling).
 import { useMemo, useRef } from 'react';
-import { Animated, Dimensions, FlatList, Pressable, Text, View } from 'react-native';
+import { Animated, FlatList, Pressable, Text, View } from 'react-native';
 import { Marquee, MarqueeGroup } from './Marquee';
 
 import * as player from '../player/player';
@@ -11,9 +11,8 @@ import { Cover, SectionTitle, TrackRow, st } from './bits';
 import { PlayIcon } from './icons';
 import { openItem } from './open';
 import { C, sh } from './theme';
+import { useArea } from './wide';
 
-const W = Dimensions.get('window').width;
-const PAGE_W = Math.round(W * .86);
 const playable = (t: Track) => !t.kind || t.kind === 'song' || t.kind === 'video';
 
 export function PlayChip({ onPress }: { onPress: () => void }) {
@@ -26,6 +25,7 @@ export function PlayChip({ onPress }: { onPress: () => void }) {
 
 export function QuickPicks({ s, c1, c2 }: { s: Section; c1?: string; c2?: string }) {
   const tracks = s.items.filter(playable);
+  const PAGE_W = Math.min(430, Math.round(useArea().area * .86));
   const pages: Track[][] = [];
   for (let i = 0; i < tracks.length; i += 4) pages.push(tracks.slice(i, i + 4));
   return (
@@ -73,7 +73,7 @@ export function ListenAgain({ s, c1, c2 }: { s: Section; c1?: string; c2?: strin
 
 const CARD = 150, GAP = 14;
 export function CoverFlow({ s, c1, c2 }: { s: Section; c1?: string; c2?: string }) {
-  const x = useRef(new Animated.Value(0)).current;
+  const x = useRef(new Animated.Value(0)).current, W = useArea().area;
   return (
     <View>
       {!!s.title && <SectionTitle c1={c1} c2={c2}>{s.title}</SectionTitle>}

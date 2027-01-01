@@ -3,7 +3,8 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Pressable, Text, View } from 'react-native';
+import { useArea } from '../wide';
 
 import { engine } from '../../engine/engine';
 import * as player from '../../player/player';
@@ -37,7 +38,7 @@ export function Artist({ id }: { id: string }) {
     if (tab === 1 && !songs) engine.call<any[]>('artistSongs', id).then((r) => setSongs((r || []).map(toTrack))).catch((e) => setSubErr(e?.message || String(e)));
     if ((tab === 2 || tab === 3) && !rel) engine.call<any[]>('artistReleases', id).then((r) => setRel((r || []).map((x) => ({ ...toTrack(x), kind: 'album' as const, artist: x.subtitle || '', single: !!x.single })))).catch((e) => setSubErr(e?.message || String(e)));
   }, [tab, id, retry]);
-  const { height, width } = useWindowDimensions();
+  const { height, area: width } = useArea();
   const y = useRef(new Animated.Value(0)).current;
   const load = async () => {
     setErr('');

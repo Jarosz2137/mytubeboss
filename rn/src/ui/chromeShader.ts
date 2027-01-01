@@ -114,7 +114,7 @@ float3 figure(float3 col, float2 p, float2 s, float px) {
 `;
 const MAIN = `
 half4 main(float2 xy) {
-  float px = 1.7 / size.x;
+  float px = 1.7 / min(size.x, size.y * 0.72);
   float clean = clamp(dim - 1.0, 0.0, 1.0);
   float2 p = (xy - size * float2(0.5, mix(0.36, 0.46, clean))) * px;
   float v = xy.y / size.y;
