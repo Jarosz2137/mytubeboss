@@ -19,18 +19,19 @@ export function hornsStep(s: Horns, L: number[], env: number, dt: number) {
   }
   const loud = (L[0] + L[1]) / 2;
   s.peak = Math.max(loud, .3, s.peak * Math.pow(.9, dt));
-  // The bass itself: its level, its second octave and the strike. A quiet bass line still gives short spikes.
-  const size = .3 + .7 * Math.min(1, loud / s.peak);
-  const bass = Math.pow(Math.min(1, c[8] * .8 + (c[0] + c[1]) / 2 * .35), 1.15);
+  // Two things on top of each other: a body that stands as long as there is bass (only hits looked as if there was hardly
+  // any), and the hit, which takes the rest of the way up to the full length.
+  const full = Math.min(1, loud / s.peak), body = .33 * Math.pow(full, 1.4), size = .45 + .55 * full;
+  const bass = Math.pow(Math.min(1, c[8] * .95 + (c[0] + c[1]) / 2 * .4), .8);
   s.hit = bass * size;
   //            top   up    front  middle  side  low
   const own = [c[0], c[3], c[4], c[5], c[1], c[2]], part = [.1, .35, .4, .45, .3, .35];
   for (let i = 0; i < 6; i++) {
-    const to = size * (bass * (1 - part[i]) + own[i] * part[i]);
+    const to = body + (1 - body) * size * Math.min(1, 1.15 * (bass * (1 - part[i]) + own[i] * part[i]));
     // A spring: shoots out, swings a little past and comes back softer.
     let left = dt;
     while (left > 0) {
-      const d = Math.min(.006, left), w = to > s.x[i] ? 42 : 17;
+      const d = Math.min(.006, left), w = to > s.x[i] ? 52 : 13;
       left -= d;
       s.v[i] += ((to - s.x[i]) * w * w - s.v[i] * 2 * (to > s.x[i] ? .62 : .75) * w) * d;
       s.x[i] = Math.max(0, Math.min(1.15, s.x[i] + s.v[i] * d));

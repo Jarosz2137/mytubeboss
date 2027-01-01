@@ -46,6 +46,6 @@ export function firstFrom(at: Float32Array, t: number) {
 /** The strike at time `t`: jumps to the power of the last hit and dies away. However distorted the bass, this one moves. */
 export function strikeAt(h: Thuds, t: number) {
   let top = 0;
-  for (let i = firstFrom(h.at, t + .0001) - 1, k = 0; i >= 0 && k < 3; i--, k++) top = Math.max(top, h.power[i] * Math.exp(-(t - h.at[i]) * 8.5));
+  for (let i = firstFrom(h.at, t + .0001) - 1, k = 0; i >= 0 && k < 3; i--, k++) top = Math.max(top, h.power[i] * Math.exp(-(t - h.at[i]) * 6));
   return top;
 }
