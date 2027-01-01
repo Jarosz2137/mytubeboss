@@ -4,12 +4,13 @@ import { Canvas, FilterMode, MipmapMode, Skia, TileMode } from '@shopify/react-n
 import { useEffect, useMemo } from 'react';
 import { useSharedValue } from 'react-native-reanimated';
 
+import { hornsNew, hornsStep, type Horns } from '../lib/horns';
 import type { Resident } from '../lib/resident';
 import { record } from '../store/log';
 import { useQuality } from '../store/quality';
 import { CHROME_BALL, CHROME_MASK, chromeWith } from './chromeShader';
 import { show, useDirectCanvas } from './directPicture';
-import { levelsSV as lv, useKick } from './kick';
+import { levelsSV as lv, strikeSV, useKick } from './kick';
 import { skiaStats, visualFrameMs } from './skiaStats';
 import { useVisualFrames } from './useVisualFrames';
 
@@ -34,16 +35,16 @@ function lookWorks(look: string) {
 }
 
 const tint3 = (hex: string) => { const n = parseInt(hex.replace('#', '').slice(0, 6), 16); return Number.isFinite(n) ? [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] : [1, 1, 1]; };
-type St = { t: number; kick: number; age: number[]; power: number[]; next: number; armed: boolean; idle: number; dim: number; rage: number; peak: number; drawn: boolean };
+type St = { t: number; kick: number; age: number[]; power: number[]; next: number; armed: boolean; idle: number; dim: number; rage: number; horns: Horns; drawn: boolean };
 
 export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, width, height }: { who: Resident; playing: boolean; beat: boolean; drop: boolean; motion?: number; color: string; dim: number; width: number; height: number }) {
   // Points of the surface, not pixels of the screen: soft metal looks the same drawn smaller.
   const level = useQuality().effective, K = level === 'low' ? 3 : 2;
-  const look = useMemo(() => (who.look && level !== 'low' && lookWorks(who.look) ? { key: `${who.name}:${who.look.length}`, code: chromeWith(who.look) } : null), [who, level]);
+  const look = useMemo(() => (who.look && level !== 'low' && lookWorks(who.look) ? { key: `${who.name}:${who.look.length}`, code: chromeWith(who.look), horns: who.look.includes('hornsA') } : null), [who, level]);
   const w = Math.ceil(width / K), h = Math.ceil(height / K);
   const { ref, id: view } = useDirectCanvas('chrome');
   const mask = useMemo(() => (who.image && who.spikes && who.reach ? { key: `${who.name}:${who.image.length}`, data: who.image, numbers: [...who.spikes.flat(), ...who.reach.flat()] } : null), [who]);
-  const st = useSharedValue<St>({ t: 20, kick: 0, age: [9, 9, 9, 9], power: [0, 0, 0, 0], next: 0, armed: true, idle: 0, dim, rage: 0, peak: .6, drawn: false });
+  const st = useSharedValue<St>({ t: 20, kick: 0, age: [9, 9, 9, 9], power: [0, 0, 0, 0], next: 0, armed: true, idle: 0, dim, rage: 0, horns: hornsNew(), drawn: false });
   const playSV = useSharedValue(playing), beatSV = useSharedValue(beat), dimSV = useSharedValue(dim), motionSV = useSharedValue(motion), tint = useSharedValue(tint3(color));
   useEffect(() => { playSV.value = playing; beatSV.value = beat; motionSV.value = motion; dimSV.value = dim; }, [playing, beat, motion, dim]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { tint.value = tint3(color); st.modify((s) => { 'worklet'; s.drawn = false; return s; }); }, [color]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -64,18 +65,17 @@ export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, 
       'worklet';
       const play = playSV.value;
       if (!play && s.drawn && s.kick < .01 && Math.abs(s.dim - dimSV.value) < .01) return s;
-      const L = lv.value, bass = reactive ? (L[0] + L[1]) / 2 : 0;
+      const H = s.horns;
       if (play) s.t += dt * motionSV.value;
       s.dim += (dimSV.value - s.dim) * Math.min(1, dt * 8);
-      // Length = how much bass there is now against the loudest of the last seconds, so a quiet bass line gives short
-      // spikes and a slam the longest. Out in two frames, back in about a third of a second.
-      s.peak = Math.max(bass, .3, s.peak * Math.pow(.9, dt));
-      const want = Math.pow(bass / s.peak, 1.6);
-      s.kick += (want - s.kick) * (want > s.kick ? Math.min(1, dt * 38) : Math.min(1, dt * 7));
+      if (reactive) { hornsStep(H, lv.value, strikeSV.value, dt); s.kick += (H.hit - s.kick) * Math.min(1, dt * (H.hit > s.kick ? 38 : 9)); }
+      else s.kick *= Math.exp(-dt * 7);
+      const bass = reactive ? H.hit : 0;
       if (!reactive && play) { s.kick = Math.max(s.kick, .16 + .14 * Math.sin(s.t * .9)); s.idle += dt; }
       const burn = dropSV.value && play ? 1 : 0;
       s.rage += (burn - s.rage) * Math.min(1, dt * (burn ? 14 : 2.5));
       if (!reactive && play) s.kick = Math.max(s.kick, s.rage * (.6 + .3 * Math.sin(s.t * 9))); // no Beat: the crown still grows at the drop
+      if (!reactive) for (let i = 0; i < 6; i++) { H.v[i] = 0; H.x[i] = s.kick; }
       const hit = (reactive && s.armed && bass > .5) || (!reactive && play && s.idle > 5);
       if (hit) { s.age[s.next] = 0; s.power[s.next] = reactive ? bass : .5; s.next = (s.next + 1) % 4; s.armed = false; s.idle = 0; }
       if (bass < .3) s.armed = true;
@@ -96,7 +96,7 @@ export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, 
       const own = !solid && mask && c.child;
       if (solid) { /* made above */ } else if (own) { if (!c.mask) c.mask = Skia.RuntimeEffect.Make(CHROME_MASK); } else if (!c.ball) c.ball = Skia.RuntimeEffect.Make(CHROME_BALL);
       const u = [w, h, s.t, s.kick, ...s.age, ...s.power, ...tint.value, s.dim];
-      const shader = solid ? c.look.makeShader([...u, s.rage]) : own ? c.mask.makeShaderWithChildren([...u, c.img.width() / 2, c.img.height(), s.rage, ...mask.numbers], [c.child]) : c.ball.makeShader(u);
+      const shader = solid ? c.look.makeShader(look.horns ? [...u, s.rage, ...H.x] : [...u, s.rage]) : own ? c.mask.makeShaderWithChildren([...u, c.img.width() / 2, c.img.height(), s.rage, ...mask.numbers], [c.child]) : c.ball.makeShader(u);
       const rec = Skia.PictureRecorder(), canvas = rec.beginRecording(Skia.XYWHRect(0, 0, w, h)), p = Skia.Paint();
       p.setShader(shader);
       canvas.drawRect(Skia.XYWHRect(0, 0, w, h), p);

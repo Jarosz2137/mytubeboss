@@ -1,0 +1,39 @@
+// How long each spike of a resident's figure is. Loudness alone stood still at the top on a distorted record, where the
+// bass is at its loudest all the time and moves by a few per cent. Here every band is stretched between its own low and
+// high of the last second or so, so what counts is the hit, however thick the wall of sound it sits in. All spikes go
+// with the bass; each also has a part of the sound of its own, so they do not move as one.
+export type Horns = { lo: number[]; hi: number[]; x: number[]; v: number[]; peak: number; hit: number };
+export const hornsNew = (): Horns => { 'worklet'; return { lo: [0, 0, 0, 0, 0, 0, 0, 0, 0], hi: [0, 0, 0, 0, 0, 0, 0, 0, 0], x: [0, 0, 0, 0, 0, 0], v: [0, 0, 0, 0, 0, 0], peak: .5, hit: 0 }; };
+
+/** `L`: 8 bands now, 0..1; `env`: the strike of the last bass hit dying away, 0..1. Changes `s`; `s.x` are the six lengths (0..~1.15). */
+export function hornsStep(s: Horns, L: number[], env: number, dt: number) {
+  'worklet';
+  const c = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let b = 0; b < 9; b++) {
+    const v = b < 8 ? L[b] : env;
+    s.lo[b] += (v - s.lo[b]) * Math.min(1, dt / (v < s.lo[b] ? .05 : 1.1));
+    s.hi[b] += (v - s.hi[b]) * Math.min(1, dt / (v > s.hi[b] ? .02 : 1.3));
+    // Under this range it is only the grain of the sound, not a hit: not blown up to full length.
+    const range = Math.max(s.hi[b] - s.lo[b], b < 8 ? .09 : .22);
+    c[b] = Math.max(0, Math.min(1, (v - s.lo[b]) / range));
+  }
+  const loud = (L[0] + L[1]) / 2;
+  s.peak = Math.max(loud, .3, s.peak * Math.pow(.9, dt));
+  // The bass itself: its level, its second octave and the strike. A quiet bass line still gives short spikes.
+  const size = .3 + .7 * Math.min(1, loud / s.peak);
+  const bass = Math.pow(Math.min(1, c[8] * .8 + (c[0] + c[1]) / 2 * .35), 1.15);
+  s.hit = bass * size;
+  //            top   up    front  middle  side  low
+  const own = [c[0], c[3], c[4], c[5], c[1], c[2]], part = [.1, .35, .4, .45, .3, .35];
+  for (let i = 0; i < 6; i++) {
+    const to = size * (bass * (1 - part[i]) + own[i] * part[i]);
+    // A spring: shoots out, swings a little past and comes back softer.
+    let left = dt;
+    while (left > 0) {
+      const d = Math.min(.006, left), w = to > s.x[i] ? 42 : 17;
+      left -= d;
+      s.v[i] += ((to - s.x[i]) * w * w - s.v[i] * 2 * (to > s.x[i] ? .62 : .75) * w) * d;
+      s.x[i] = Math.max(0, Math.min(1.15, s.x[i] + s.v[i] * d));
+    }
+  }
+}
