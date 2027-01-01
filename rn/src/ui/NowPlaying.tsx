@@ -463,7 +463,7 @@ function OpenPlayer({ visible, start = 'art', onClose, onCar }: { visible: boole
         </>}
         {!calm && !chrome && <Mood color={c1} />}
         {fg && !calm && !chrome && <Grain width={width} height={height} />}
-        {t && fg && chrome && <LiveChrome beatInfo={beatInfo} who={who!} playing={s.playing} beat={s.beat} color={accent} dim={only ? 2 : front === 'lyrics' || front === 'queue' ? .42 : 1} width={width} height={height} />}
+        {t && fg && chrome && <LiveChrome title={t.title} beatInfo={beatInfo} who={who!} playing={s.playing} beat={s.beat} color={accent} dim={only ? 2 : front === 'lyrics' || front === 'queue' ? .42 : 1} width={width} height={height} />}
         {t && fg && !chrome && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         {front === 'fx' && !calm && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,.6)' }} />}
         {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
