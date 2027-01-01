@@ -92,7 +92,7 @@ jobs:
           for s in search library settings; do open "dripring://mac/$s" || true; sleep 6; screencapture -x "$RUNNER_TEMP/out/2-$s.png" || true; done
           open "dripring://mac/home"; open "dripring://mac/radio"; sleep 45; screencapture -x "$RUNNER_TEMP/out/3-playing.png" || true
           open "dripring://mac/beat"; open "dripring://mac/player"; sleep 12; screencapture -x "$RUNNER_TEMP/out/4-player.png" || true
-          open "dripring://mac/queue"; sleep 6; screencapture -x "$RUNNER_TEMP/out/5-queue.png" || true
+          open "dripring://mac/escape"; sleep 2; osascript -e "tell application \"Finder\" to activate" ; open "dripring://mac/queue"; sleep 8; screencapture -x "$RUNNER_TEMP/out/5-queue.png" || true
           ps -o %cpu,rss,command -p "$(pgrep -x Dripring)" > "$RUNNER_TEMP/out/load.txt" 2>&1 || true
           pgrep -l Dripring > "$RUNNER_TEMP/out/alive.txt" || echo "NOT RUNNING" > "$RUNNER_TEMP/out/alive.txt"
           log show --last 3m --style compact --predicate 'process == "Dripring"' 2>/dev/null | grep -iE "error|fault|javascript|\[" | tail -300 > "$RUNNER_TEMP/out/app.log" || true

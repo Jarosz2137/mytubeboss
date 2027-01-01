@@ -8,7 +8,7 @@ import { loadLyrics, lyricsOf, type Ly } from '../store/lyrics';
 import { Loading } from './bits';
 
 
-export function Lyrics({ t, position, accent }: { t: Track; position: number; accent: string }) {
+export function Lyrics({ t, position, accent, onNone }: { t: Track; position: number; accent: string; /** there are no lyrics for this song */ onNone?: (id: string) => void }) {
   const [ly, setLy] = useState<Ly | undefined>(lyricsOf(t.id));
   const box = useRef<any>(null);
   const ys = useRef<number[]>([]);
@@ -20,6 +20,7 @@ export function Lyrics({ t, position, accent }: { t: Track; position: number; ac
     loadLyrics(t).then((r) => { if (live) setLy(r); }).catch(() => live && setLy(null));
     return () => { live = false; };
   }, [t.id]);
+  useEffect(() => { if (ly === null && lyricsOf(t.id) === null) onNone?.(t.id); }, [ly, t.id]); // eslint-disable-line react-hooks/exhaustive-deps
   let cur = -1;
   if (ly?.synced) for (let i = 0; i < ly.lines.length; i++) { if ((ly.lines[i].t ?? 0) <= position + .25) cur = i; else break; }
   useEffect(() => { if (cur >= 0 && ys.current[cur] != null) box.current?.scrollTo({ y: Math.max(0, ys.current[cur] - h * .38), animated: true }); }, [cur, h]);
