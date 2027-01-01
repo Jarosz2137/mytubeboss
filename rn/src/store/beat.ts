@@ -7,6 +7,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { b64ToBytes } from '../engine/base64';
 import { engine } from '../engine/engine';
 import * as player from '../player/player';
+import { dropOf } from '../lib/drop';
 import { saidIn, slowedIn } from '../lib/genres';
 import { tempoChanges, tempoOf } from '../lib/tempo';
 import { jsonFile } from './jsonFile';
@@ -56,7 +57,7 @@ export async function analyse(id: string) {
 }
 /** The tempo is found from the whole song (lib/tempo.ts); the native counter, which hears only the bass of 32 s, stays
  *  for songs where that finds nothing. It gave up often and took 140 for 111 and 155 for 77. `asked`: which version. */
-const ASKED = 3;
+const ASKED = 4; // 4: the drop is found here too (lib/drop.ts)
 const isFast = (id: string) => { const t = player.getState().queue.find((x) => x.id === id)?.title; return (t && ['inicjald', 'hardbass', 'dnb'].includes(saidIn(t) || '')) || store.get()[id]?.fast || undefined; };
 const isSlowed = (id: string) => slowedIn(player.getState().queue.find((t) => t.id === id)?.title || '') || store.get()[id]?.slowed || undefined;
 function withTempo(b: BeatInfo, c: Curves | null): BeatInfo {
@@ -65,7 +66,7 @@ function withTempo(b: BeatInfo, c: Curves | null): BeatInfo {
   let bpm = tempoOf(c, b) || b.bpm;
   // Two tempos over one song can add up to a third that is in neither.
   if (parts && !(bpm && parts.some((p) => Math.abs(p / bpm! - 1) < .03))) bpm = parts[0];
-  return { ...b, bpm: b.mine || bpm, parts, asked: ASKED };
+  return { ...b, bpm: b.mine || bpm, parts, drop: dropOf(c) ?? b.drop, asked: ASKED };
 }
 /** The tempo corrected by hand: twice, half or tapped. */
 export function setTempo(id: string, bpm: number, tapped = false) {
