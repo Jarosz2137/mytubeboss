@@ -9,12 +9,14 @@ export const hornsNew = (): Horns => { 'worklet'; return { lo: [0, 0, 0, 0, 0, 0
 export function hornsStep(s: Horns, L: number[], env: number, dt: number) {
   'worklet';
   const c = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  // In a loud part the yardstick is forgotten quicker: after a big blow the next lesser ones were measured against it.
+  const rush = Math.max(0, Math.min(1, (s.peak - .25) / .25));
   for (let b = 0; b < 9; b++) {
     const v = b < 8 ? L[b] : env;
-    s.lo[b] += (v - s.lo[b]) * Math.min(1, dt / (v < s.lo[b] ? .05 : 1.1));
-    s.hi[b] += (v - s.hi[b]) * Math.min(1, dt / (v > s.hi[b] ? .02 : 1.3));
+    s.lo[b] += (v - s.lo[b]) * Math.min(1, dt / (v < s.lo[b] ? .05 : 1.1 - .6 * rush));
+    s.hi[b] += (v - s.hi[b]) * Math.min(1, dt / (v > s.hi[b] ? .02 : 1.3 - .9 * rush));
     // Under this range it is only the grain of the sound, not a hit: not blown up to full length.
-    const range = Math.max(s.hi[b] - s.lo[b], b < 8 ? .09 : .22);
+    const range = Math.max(s.hi[b] - s.lo[b], b < 8 ? .09 - .04 * rush : .22);
     c[b] = Math.max(0, Math.min(1, (v - s.lo[b]) / range));
   }
   // How big the movement may be. The bands are scaled to the loudest moments of the whole song, so this tells a calm
@@ -37,7 +39,7 @@ export function hornsStep(s: Horns, L: number[], env: number, dt: number) {
     // A spring: shoots out, swings a little past and comes back softer.
     let left = dt;
     while (left > 0) {
-      const d = Math.min(.006, left), w = to > s.x[i] ? 52 : 13;
+      const d = Math.min(.006, left), w = to > s.x[i] ? 52 : 13 + 7 * rush; // and falls in time for the next one
       left -= d;
       s.v[i] += ((to - s.x[i]) * w * w - s.v[i] * 2 * (to > s.x[i] ? .62 : .75) * w) * d;
       s.x[i] = Math.max(0, Math.min(1.15, s.x[i] + s.v[i] * d));

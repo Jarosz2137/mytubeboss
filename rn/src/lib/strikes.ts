@@ -5,6 +5,7 @@
 const HZ = 50;
 type Song = { env: Uint8Array; bands: Uint8Array[] };
 export type Strikes = { at: Float32Array; power: Float32Array };
+const LEAST = .2, ABOVE = 1.35;
 const WEIGHT = [1.6, 1.6, 1.2, .9, .8, .7, .45, .35];
 
 export function strikesOf(c: Song): Strikes {
@@ -35,9 +36,11 @@ export function strikesOf(c: Song): Strikes {
     const a = Math.max(0, i - R * .75), e = Math.min(n, i + R * .75);
     for (let j = a | 0; j < e; j++) if (s[j] > top) top = s[j];
     const mean = (sum[e | 0] - sum[a | 0]) / (e - a), r = v / top;
-    if (r < .5 || v < mean * 2.1 || v < 2.5) continue;
-    const t = Math.max(0, (i - 1) / HZ), p = .35 + .65 * r;
-    if (i - last < 7) { if (p > power[power.length - 1]) { at[at.length - 1] = t; power[power.length - 1] = p; last = i; } continue; }
+    // Not only the biggest of the last seconds: in a loud part the lesser hits between them were thrown away, and the
+    // figure answered one blow in four while a quiet verse had it move to everything. They come weaker, not never.
+    if (r < LEAST || v < mean * ABOVE || v < 1.8) continue;
+    const t = Math.max(0, (i - 1) / HZ), p = .3 + .7 * Math.sqrt(r);
+    if (i - last < 5) { if (p > power[power.length - 1]) { at[at.length - 1] = t; power[power.length - 1] = p; last = i; } continue; }
     last = i; at.push(t); power.push(p);
   }
   return { at: Float32Array.from(at), power: Float32Array.from(power) };
