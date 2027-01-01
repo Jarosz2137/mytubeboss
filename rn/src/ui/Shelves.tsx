@@ -12,6 +12,7 @@ import { PlayIcon } from './icons';
 import { openItem } from './open';
 import { C, sh } from './theme';
 import { useArea } from './wide';
+import { Grid, GridCard } from './ShelfGrid';
 
 const playable = (t: Track) => !t.kind || t.kind === 'song' || t.kind === 'video';
 
@@ -25,19 +26,19 @@ export function PlayChip({ onPress }: { onPress: () => void }) {
 
 export function QuickPicks({ s, c1, c2 }: { s: Section; c1?: string; c2?: string }) {
   const tracks = s.items.filter(playable);
-  const PAGE_W = Math.min(430, Math.round(useArea().area * .86));
+  const { area, wide } = useArea(), PAGE_W = Math.round(area * .86);
   const pages: Track[][] = [];
   for (let i = 0; i < tracks.length; i += 4) pages.push(tracks.slice(i, i + 4));
   return (
     <View>
       <SectionTitle c1={c1} c2={c2} right={<PlayChip onPress={() => void player.playQueue(tracks, 0)} />}>{s.title || 'Szybki wybór'}</SectionTitle>
-      <FlatList horizontal data={pages} keyExtractor={(_, i) => String(i)} showsHorizontalScrollIndicator={false}
+      {wide ? <Grid items={tracks} min={330} rows={4} gap={6} keyOf={(t, i) => t.id + i} render={(t) => <TrackRow t={t} glass onPress={() => openItem(t, tracks)} />} /> : <FlatList horizontal data={pages} keyExtractor={(_, i) => String(i)} showsHorizontalScrollIndicator={false}
         snapToInterval={PAGE_W + 16} decelerationRate="fast" contentContainerStyle={{ gap: 16, paddingHorizontal: 16 }}
         renderItem={({ item }) => (
           <View style={{ width: PAGE_W, backgroundColor: 'rgba(255,255,255,.04)', borderWidth: .5, borderColor: 'rgba(255,255,255,.07)', borderRadius: 18, paddingVertical: 8, paddingHorizontal: 10, gap: 4 }}>
             {item.map((t) => <TrackRow key={t.id} t={t} glass onPress={() => openItem(t, tracks)} />)}
           </View>
-        )} />
+        )} />}
     </View>
   );
 }
@@ -49,12 +50,12 @@ export function ListenAgain({ s, c1, c2 }: { s: Section; c1?: string; c2?: strin
   const items = useMemo(() => [...s.items, ...recentTracks(AGAIN - s.items.length, s.items.map((t) => t.id))], [s]);
   const cols: Track[][] = [];
   for (let i = 0; i < items.length; i += 2) cols.push(items.slice(i, i + 2));
-  const tracks = items.filter(playable);
+  const tracks = items.filter(playable), { wide } = useArea();
   return (
     <View>
       {!!s.strapline && <Text style={{ fontSize: 12, color: C.dim, letterSpacing: 1, fontWeight: '700', marginTop: 26, marginBottom: -20, paddingHorizontal: 16 }}>{s.strapline.toUpperCase()}</Text>}
       <SectionTitle c1={c1} c2={c2}>{s.title || 'Posłuchaj jeszcze raz'}</SectionTitle>
-      <FlatList horizontal data={cols} keyExtractor={(_, i) => String(i)} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}
+      {wide ? <Grid items={items} min={150} keyOf={(t, i) => t.id + i} render={(t, w) => <GridCard t={t} w={w} onPress={() => openItem(t, tracks)} />} /> : <FlatList horizontal data={cols} keyExtractor={(_, i) => String(i)} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}
         renderItem={({ item }) => (
           <View style={{ gap: 14 }}>
             {item.map((it, j) => (
@@ -66,14 +67,20 @@ export function ListenAgain({ s, c1, c2 }: { s: Section; c1?: string; c2?: strin
               </Pressable>
             ))}
           </View>
-        )} />
+        )} />}
     </View>
   );
 }
 
 const CARD = 150, GAP = 14;
 export function CoverFlow({ s, c1, c2 }: { s: Section; c1?: string; c2?: string }) {
-  const x = useRef(new Animated.Value(0)).current, W = useArea().area;
+  const x = useRef(new Animated.Value(0)).current, { area: W, wide } = useArea();
+  if (wide) return (
+    <View>
+      {!!s.title && <SectionTitle c1={c1} c2={c2}>{s.title}</SectionTitle>}
+      <Grid items={s.items} min={165} keyOf={(t, i) => t.id + i} render={(t, w) => <GridCard t={t} w={w} onPress={() => openItem(t, playable(t) ? [t] : s.items)} />} />
+    </View>
+  );
   return (
     <View>
       {!!s.title && <SectionTitle c1={c1} c2={c2}>{s.title}</SectionTitle>}

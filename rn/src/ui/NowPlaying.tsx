@@ -40,7 +40,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { BinaryTime } from './BinaryTime';
 import { Riding } from './Afloat';
-import { useArea } from './wide';
+import { jsonFile } from '../store/jsonFile';
+import { MIDDLE, TRIO, useArea } from './wide';
 import { ResidentTitle } from './ResidentTitle';
 import { ChromeScene, chromeWorks } from './ChromeScene';
 import { ArtistLine, CoverOver, useAtDrop } from './Resident';
@@ -368,6 +369,8 @@ function Mood({ color }: { color: string }) {
   </>;
 }
 
+/** Which of the two sides of the big player are open; kept. */
+const sidesStore = jsonFile<{ lyrics: boolean; queue: boolean }>('desk.json', { lyrics: true, queue: true });
 export type Panel = 'art' | 'lyrics' | 'queue' | 'fx';
 export function NowPlaying(props: { visible: boolean; start?: Panel; onClose: () => void; onCar?: () => void }) {
   // Closed player = nothing mounted, nothing re-rendering.
@@ -427,10 +430,15 @@ function OpenPlayer({ visible, start = 'art', onClose, onCar }: { visible: boole
   const pal = usePalette(t?.artworkUrl);
   const ins = useSafeAreaInsets();
   const { width, height, wide } = useArea();
-  const [panel, setPanel] = useState<Panel>(start);
+  const [panel, setPanel] = useState<Panel>(width >= TRIO ? 'art' : start);
   // In a big window the panels stand beside the cover, which stays where it is; `front` is what fills the cover's place.
   const beside = wide && panel !== 'art', front = beside ? 'art' : panel;
-  const sideW = Math.min(480, width - 560 - 72), blobW = Math.min(width, 1000);
+  const trio = width >= TRIO;
+  const sideW = trio ? Math.min(460, (width - MIDDLE) / 2 - 40) : Math.min(480, width - 560 - 72), blobW = Math.min(width, 1000);
+  const [sides, setSides] = useState(() => (start === 'lyrics' || start === 'queue' ? { ...sidesStore.get(), [start]: true } : sidesStore.get()));
+  const side = (k: 'lyrics' | 'queue') => { const n = { ...sides, [k]: !sides[k] }; setSides(n); sidesStore.set(n, true); };
+  const lit = (k: 'lyrics' | 'queue') => (trio ? sides[k] : panel === k); // whether that key is lit
+  const pad = trio ? 48 : 24; // the strip of covers goes on under the two sides' edges
   const [tools, setTools] = useState(false);
   const [art, setArt] = useState({ w: width - 48, h: 360 });
   const liked = useLiked(t?.id);
@@ -467,7 +475,7 @@ function OpenPlayer({ visible, start = 'art', onClose, onCar }: { visible: boole
         {t && fg && !chrome && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         {front === 'fx' && !calm && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,.6)' }} />}
         {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
-        <Away on={only} style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center', left: beside ? -(sideW + 24) / 2 : 0 }}>
+        <Away on={only} style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center', left: beside && !trio ? -(sideW + 24) / 2 : 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: .7, height: 46, justifyContent: 'center', paddingBottom: 5 }}><RouteButton size={30} tint="rgba(255,255,255,.62)" /></View>
             <ConsoleKey d={D.song} label="Utwór" on={s.mode === 'audio'} onPress={() => {
@@ -476,15 +484,15 @@ function OpenPlayer({ visible, start = 'art', onClose, onCar }: { visible: boole
             <ConsoleKey d={D.video} label="Teledysk" on={s.mode === 'video'} onPress={() => { if (s.mode !== 'video') { tap(); setPanel('art'); player.setMode('video'); } }} />
             <ConsoleKey d={D.beat} label="Beat" on={s.beat} onPress={() => { tap(); player.toggleBeat(); }} />
             {hasFx && <ConsoleKey d={FX_ICON} a11y="Overstimulated: efekty" on={panel === 'fx'} disabled={s.mode === 'video'} onPress={() => { tap(); setPanel(panel === 'fx' ? 'art' : 'fx'); }} />}
-            <ConsoleKey d={D.lyrics} a11y="Tekst" on={panel === 'lyrics'} onPress={() => { tap(); setPanel(panel === 'lyrics' ? 'art' : 'lyrics'); }} />
-            <ConsoleKey d={D.queue} a11y="Kolejka" on={panel === 'queue'} onPress={() => { tap(); setPanel(panel === 'queue' ? 'art' : 'queue'); }} />
+            <ConsoleKey d={D.lyrics} a11y="Tekst" on={lit('lyrics')} onPress={() => { tap(); if (trio) side('lyrics'); else setPanel(panel === 'lyrics' ? 'art' : 'lyrics'); }} />
+            <ConsoleKey d={D.queue} a11y="Kolejka" on={lit('queue')} onPress={() => { tap(); if (trio) side('queue'); else setPanel(panel === 'queue' ? 'art' : 'queue'); }} />
           </View>
           {t && (
             <>
-              <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
+              <View pointerEvents="box-none" style={[{ flex: 1, minHeight: 0, marginHorizontal: -pad }, trio && { overflow: 'hidden', marginTop: -36, paddingTop: 36 }]} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 2 * pad, h: e.nativeEvent.layout.height - (trio ? 36 : 0) })}>
                 {/* The clip stays mounted (hidden, paused) under the queue and lyrics: unmounting would swap the clip's audio back to the song's. */}
-                {s.mode === 'video' && <View style={{ flex: 1, display: front === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} isVideo={t.kind === 'video'} isSong={t.kind === 'song'} artwork={t.artworkUrl} visible={front === 'art'} art={<View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>} /></View>}
-                {front === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} resident={chrome} drop={drop} onClean={() => setClean(true)} /></FadeIn>}
+                {s.mode === 'video' && <View style={{ flex: 1, display: front === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} isVideo={t.kind === 'video'} isSong={t.kind === 'song'} artwork={t.artworkUrl} visible={front === 'art'} art={<View style={{ flex: 1, marginHorizontal: pad }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>} /></View>}
+                {front === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: pad }}><ArtStrip width={art.w} height={art.h} c1={c1} resident={chrome} drop={drop} onClean={() => setClean(true)} /></FadeIn>}
                 {front === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><FxPanel accent={accent} /></FadeIn>}
                 {front === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
                 {front === 'queue' && (
@@ -574,13 +582,13 @@ function OpenPlayer({ visible, start = 'art', onClose, onCar }: { visible: boole
             </>
           )}
         </Away>
-        {beside && t && !only && (
-          <View key={panel} style={{ position: 'absolute', top: ins.top + 16, bottom: ins.bottom + 24, width: sideW, left: (width + 560 - sideW - 24) / 2 + 24, borderRadius: 22, overflow: 'hidden', backgroundColor: 'rgba(12,12,16,.9)', borderWidth: .5, borderColor: 'rgba(255,255,255,.1)', paddingVertical: 8 }}>
-            {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 20 }}><FxPanel accent={accent} /></FadeIn>}
-            {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 20 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
-            {panel === 'queue' && <FadeIn style={{ flex: 1 }}><QueueList queue={s.queue} index={s.index} radio={s.radio} width={sideW} fixed={live} header={live ? <View /> : <QueueHeader />} /></FadeIn>}
+        {wide && t && !only && (trio ? ([['left', panel === 'fx' && s.mode !== 'video' ? 'fx' : sides.lyrics ? 'lyrics' : null], ['right', sides.queue ? 'queue' : null]] as const) : ([['right', beside ? panel : null]] as const)).map(([at, what]) => what && (
+          <View key={at + what} style={{ position: 'absolute', top: ins.top + (at === 'left' ? 62 : 16), bottom: 24, width: sideW, left: !trio ? (width + 560 - sideW - 24) / 2 + 24 : at === 'left' ? 20 : width - sideW - 20, borderRadius: 22, overflow: 'hidden', backgroundColor: chrome ? 'rgba(10,10,14,.55)' : 'rgba(12,12,16,.72)', borderWidth: .5, borderColor: 'rgba(255,255,255,.1)', paddingVertical: 8 }}>
+            {what === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 20 }}><FxPanel accent={accent} /></FadeIn>}
+            {what === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 22 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
+            {what === 'queue' && <FadeIn style={{ flex: 1 }}><QueueList queue={s.queue} index={s.index} radio={s.radio} width={sideW} fixed={live} header={live ? <View /> : <QueueHeader />} /></FadeIn>}
           </View>
-        )}
+        ))}
         {wide && !only && <CloseKey top={ins.top + 12} />}
         {only && <CleanScreen title={t!.title} drop={drop} bottom={ins.bottom} live={live} onLeave={() => setClean(false)} />}
       </View>

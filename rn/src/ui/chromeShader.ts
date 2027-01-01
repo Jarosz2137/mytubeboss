@@ -117,9 +117,11 @@ float3 figure(float3 col, float2 p, float2 s, float px) {
 `;
 const MAIN = `
 half4 main(float2 xy) {
-  float px = 1.7 / min(size.x, size.y * 0.72);
   float clean = clamp(dim - 1.0, 0.0, 1.0);
-  float2 p = (xy - size * float2(0.5, mix(0.36, 0.46, clean))) * px;
+  // In a window wider than high the figure follows its height, and is smaller while the buttons are there.
+  bool lying = size.x > size.y;
+  float px = 1.7 / min(size.x, size.y * (lying ? mix(0.50, 0.72, clean) : 0.72));
+  float2 p = (xy - size * float2(0.5, mix(lying ? 0.385 : 0.36, 0.46, clean))) * px;
   float v = xy.y / size.y;
   float e = 0.008;
   float h = height(p);
