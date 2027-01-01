@@ -1,0 +1,300 @@
+2027-01-01 14:59:43.439 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <4B5E4D70-B2C1-4013-A260-4CBB48B59B2B>.<64> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.439 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <9FC986B8-00C6-4835-B01C-B618C3717F8B>.<65> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.441 Df Dripring[3403:583e] [com.apple.network:connection] [C13] event: client:connection_reused @44.177s
+2027-01-01 14:59:43.441 Df Dripring[3403:583e] [com.apple.network:tcp] nw_protocol_tcp_notify [C13.1.1.1:3] nw_protocol_notification_type_connection_idle is false
+2027-01-01 14:59:43.441 Df Dripring[3403:583e] [com.apple.network:tcp] nw_protocol_tcp_set_connection_idle [C13.1.1.1:3] os_nexus_flow_set_connection_idle returned 0
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <90168102-7D98-4582-9FB1-0F158F24A221>.<61> now using Connection 13
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <A9F5A5A3-92B3-4AB0-BE64-B45B18AEB796>.<62> now using Connection 13
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <6B9D347A-D13B-438B-B00C-B0B33B0E495D>.<63> now using Connection 13
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <4B5E4D70-B2C1-4013-A260-4CBB48B59B2B>.<64> now using Connection 13
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <9FC986B8-00C6-4835-B01C-B618C3717F8B>.<65> now using Connection 13
+2027-01-01 14:59:43.442 Df Dripring[3403:5876] [com.apple.CFNetwork:Default] Task <D526A195-168E-4F1E-877C-2E172F6F6865>.<66> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <D526A195-168E-4F1E-877C-2E172F6F6865>.<66> now using Connection 13
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <90168102-7D98-4582-9FB1-0F158F24A221>.<61> sent request, body N 0
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <A9F5A5A3-92B3-4AB0-BE64-B45B18AEB796>.<62> sent request, body N 0
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <6B9D347A-D13B-438B-B00C-B0B33B0E495D>.<63> sent request, body N 0
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <4B5E4D70-B2C1-4013-A260-4CBB48B59B2B>.<64> sent request, body N 0
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <9FC986B8-00C6-4835-B01C-B618C3717F8B>.<65> sent request, body N 0
+2027-01-01 14:59:43.442 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <D526A195-168E-4F1E-877C-2E172F6F6865>.<66> sent request, body N 0
+2027-01-01 14:59:43.496 Df Dripring[3403:4b17] [com.apple.CFNetwork:Default] Task <9FC986B8-00C6-4835-B01C-B618C3717F8B>.<65> received response, status 200 content K
+2027-01-01 14:59:43.499 Df Dripring[3403:4b17] [com.apple.CFNetwork:Default] Task <9FC986B8-00C6-4835-B01C-B618C3717F8B>.<65> done using Connection 13
+2027-01-01 14:59:43.499 Df Dripring[3403:4b17] [com.apple.CFNetwork:Default] Task <9FC986B8-00C6-4835-B01C-B618C3717F8B>.<65> response ended
+2027-01-01 14:59:43.499 Df Dripring[3403:5877] [com.apple.CFNetwork:Summary] Task <9FC986B8-00C6-4835-B01C-B618C3717F8B>.<65> summary for task success {transaction_duration_ms=58, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=0, request_duration_ms=0, response_start_ms=55, response_duration_ms=2, request_bytes=107, request_throughput_kbps=2358, response_bytes=32614, response_throughput_kbps=100856, cache_hit=false}
+2027-01-01 14:59:43.499 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <9FC986B8-00C6-4835-B01C-B618C3717F8B>.<65> finished successfully
+2027-01-01 14:59:43.503 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <D526A195-168E-4F1E-877C-2E172F6F6865>.<66> received response, status 200 content K
+2027-01-01 14:59:43.504 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <81E56E95-A7DA-402B-A853-873BC226B371>.<67> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.505 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <81E56E95-A7DA-402B-A853-873BC226B371>.<67> now using Connection 13
+2027-01-01 14:59:43.505 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <D526A195-168E-4F1E-877C-2E172F6F6865>.<66> done using Connection 13
+2027-01-01 14:59:43.505 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <D526A195-168E-4F1E-877C-2E172F6F6865>.<66> response ended
+2027-01-01 14:59:43.505 Df Dripring[3403:5877] [com.apple.CFNetwork:Summary] Task <D526A195-168E-4F1E-877C-2E172F6F6865>.<66> summary for task success {transaction_duration_ms=62, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=0, request_duration_ms=0, response_start_ms=61, response_duration_ms=1, request_bytes=108, request_throughput_kbps=14882, response_bytes=18021, response_throughput_kbps=92714, cache_hit=false}
+2027-01-01 14:59:43.505 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <D526A195-168E-4F1E-877C-2E172F6F6865>.<66> finished successfully
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <90168102-7D98-4582-9FB1-0F158F24A221>.<61> received response, status 200 content K
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <4B5E4D70-B2C1-4013-A260-4CBB48B59B2B>.<64> received response, status 200 content K
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <81E56E95-A7DA-402B-A853-873BC226B371>.<67> sent request, body N 0
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <90168102-7D98-4582-9FB1-0F158F24A221>.<61> done using Connection 13
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <4B5E4D70-B2C1-4013-A260-4CBB48B59B2B>.<64> done using Connection 13
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <90168102-7D98-4582-9FB1-0F158F24A221>.<61> response ended
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <4B5E4D70-B2C1-4013-A260-4CBB48B59B2B>.<64> response ended
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Summary] Task <90168102-7D98-4582-9FB1-0F158F24A221>.<61> summary for task success {transaction_duration_ms=65, response_status=200, connection=13, reused=1, reused_after_ms=404, request_start_ms=1, request_duration_ms=0, response_start_ms=65, response_duration_ms=0, request_bytes=107, request_throughput_kbps=2326, response_bytes=28111, response_throughput_kbps=450668, cache_hit=false}
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Summary] Task <4B5E4D70-B2C1-4013-A260-4CBB48B59B2B>.<64> summary for task success {transaction_duration_ms=65, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=1, request_duration_ms=0, response_start_ms=64, response_duration_ms=0, request_bytes=108, request_throughput_kbps=2373, response_bytes=28131, response_throughput_kbps=875621, cache_hit=false}
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <90168102-7D98-4582-9FB1-0F158F24A221>.<61> finished successfully
+2027-01-01 14:59:43.506 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <4B5E4D70-B2C1-4013-A260-4CBB48B59B2B>.<64> finished successfully
+2027-01-01 14:59:43.512 Df Dripring[3403:4b17] [com.apple.CFNetwork:Default] Task <6B9D347A-D13B-438B-B00C-B0B33B0E495D>.<63> received response, status 200 content K
+2027-01-01 14:59:43.514 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <6B9D347A-D13B-438B-B00C-B0B33B0E495D>.<63> done using Connection 13
+2027-01-01 14:59:43.514 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <6B9D347A-D13B-438B-B00C-B0B33B0E495D>.<63> response ended
+2027-01-01 14:59:43.514 Df Dripring[3403:5877] [com.apple.CFNetwork:Summary] Task <6B9D347A-D13B-438B-B00C-B0B33B0E495D>.<63> summary for task success {transaction_duration_ms=73, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=1, request_duration_ms=0, response_start_ms=71, response_duration_ms=1, request_bytes=108, request_throughput_kbps=2367, response_bytes=25376, response_throughput_kbps=105296, cache_hit=false}
+2027-01-01 14:59:43.514 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <6B9D347A-D13B-438B-B00C-B0B33B0E495D>.<63> finished successfully
+2027-01-01 14:59:43.553 Df Dripring[3403:5876] [com.apple.CFNetwork:Default] Task <43E06E58-5F96-4DA2-8657-189086587ED3>.<68> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.553 Df Dripring[3403:5876] [com.apple.CFNetwork:Default] Task <77D108D1-824A-4756-85E6-7788CEC7F3CC>.<69> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.553 Df Dripring[3403:5876] [com.apple.CFNetwork:Default] Task <EE591361-7B1D-4A0F-8FA1-90F833C0A11B>.<70> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.573 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <2BB3D3AD-4D7F-45B6-9954-D92FE465338F>.<71> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.582 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <A9F5A5A3-92B3-4AB0-BE64-B45B18AEB796>.<62> received response, status 200 content K
+2027-01-01 14:59:43.588 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <43E06E58-5F96-4DA2-8657-189086587ED3>.<68> now using Connection 13
+2027-01-01 14:59:43.604 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <77D108D1-824A-4756-85E6-7788CEC7F3CC>.<69> now using Connection 13
+2027-01-01 14:59:43.646 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <A9F5A5A3-92B3-4AB0-BE64-B45B18AEB796>.<62> done using Connection 13
+2027-01-01 14:59:43.646 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <81E56E95-A7DA-402B-A853-873BC226B371>.<67> received response, status 200 content K
+2027-01-01 14:59:43.646 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <43E06E58-5F96-4DA2-8657-189086587ED3>.<68> sent request, body N 0
+2027-01-01 14:59:43.646 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <77D108D1-824A-4756-85E6-7788CEC7F3CC>.<69> sent request, body N 0
+2027-01-01 14:59:43.646 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <81E56E95-A7DA-402B-A853-873BC226B371>.<67> done using Connection 13
+2027-01-01 14:59:43.646 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <A9F5A5A3-92B3-4AB0-BE64-B45B18AEB796>.<62> response ended
+2027-01-01 14:59:43.646 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <81E56E95-A7DA-402B-A853-873BC226B371>.<67> response ended
+2027-01-01 14:59:43.649 Df Dripring[3403:5865] [com.apple.CFNetwork:Default] Task <EE591361-7B1D-4A0F-8FA1-90F833C0A11B>.<70> now using Connection 13
+2027-01-01 14:59:43.652 Df Dripring[3403:5865] [com.apple.CFNetwork:Default] Task <2BB3D3AD-4D7F-45B6-9954-D92FE465338F>.<71> now using Connection 13
+2027-01-01 14:59:43.653 Df Dripring[3403:5865] [com.apple.CFNetwork:Default] Task <EE591361-7B1D-4A0F-8FA1-90F833C0A11B>.<70> sent request, body N 0
+2027-01-01 14:59:43.654 Df Dripring[3403:5877] [com.apple.CFNetwork:Summary] Task <A9F5A5A3-92B3-4AB0-BE64-B45B18AEB796>.<62> summary for task success {transaction_duration_ms=213, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=1, request_duration_ms=0, response_start_ms=137, response_duration_ms=68, request_bytes=108, request_throughput_kbps=2353, response_bytes=24671, response_throughput_kbps=2882, cache_hit=false}
+2027-01-01 14:59:43.654 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <A9F5A5A3-92B3-4AB0-BE64-B45B18AEB796>.<62> finished successfully
+2027-01-01 14:59:43.655 Df Dripring[3403:5877] [com.apple.CFNetwork:Summary] Task <81E56E95-A7DA-402B-A853-873BC226B371>.<67> summary for task success {transaction_duration_ms=150, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=0, request_duration_ms=0, response_start_ms=141, response_duration_ms=0, request_bytes=107, request_throughput_kbps=1761, response_bytes=40383, response_throughput_kbps=1489042, cache_hit=false}
+2027-01-01 14:59:43.655 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <81E56E95-A7DA-402B-A853-873BC226B371>.<67> finished successfully
+2027-01-01 14:59:43.658 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <F6229E12-A0B3-4FA9-9CD7-C5CBF0F65B3A>.<72> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.662 Df Dripring[3403:5865] [com.apple.CFNetwork:Default] Task <F6229E12-A0B3-4FA9-9CD7-C5CBF0F65B3A>.<72> now using Connection 13
+2027-01-01 14:59:43.667 Df Dripring[3403:5865] [com.apple.CFNetwork:Default] Task <2BB3D3AD-4D7F-45B6-9954-D92FE465338F>.<71> sent request, body N 0
+2027-01-01 14:59:43.667 Df Dripring[3403:5865] [com.apple.CFNetwork:Default] Task <F6229E12-A0B3-4FA9-9CD7-C5CBF0F65B3A>.<72> sent request, body N 0
+2027-01-01 14:59:43.668 Df Dripring[3403:5865] [com.apple.CFNetwork:Default] Task <BFC7919B-3661-4BB6-BDB0-CA06D23BF418>.<73> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.670 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <BFC7919B-3661-4BB6-BDB0-CA06D23BF418>.<73> now using Connection 13
+2027-01-01 14:59:43.670 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <BFC7919B-3661-4BB6-BDB0-CA06D23BF418>.<73> sent request, body N 0
+2027-01-01 14:59:43.683 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <43E06E58-5F96-4DA2-8657-189086587ED3>.<68> received response, status 200 content K
+2027-01-01 14:59:43.683 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <43E06E58-5F96-4DA2-8657-189086587ED3>.<68> done using Connection 13
+2027-01-01 14:59:43.683 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <43E06E58-5F96-4DA2-8657-189086587ED3>.<68> response ended
+2027-01-01 14:59:43.683 Df Dripring[3403:5865] [com.apple.CFNetwork:Summary] Task <43E06E58-5F96-4DA2-8657-189086587ED3>.<68> summary for task success {transaction_duration_ms=114, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=77, request_duration_ms=0, response_start_ms=114, response_duration_ms=0, request_bytes=106, request_throughput_kbps=4324, response_bytes=26024, response_throughput_kbps=937938, cache_hit=false}
+2027-01-01 14:59:43.683 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <43E06E58-5F96-4DA2-8657-189086587ED3>.<68> finished successfully
+2027-01-01 14:59:43.685 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <AB93999B-7D1B-4E9E-81C2-1E9B70C85803>.<74> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.686 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <AB93999B-7D1B-4E9E-81C2-1E9B70C85803>.<74> now using Connection 13
+2027-01-01 14:59:43.686 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <AB93999B-7D1B-4E9E-81C2-1E9B70C85803>.<74> sent request, body N 0
+2027-01-01 14:59:43.704 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <77D108D1-824A-4756-85E6-7788CEC7F3CC>.<69> received response, status 200 content K
+2027-01-01 14:59:43.706 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <77D108D1-824A-4756-85E6-7788CEC7F3CC>.<69> done using Connection 13
+2027-01-01 14:59:43.707 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <77D108D1-824A-4756-85E6-7788CEC7F3CC>.<69> response ended
+2027-01-01 14:59:43.707 Df Dripring[3403:5877] [com.apple.CFNetwork:Summary] Task <77D108D1-824A-4756-85E6-7788CEC7F3CC>.<69> summary for task success {transaction_duration_ms=122, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=62, request_duration_ms=0, response_start_ms=119, response_duration_ms=3, request_bytes=107, request_throughput_kbps=4413, response_bytes=24866, response_throughput_kbps=64712, cache_hit=false}
+2027-01-01 14:59:43.707 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <77D108D1-824A-4756-85E6-7788CEC7F3CC>.<69> finished successfully
+2027-01-01 14:59:43.709 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <F6229E12-A0B3-4FA9-9CD7-C5CBF0F65B3A>.<72> received response, status 200 content K
+2027-01-01 14:59:43.709 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <F6229E12-A0B3-4FA9-9CD7-C5CBF0F65B3A>.<72> done using Connection 13
+2027-01-01 14:59:43.710 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <F6229E12-A0B3-4FA9-9CD7-C5CBF0F65B3A>.<72> response ended
+2027-01-01 14:59:43.710 Df Dripring[3403:5877] [com.apple.CFNetwork:Summary] Task <F6229E12-A0B3-4FA9-9CD7-C5CBF0F65B3A>.<72> summary for task success {transaction_duration_ms=50, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=7, request_duration_ms=0, response_start_ms=49, response_duration_ms=0, request_bytes=107, request_throughput_kbps=5562, response_bytes=16150, response_throughput_kbps=165643, cache_hit=false}
+2027-01-01 14:59:43.710 Df Dripring[3403:5877] [com.apple.CFNetwork:Default] Task <F6229E12-A0B3-4FA9-9CD7-C5CBF0F65B3A>.<72> finished successfully
+2027-01-01 14:59:43.710 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <61737706-8F6C-4E1C-9663-88FD6664A6F5>.<75> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.711 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <61737706-8F6C-4E1C-9663-88FD6664A6F5>.<75> now using Connection 13
+2027-01-01 14:59:43.712 Df Dripring[3403:5865] [com.apple.amp.mediaplayer:RemoteControl] NPIC: setNowPlayingInfo: sending to MediaRemote
+2027-01-01 14:59:43.712 Df Dripring[3403:5865] [com.apple.amp.mediaremote:NowPlaying] [NowPlayingInfo] Setting nowPlayingInfo with mergePolicy Replace: <private>
+2027-01-01 14:59:43.712 Df Dripring[3403:5865] [com.apple.amp.mediaremote:NowPlaying] [NowPlayingInfo] Setting nowPlayingInfo artwork (id: a7d5204a98c84f50): <private>
+2027-01-01 14:59:43.714 Df Dripring[3403:5822] [com.apple.CFNetwork:Default] Task <6D446382-37A4-496E-B150-F03E30E14E2E>.<76> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.715 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <61737706-8F6C-4E1C-9663-88FD6664A6F5>.<75> sent request, body N 0
+2027-01-01 14:59:43.717 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <6D446382-37A4-496E-B150-F03E30E14E2E>.<76> now using Connection 13
+2027-01-01 14:59:43.718 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <EE591361-7B1D-4A0F-8FA1-90F833C0A11B>.<70> received response, status 200 content K
+2027-01-01 14:59:43.718 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <6D446382-37A4-496E-B150-F03E30E14E2E>.<76> sent request, body N 0
+2027-01-01 14:59:43.718 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <EE591361-7B1D-4A0F-8FA1-90F833C0A11B>.<70> done using Connection 13
+2027-01-01 14:59:43.718 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <EE591361-7B1D-4A0F-8FA1-90F833C0A11B>.<70> response ended
+2027-01-01 14:59:43.718 Df Dripring[3403:5865] [com.apple.amp.mediaremote:NowPlaying] PlaybackQueueInvalidation: NowPlayingItem for 【 􁊸 LOCL (Mac) ❯ 􀐥 com.egzey.dripring (3403) ❯ 􀽍 default 】 changed from
+2027-01-01 14:59:43.718 Df Dripring[3403:583d] [com.apple.CFNetwork:Summary] Task <EE591361-7B1D-4A0F-8FA1-90F833C0A11B>.<70> summary for task success {transaction_duration_ms=121, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=54, request_duration_ms=1, response_start_ms=120, response_duration_ms=0, request_bytes=106, request_throughput_kbps=523, response_bytes=12614, response_throughput_kbps=259427, cache_hit=false}
+2027-01-01 14:59:43.718 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <EE591361-7B1D-4A0F-8FA1-90F833C0A11B>.<70> finished successfully
+2027-01-01 14:59:43.719 Df Dripring[3403:35e0] [com.apple.amp.mediaplayer:RemoteControl] NPIC: setNowPlayingInfo: finished
+2027-01-01 14:59:43.721 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <148D2D9F-B642-4E0C-946D-EAFC809145E0>.<77> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.727 Df Dripring[3403:5822] [com.apple.CFNetwork:Default] Task <148D2D9F-B642-4E0C-946D-EAFC809145E0>.<77> now using Connection 13
+2027-01-01 14:59:43.727 Df Dripring[3403:5822] [com.apple.CFNetwork:Default] Task <2BB3D3AD-4D7F-45B6-9954-D92FE465338F>.<71> received response, status 200 content K
+2027-01-01 14:59:43.727 Df Dripring[3403:5822] [com.apple.CFNetwork:Default] Task <148D2D9F-B642-4E0C-946D-EAFC809145E0>.<77> sent request, body N 0
+2027-01-01 14:59:43.727 Df Dripring[3403:5822] [com.apple.CFNetwork:Default] Task <2BB3D3AD-4D7F-45B6-9954-D92FE465338F>.<71> done using Connection 13
+2027-01-01 14:59:43.727 Df Dripring[3403:5822] [com.apple.CFNetwork:Default] Task <2BB3D3AD-4D7F-45B6-9954-D92FE465338F>.<71> response ended
+2027-01-01 14:59:43.727 Df Dripring[3403:583d] [com.apple.CFNetwork:Summary] Task <2BB3D3AD-4D7F-45B6-9954-D92FE465338F>.<71> summary for task success {transaction_duration_ms=76, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=1, request_duration_ms=13, response_start_ms=75, response_duration_ms=0, request_bytes=107, request_throughput_kbps=61, response_bytes=26304, response_throughput_kbps=938952, cache_hit=false}
+2027-01-01 14:59:43.727 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <2BB3D3AD-4D7F-45B6-9954-D92FE465338F>.<71> finished successfully
+2027-01-01 14:59:43.729 Df Dripring[3403:5822] [com.apple.CFNetwork:Default] Task <4DC518B2-C80A-434B-A126-8AA4207ECDBE>.<78> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.730 Df Dripring[3403:5822] [com.apple.CFNetwork:Default] Task <4DC518B2-C80A-434B-A126-8AA4207ECDBE>.<78> now using Connection 13
+2027-01-01 14:59:43.731 Df Dripring[3403:5822] [com.apple.CFNetwork:Default] Task <4DC518B2-C80A-434B-A126-8AA4207ECDBE>.<78> sent request, body N 0
+2027-01-01 14:59:43.747 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <BFC7919B-3661-4BB6-BDB0-CA06D23BF418>.<73> received response, status 200 content K
+2027-01-01 14:59:43.752 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <BFC7919B-3661-4BB6-BDB0-CA06D23BF418>.<73> done using Connection 13
+2027-01-01 14:59:43.752 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <BFC7919B-3661-4BB6-BDB0-CA06D23BF418>.<73> response ended
+2027-01-01 14:59:43.752 Df Dripring[3403:583e] [com.apple.CFNetwork:Summary] Task <BFC7919B-3661-4BB6-BDB0-CA06D23BF418>.<73> summary for task success {transaction_duration_ms=82, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=0, request_duration_ms=0, response_start_ms=76, response_duration_ms=5, request_bytes=108, request_throughput_kbps=8388, response_bytes=32420, response_throughput_kbps=47259, cache_hit=false}
+2027-01-01 14:59:43.752 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <BFC7919B-3661-4BB6-BDB0-CA06D23BF418>.<73> finished successfully
+2027-01-01 14:59:43.761 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <68A5C707-F4FB-44E9-B7FE-B89CC47F0255>.<79> resuming, timeouts(15.0, 604800.0) qos(0x19) voucher((null)) activity(00000000-0000-0000-0000-000000000000)
+2027-01-01 14:59:43.763 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <68A5C707-F4FB-44E9-B7FE-B89CC47F0255>.<79> now using Connection 13
+2027-01-01 14:59:43.769 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <AB93999B-7D1B-4E9E-81C2-1E9B70C85803>.<74> received response, status 200 content K
+2027-01-01 14:59:43.769 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <AB93999B-7D1B-4E9E-81C2-1E9B70C85803>.<74> done using Connection 13
+2027-01-01 14:59:43.769 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <68A5C707-F4FB-44E9-B7FE-B89CC47F0255>.<79> sent request, body N 0
+2027-01-01 14:59:43.770 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <AB93999B-7D1B-4E9E-81C2-1E9B70C85803>.<74> response ended
+2027-01-01 14:59:43.770 Df Dripring[3403:583e] [com.apple.CFNetwork:Summary] Task <AB93999B-7D1B-4E9E-81C2-1E9B70C85803>.<74> summary for task success {transaction_duration_ms=85, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=0, request_duration_ms=0, response_start_ms=83, response_duration_ms=0, request_bytes=108, request_throughput_kbps=2586, response_bytes=47673, response_throughput_kbps=451365, cache_hit=false}
+2027-01-01 14:59:43.770 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <AB93999B-7D1B-4E9E-81C2-1E9B70C85803>.<74> finished successfully
+2027-01-01 14:59:43.781 Df Dripring[3403:4b17] [com.apple.CFNetwork:Default] Task <6D446382-37A4-496E-B150-F03E30E14E2E>.<76> received response, status 200 content K
+2027-01-01 14:59:43.784 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <6D446382-37A4-496E-B150-F03E30E14E2E>.<76> done using Connection 13
+2027-01-01 14:59:43.784 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <6D446382-37A4-496E-B150-F03E30E14E2E>.<76> response ended
+2027-01-01 14:59:43.784 Df Dripring[3403:5878] [com.apple.CFNetwork:Summary] Task <6D446382-37A4-496E-B150-F03E30E14E2E>.<76> summary for task success {transaction_duration_ms=69, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=2, request_duration_ms=0, response_start_ms=65, response_duration_ms=3, request_bytes=109, request_throughput_kbps=2147, response_bytes=20935, response_throughput_kbps=51153, cache_hit=false}
+2027-01-01 14:59:43.785 Df Dripring[3403:5878] [com.apple.CFNetwork:Default] Task <6D446382-37A4-496E-B150-F03E30E14E2E>.<76> finished successfully
+2027-01-01 14:59:43.788 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <148D2D9F-B642-4E0C-946D-EAFC809145E0>.<77> received response, status 200 content K
+2027-01-01 14:59:43.788 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <148D2D9F-B642-4E0C-946D-EAFC809145E0>.<77> done using Connection 13
+2027-01-01 14:59:43.789 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <148D2D9F-B642-4E0C-946D-EAFC809145E0>.<77> response ended
+2027-01-01 14:59:43.790 Df Dripring[3403:583d] [com.apple.CFNetwork:Summary] Task <148D2D9F-B642-4E0C-946D-EAFC809145E0>.<77> summary for task success {transaction_duration_ms=64, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=0, request_duration_ms=0, response_start_ms=61, response_duration_ms=0, request_bytes=108, request_throughput_kbps=13937, response_bytes=35363, response_throughput_kbps=395067, cache_hit=false}
+2027-01-01 14:59:43.791 Df Dripring[3403:583d] [com.apple.CFNetwork:Default] Task <148D2D9F-B642-4E0C-946D-EAFC809145E0>.<77> finished successfully
+2027-01-01 14:59:43.794 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <4DC518B2-C80A-434B-A126-8AA4207ECDBE>.<78> received response, status 200 content K
+2027-01-01 14:59:43.794 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <4DC518B2-C80A-434B-A126-8AA4207ECDBE>.<78> done using Connection 13
+2027-01-01 14:59:43.794 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <4DC518B2-C80A-434B-A126-8AA4207ECDBE>.<78> response ended
+2027-01-01 14:59:43.796 Df Dripring[3403:5822] [com.apple.CFNetwork:Summary] Task <4DC518B2-C80A-434B-A126-8AA4207ECDBE>.<78> summary for task success {transaction_duration_ms=66, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=0, request_duration_ms=0, response_start_ms=64, response_duration_ms=0, request_bytes=107, request_throughput_kbps=2843, response_bytes=32331, response_throughput_kbps=561080, cache_hit=false}
+2027-01-01 14:59:43.796 Df Dripring[3403:5822] [com.apple.CFNetwork:Default] Task <4DC518B2-C80A-434B-A126-8AA4207ECDBE>.<78> finished successfully
+2027-01-01 14:59:43.811 Df Dripring[3403:4b17] [com.apple.CFNetwork:Default] Task <61737706-8F6C-4E1C-9663-88FD6664A6F5>.<75> received response, status 200 content K
+2027-01-01 14:59:43.811 Df Dripring[3403:4b17] [com.apple.CFNetwork:Default] Task <61737706-8F6C-4E1C-9663-88FD6664A6F5>.<75> done using Connection 13
+2027-01-01 14:59:43.811 Df Dripring[3403:4b17] [com.apple.CFNetwork:Default] Task <61737706-8F6C-4E1C-9663-88FD6664A6F5>.<75> response ended
+2027-01-01 14:59:43.812 Df Dripring[3403:5822] [com.apple.CFNetwork:Summary] Task <61737706-8F6C-4E1C-9663-88FD6664A6F5>.<75> summary for task success {transaction_duration_ms=100, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=2, request_duration_ms=0, response_start_ms=100, response_duration_ms=0, request_bytes=107, request_throughput_kbps=4000, response_bytes=19438, response_throughput_kbps=360847, cache_hit=false}
+2027-01-01 14:59:43.812 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <61737706-8F6C-4E1C-9663-88FD6664A6F5>.<75> finished successfully
+2027-01-01 14:59:43.852 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <68A5C707-F4FB-44E9-B7FE-B89CC47F0255>.<79> received response, status 200 content K
+2027-01-01 14:59:43.852 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <68A5C707-F4FB-44E9-B7FE-B89CC47F0255>.<79> done using Connection 13
+2027-01-01 14:59:43.852 Df Dripring[3403:583e] [com.apple.network:connection] [C13] event: client:connection_idle @44.588s
+2027-01-01 14:59:43.852 Df Dripring[3403:583e] [com.apple.network:tcp] nw_protocol_tcp_notify [C13.1.1.1:3] nw_protocol_notification_type_connection_idle is true
+2027-01-01 14:59:43.852 Df Dripring[3403:583e] [com.apple.network:tcp] nw_protocol_tcp_set_connection_idle [C13.1.1.1:3] os_nexus_flow_set_connection_idle returned 0
+2027-01-01 14:59:43.852 Df Dripring[3403:583e] [com.apple.CFNetwork:Default] Task <68A5C707-F4FB-44E9-B7FE-B89CC47F0255>.<79> response ended
+2027-01-01 14:59:43.852 Df Dripring[3403:4b17] [com.apple.CFNetwork:Summary] Task <68A5C707-F4FB-44E9-B7FE-B89CC47F0255>.<79> summary for task success {transaction_duration_ms=90, response_status=200, connection=13, reused=1, reused_after_ms=0, request_start_ms=7, request_duration_ms=0, response_start_ms=89, response_duration_ms=0, request_bytes=107, request_throughput_kbps=2901, response_bytes=27526, response_throughput_kbps=244699, cache_hit=false}
+2027-01-01 14:59:43.852 Df Dripring[3403:4b17] [com.apple.CFNetwork:Default] Task <68A5C707-F4FB-44E9-B7FE-B89CC47F0255>.<79> finished successfully
+2027-01-01 14:59:53.850 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Checking AppleEvent for background launch data. (GURL/GURL)
+2027-01-01 14:59:53.850 Df Dripring[3403:35e0] [com.apple.launchservices:default] LaunchServices: _LSOpenExtractBackgroundLaunchReasonFromAppleEvent() => false - <private>, err=Error Domain=NSOSStatusErrorDomain Code=-1701 UserInfo={_LSLine=1576, _LSFunction=<private>, _LSFile=<private>, _LSErrorMessage=<private>}
+2027-01-01 14:59:53.850 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] AppleEvent is NOT for background launch. (GURL/GURL)
+2027-01-01 14:59:53.850 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Enqueueing BSAction: <UISOpenURLAction> (for AppleEvent: GURL/GURL)
+2027-01-01 14:59:53.850 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] SendActions: Might use existing scene: FUScene|com.egzey.dripring(3403)|default
+2027-01-01 14:59:53.850 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Sending action to main scene: <UISOpenURLAction>
+2027-01-01 14:59:53.851 Df Dripring[3403:35e0] [com.apple.FrontBoard:SceneClient] [(FBSceneManager):FUScene|com.egzey.dripring(3403)|default] Sending action(s) in update: UISOpenURLAction
+2027-01-01 14:59:53.853 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] @ transitionNSAppToForegroundState (state: Running)
+2027-01-01 14:59:53.859 Df Dripring[3403:35e0] [com.apple.FrontBoard:SceneClient] [(FBSceneManager):FUScene|com.egzey.dripring(3403)|default] Received action(s) in scene-update: UISOpenURLAction
+2027-01-01 14:59:53.861 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] sceneOfRecord: sceneID: FUScene|com.egzey.dripring(3403)|default  persistentID: BBED1BC6-F020-4E72-846B-7927B780F0D7
+2027-01-01 14:59:53.998 Df Dripring[3403:35e0] [com.apple.avkit:AVKit] -[AVRoutePickerView updateButtonAppearance] Setting mica color: (R: 255.00 G: 255.00 B: 255.00 Alpha: 0.62) and state: Inactive.
+2027-01-01 14:59:54.367 Df Dripring[3403:35e0] [com.apple.UIKit:PointerLockState] preferredPointerLockStatus updated: scene: <UIWindowScene: 0x791e9b0f00; role: UIWindowSceneSessionRoleApplication; persistentIdentifier: BBED1BC6-F020-4E72-846B-7927B780F0D7; activationState: UISceneActivationStateForegroundActive>; viewController: <ExpoModulesCore.ExpoRootViewController: 0x791f782800>; preferredPointerLockStatus: _UIPointerLockStatusUnlocked
+2027-01-01 14:59:54.392 Df Dripring[3403:35e0] [com.apple.UIKit:UIFocus] Deferring focus update to item <RCTViewComponentView: 0x791e48ed80>. No additional info available.
+2027-01-01 14:59:56.702 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] @ requestSceneBackground: (state: Running)
+2027-01-01 14:59:56.702 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Enqueued BG. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.702 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Kicked off dequeueing.
+2027-01-01 14:59:56.702 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Dequeued BG. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.702 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Dequeuing paused until state change is complete. (BG; FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.702 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Tracking scene state with target state: BG (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: E8AD652A-3A5C-42F6-BBFE-174D173DB374
+2027-01-01 14:59:56.702 Df Dripring[3403:35e0] [com.apple.FrontBoard:SceneClient] [(FBSceneManager):FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801] Sending action(s) in update: <BSAction: 0x0d4b0000>
+2027-01-01 14:59:56.713 Df Dripring[3403:5876] [com.apple.BackBoard:EventDelivery] BKSHIDEventDeliveryManager - connection activation
+2027-01-01 14:59:56.747 Df Dripring[3403:35e0] [com.apple.FrontBoard:SceneClient] [(FBSceneManager):FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801] Received action(s) in scene-update: <BSAction: 0x0d4b0000>
+2027-01-01 14:59:56.754 Df Dripring[3403:35e0] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 0, <UIWindowScene: 0x791e4f1680> (NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.755 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Scene state will change to foreground inactive. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.755 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Still waiting for tracking sentinel. Ignoring state change. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: E8AD652A-3A5C-42F6-BBFE-174D173DB374
+2027-01-01 14:59:56.755 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Scene state changed to background. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.755 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Still waiting for tracking sentinel. Ignoring state change. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: E8AD652A-3A5C-42F6-BBFE-174D173DB374
+2027-01-01 14:59:56.755 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] sceneOfRecord: sceneID: FUScene|com.egzey.dripring(3403)|default  persistentID: BBED1BC6-F020-4E72-846B-7927B780F0D7
+2027-01-01 14:59:56.757 Df Dripring[3403:35e0] [com.apple.BaseBoard:BSAction] Reply (error: response-not-possible) <BSAction: 0x0d4b0000>
+2027-01-01 14:59:56.759 Df Dripring[3403:35e0] [com.apple.UIKit:KeyboardSceneDelegate] Reloading input views for key-window scene responder:(nil) requiresKB:N force:N scene-identity:com.apple.frontboard.systemappservices/FBSceneManager:FUScene%7Ccom.egzey.dripring(3403)%7Cdefault
+2027-01-01 14:59:56.759 Df Dripring[3403:35e0] [com.apple.UIKit:UIFocus] Focus system disabled
+2027-01-01 14:59:56.759 Df Dripring[3403:35e0] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 0, <UIWindowScene: 0x791e9b0f00> (BBED1BC6-F020-4E72-846B-7927B780F0D7)
+2027-01-01 14:59:56.760 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] @ isAttemptingTermination (state: Running)
+2027-01-01 14:59:56.761 Df Dripring[3403:35e0] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 0, <UIWindowScene: 0x791e9b0f00> (BBED1BC6-F020-4E72-846B-7927B780F0D7)
+2027-01-01 14:59:56.763 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] @ isAttemptingTermination (state: Running)
+2027-01-01 14:59:56.763 Df Dripring[3403:35e0] [com.apple.BaseBoard:BSAction] Response (error: response-not-possible) <BSAction: 0x0d4b0000>
+2027-01-01 14:59:56.763 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Tracking sentinel arrived. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: E8AD652A-3A5C-42F6-BBFE-174D173DB374
+2027-01-01 14:59:56.763 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Scene reached target state. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: E8AD652A-3A5C-42F6-BBFE-174D173DB374
+2027-01-01 14:59:56.763 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] No longer tracking scene state with target state: BG (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: E8AD652A-3A5C-42F6-BBFE-174D173DB374
+2027-01-01 14:59:56.763 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Scene state change complete, dequeuing resumed.
+2027-01-01 14:59:56.812 Df Dripring[3403:35e0] [com.apple.AppKit:StateRestoration] -[NSPersistentUIManager flushAllChanges]
+2027-01-01 14:59:56.812 Df Dripring[3403:35e0] [com.apple.AppKit:StateRestoration] -[NSPersistentUIManager flushAllChanges] Emptying for initial flush.
+2027-01-01 14:59:56.826 Df Dripring[3403:35e0] [com.apple.AppKit:StateRestoration] -[NSPersistentUIManager flushAllChanges] finishing enqueued operations
+2027-01-01 14:59:56.826 Df Dripring[3403:583d] [com.apple.AppKit:StateRestoration] -[NSPersistentUIManager flushAllChanges]_block_invoke asyncing to main queue
+2027-01-01 14:59:56.850 A  Dripring[3403:5876] (RunningBoardServices) observedProcessStatesDidChange
+2027-01-01 14:59:56.850 Df Dripring[3403:5876] [com.apple.runningboard:monitor] Received state update for 3403 (app<application.com.egzey.dripring.2390116.2390121(501)>, unknown-NotVisible
+2027-01-01 14:59:56.868 A  Dripring[3403:48b8] (RunningBoardServices) didChangeInheritances
+2027-01-01 14:59:56.869 A  Dripring[3403:583d] (RunningBoardServices) observedProcessStatesDidChange
+2027-01-01 14:59:56.870 Df Dripring[3403:583d] [com.apple.runningboard:monitor] Received state update for 3403 (app<application.com.egzey.dripring.2390116.2390121(501)>, unknown-NotVisible
+2027-01-01 14:59:56.885 Df Dripring[3403:5876] [com.apple.AppKit:StateRestoration] -[NSPersistentUIManager flushAllChanges]_block_invoke writing records
+2027-01-01 14:59:56.927 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] @ requestSceneForegroundActive: (state: Running)
+2027-01-01 14:59:56.927 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Enqueued FG+A. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.927 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Kicked off dequeueing.
+2027-01-01 14:59:56.927 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Dequeued FG+A. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.927 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Dequeuing paused until state change is complete. (FG+A; FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.927 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Tracking scene state with target state: FG+A (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: 8D5A476A-EB4A-4EAF-8D38-747509A2F024
+2027-01-01 14:59:56.927 Df Dripring[3403:35e0] [com.apple.FrontBoard:SceneClient] [(FBSceneManager):FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801] Sending action(s) in update: <BSAction: 0x0d4b0001>
+2027-01-01 14:59:56.945 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] @ didActivateAppKit (state: Running)
+2027-01-01 14:59:56.950 A  Dripring[3403:48b8] (RunningBoardServices) didChangeInheritances
+2027-01-01 14:59:56.950 A  Dripring[3403:583d] (RunningBoardServices) didChangeInheritances
+2027-01-01 14:59:56.951 Df Dripring[3403:48b8] [com.apple.xpc:connection] [0x79221ad680] activating connection: mach=false listener=false peer=false name=com.apple.TextInputUI.xpc.CursorUIViewService
+2027-01-01 14:59:56.951 Df Dripring[3403:35e0] [com.apple.FrontBoard:SceneClient] [(FBSceneManager):FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801] Received action(s) in scene-update: <BSAction: 0x0d4b0001>
+2027-01-01 14:59:56.951 Df Dripring[3403:583d] [com.apple.xpc:connection] [0x79221ad680] invalidated after the last release of the connection object
+2027-01-01 14:59:56.951 Df Dripring[3403:35e0] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 0, <UIWindowScene: 0x791e4f1680> (NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.951 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Scene state will change to foreground. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.951 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Still waiting for tracking sentinel. Ignoring state change. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: 8D5A476A-EB4A-4EAF-8D38-747509A2F024
+2027-01-01 14:59:56.951 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Scene state changed to foreground active. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801)
+2027-01-01 14:59:56.951 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Still waiting for tracking sentinel. Ignoring state change. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: 8D5A476A-EB4A-4EAF-8D38-747509A2F024
+2027-01-01 14:59:56.952 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] sceneOfRecord: sceneID: FUScene|com.egzey.dripring(3403)|default  persistentID: BBED1BC6-F020-4E72-846B-7927B780F0D7
+2027-01-01 14:59:56.952 Df Dripring[3403:35e0] [com.apple.BaseBoard:BSAction] Reply (error: response-not-possible) <BSAction: 0x0d4b0001>
+2027-01-01 14:59:56.952 Df Dripring[3403:35e0] [com.apple.xpc:connection] [0x79221ac280] activating connection: mach=false listener=false peer=false name=(anonymous)
+2027-01-01 14:59:56.953 Df Dripring[3403:35e0] [com.apple.xpc:connection] [0x79221ad680] activating connection: mach=false listener=false peer=false name=(anonymous)
+2027-01-01 14:59:56.953 Df Dripring[3403:35e0] [com.apple.BaseBoard:BSAction] Response (error: response-not-possible) <BSAction: 0x0d4b0001>
+2027-01-01 14:59:56.953 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Tracking sentinel arrived. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: 8D5A476A-EB4A-4EAF-8D38-747509A2F024
+2027-01-01 14:59:56.953 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Scene reached target state. (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: 8D5A476A-EB4A-4EAF-8D38-747509A2F024
+2027-01-01 14:59:56.953 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] No longer tracking scene state with target state: FG+A (FUScene|com.egzey.dripring(3403)|NSMenuBarScene_1090C8E7-83FE-4996-8DAB-C47078FA3801) UUID: 8D5A476A-EB4A-4EAF-8D38-747509A2F024
+2027-01-01 14:59:56.953 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Scene state change complete, dequeuing resumed.
+2027-01-01 14:59:56.955 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] @ isAttemptingTermination (state: Running)
+2027-01-01 14:59:56.956 Df Dripring[3403:35e0] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 0, <UIWindowScene: 0x791e9b0f00> (BBED1BC6-F020-4E72-846B-7927B780F0D7)
+2027-01-01 14:59:56.959 Df Dripring[3403:35e0] [com.apple.UIKit:UIFocus] Focus system enabled
+2027-01-01 14:59:56.967 Df Dripring[3403:35e0] [com.apple.UIKit:UIFocus] Deferring focus update to item <RCTViewComponentView: 0x791e48ed80>. No additional info available.
+2027-01-01 14:59:56.967 Df Dripring[3403:35e0] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 0, <UIWindowScene: 0x791e9b0f00> (BBED1BC6-F020-4E72-846B-7927B780F0D7)
+2027-01-01 14:59:56.968 Df Dripring[3403:35e0] [com.apple.UIKit:KeyboardSceneDelegate] Reloading input views for key-window scene responder:(nil) requiresKB:N force:N scene-identity:com.apple.frontboard.systemappservices/FBSceneManager:FUScene%7Ccom.egzey.dripring(3403)%7Cdefault
+2027-01-01 14:59:56.968 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] @ isAttemptingTermination (state: Running)
+2027-01-01 14:59:56.969 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Checking AppleEvent for background launch data. (GURL/GURL)
+2027-01-01 14:59:56.969 Df Dripring[3403:35e0] [com.apple.launchservices:default] LaunchServices: _LSOpenExtractBackgroundLaunchReasonFromAppleEvent() => false - <private>, err=Error Domain=NSOSStatusErrorDomain Code=-1701 UserInfo={_LSLine=1576, _LSFunction=<private>, _LSFile=<private>, _LSErrorMessage=<private>}
+2027-01-01 14:59:56.969 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] AppleEvent is NOT for background launch. (GURL/GURL)
+2027-01-01 14:59:56.969 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Enqueueing BSAction: <UISOpenURLAction> (for AppleEvent: GURL/GURL)
+2027-01-01 14:59:56.969 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] SendActions: Might use existing scene: FUScene|com.egzey.dripring(3403)|default
+2027-01-01 14:59:56.969 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] Sending action to main scene: <UISOpenURLAction>
+2027-01-01 14:59:56.969 Df Dripring[3403:35e0] [com.apple.FrontBoard:SceneClient] [(FBSceneManager):FUScene|com.egzey.dripring(3403)|default] Sending action(s) in update: UISOpenURLAction
+2027-01-01 14:59:56.969 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] @ transitionNSAppToForegroundState (state: Running)
+2027-01-01 14:59:56.984 A  Dripring[3403:5d79] (RunningBoardServices) observedProcessStatesDidChange
+2027-01-01 14:59:56.985 Df Dripring[3403:35e0] [com.apple.FrontBoard:SceneClient] [(FBSceneManager):FUScene|com.egzey.dripring(3403)|default] Received action(s) in scene-update: UISOpenURLAction
+2027-01-01 14:59:56.986 Df Dripring[3403:35e0] [com.apple.UIKit.MacHelper:Lifecycle] sceneOfRecord: sceneID: FUScene|com.egzey.dripring(3403)|default  persistentID: BBED1BC6-F020-4E72-846B-7927B780F0D7
+2027-01-01 14:59:56.987 Df Dripring[3403:5d79] [com.apple.runningboard:monitor] Received state update for 3403 (app<application.com.egzey.dripring.2390116.2390121(501)>, unknown-NotVisible
+2027-01-01 14:59:56.987 Df Dripring[3403:35e0] [com.apple.TextInputUI:CursorUI] -[TUINSCursorUIController activate:]_block_invoke: Create CursorUIViewService: TUINSRemoteViewController
+2027-01-01 14:59:56.988 Df Dripring[3403:35e0] [com.apple.xpc:connection] [0x791f8d8b40] invalidated because the current process cancelled the connection by calling xpc_connection_cancel()
+2027-01-01 14:59:56.988 Df Dripring[3403:35e0] [com.apple.xpc:connection] [0x791f8da6c0] invalidated because the current process cancelled the connection by calling xpc_connection_cancel()
+2027-01-01 14:59:56.988 E  Dripring[3403:35e0] [com.apple.TextInputUI:CursorUI] ViewBridge to RemoteViewService Terminated: Error Domain=com.apple.ViewBridge.error Code=18 UserInfo={com.apple.ViewBridge.error.hint=this process disconnected remote view controller -- benign unless unexpected, com.apple.ViewBridge.error.description=NSViewBridgeErrorCanceled}
+2027-01-01 14:59:57.106 Df Dripring[3403:5d80] [com.apple.network:connection] [C14] event: client:connection_idle @15.926s
+2027-01-01 14:59:57.106 Df Dripring[3403:5d80] [com.apple.network:tcp] nw_protocol_tcp_notify [C14.1.1:3] nw_protocol_notification_type_connection_idle is true
+2027-01-01 14:59:57.106 Df Dripring[3403:5d80] [com.apple.network:tcp] nw_protocol_tcp_set_connection_idle [C14.1.1:3] os_nexus_flow_set_connection_idle returned 0
+2027-01-01 14:59:57.106 Df Dripring[3403:5d80] [com.apple.CFNetwork:Default] Task <2C0B02A2-C04E-444A-8B0D-F7272399A477>.<0> now using Connection 14
+2027-01-01 14:59:57.106 Df Dripring[3403:5d80] [com.apple.network:connection] [C14] event: client:connection_reused @15.926s
+2027-01-01 14:59:57.106 Df Dripring[3403:5d80] [com.apple.network:tcp] nw_protocol_tcp_notify [C14.1.1:3] nw_protocol_notification_type_connection_idle is false
+2027-01-01 14:59:57.106 Df Dripring[3403:5d80] [com.apple.network:tcp] nw_protocol_tcp_set_connection_idle [C14.1.1:3] os_nexus_flow_set_connection_idle returned 0
+2027-01-01 14:59:57.106 Df Dripring[3403:5d80] [com.apple.CFNetwork:Default] Task <2C0B02A2-C04E-444A-8B0D-F7272399A477>.<0> sent request, body N 0
+2027-01-01 14:59:57.107 Df Dripring[3403:35e0] [com.apple.avkit:AVKit] -[AVRoutePickerView updateButtonAppearance] Setting mica color: (R: 0.00 G: 145.00 B: 255.00 Alpha: 1.00) and state: Inactive.
+2027-01-01 14:59:57.107 Df Dripring[3403:35e0] [com.apple.avkit:AVKit] -[AVRoutePickerView updateButtonAppearance] Setting mica color: (R: 0.00 G: 145.00 B: 255.00 Alpha: 1.00) and state: Inactive.
+2027-01-01 14:59:57.109 Df Dripring[3403:35e0] [com.apple.avkit:AVKit] -[AVRoutePickerView updateButtonAppearance] Setting mica color: (R: 255.00 G: 255.00 B: 255.00 Alpha: 1.00) and state: Inactive.
+2027-01-01 14:59:57.109 Df Dripring[3403:35e0] [com.apple.avkit:AVKit] -[AVRoutePickerView updateButtonAppearance] Setting mica color: (R: 255.00 G: 255.00 B: 255.00 Alpha: 1.00) and state: Inactive.
+2027-01-01 14:59:57.110 Df Dripring[3403:5d80] [com.apple.CFNetwork:Default] Task <2C0B02A2-C04E-444A-8B0D-F7272399A477>.<0> received response, status 200 content K
+2027-01-01 14:59:57.110 Df Dripring[3403:48b8] [com.apple.CFNetwork:Default] Task <2C0B02A2-C04E-444A-8B0D-F7272399A477>.<0> response ended
+2027-01-01 14:59:57.110 Df Dripring[3403:48b8] [com.apple.CFNetwork:Default] Task <2C0B02A2-C04E-444A-8B0D-F7272399A477>.<0> done using Connection 14
+2027-01-01 14:59:57.110 Df Dripring[3403:48b8] [com.apple.network:connection] [C14] event: client:connection_idle @15.930s
+2027-01-01 14:59:57.110 Df Dripring[3403:48b8] [com.apple.network:tcp] nw_protocol_tcp_notify [C14.1.1:3] nw_protocol_notification_type_connection_idle is true
+2027-01-01 14:59:57.110 Df Dripring[3403:48b8] [com.apple.network:tcp] nw_protocol_tcp_set_connection_idle [C14.1.1:3] os_nexus_flow_set_connection_idle returned 0
+2027-01-01 14:59:57.110 Df Dripring[3403:48b8] [com.apple.network:connection] [C14] event: client:connection_idle @15.930s
+2027-01-01 14:59:57.110 Df Dripring[3403:48b8] [com.apple.network:tcp] nw_protocol_tcp_notify [C14.1.1:3] nw_protocol_notification_type_connection_idle is true
+2027-01-01 14:59:57.110 Df Dripring[3403:48b8] [com.apple.network:tcp] nw_protocol_tcp_set_connection_idle [C14.1.1:3] os_nexus_flow_set_connection_idle returned 0
+2027-01-01 14:59:57.111 Df Dripring[3403:48b8] [com.apple.CFNetwork:Summary] Task <2C0B02A2-C04E-444A-8B0D-F7272399A477>.<0> summary for task success {transaction_duration_ms=5, response_status=200, connection=14, reused=1, reused_after_ms=0, request_start_ms=0, request_duration_ms=0, response_start_ms=4, response_duration_ms=0, request_bytes=315, request_throughput_kbps=6614, response_bytes=23298, response_throughput_kbps=220304, cache_hit=false}
+2027-01-01 14:59:57.223 Df Dripring[3403:35e0] [com.apple.avkit:AVKit] -[AVRoutePickerView updateButtonAppearance] Setting mica color: (R: 255.00 G: 255.00 B: 255.00 Alpha: 0.62) and state: Inactive.
+2027-01-01 14:59:57.223 Df Dripring[3403:35e0] [com.apple.avkit:AVKit] -[AVRoutePickerView updateButtonAppearance] Setting mica color: (R: 255.00 G: 255.00 B: 255.00 Alpha: 0.62) and state: Inactive.
+2027-01-01 14:59:57.266 Df Dripring[3403:35e0] [com.apple.UIKit:PointerLockState] preferredPointerLockStatus updated: scene: <UIWindowScene: 0x791e9b0f00; role: UIWindowSceneSessionRoleApplication; persistentIdentifier: BBED1BC6-F020-4E72-846B-7927B780F0D7; activationState: UISceneActivationStateForegroundActive>; viewController: <RCTFabricModalHostViewController: 0x7921bcd900>; preferredPointerLockStatus: _UIPointerLockStatusUnlocked
+2027-01-01 14:59:57.280 Df Dripring[3403:35e0] [com.apple.avkit:AVKit] -[AVRoutePickerView updateButtonAppearance] Setting mica color: (R: 255.00 G: 255.00 B: 255.00 Alpha: 0.62) and state: Inactive.
+2027-01-01 14:59:57.294 Df Dripring[3403:35e0] [com.apple.avkit:AVKit] -[AVRoutePickerView updateButtonAppearance] Setting mica color: (R: 255.00 G: 255.00 B: 255.00 Alpha: 0.62) and state: Inactive.
+2027-01-01 14:59:57.422 Df Dripring[3403:35e0] [com.apple.UIKit:UIFocus] Deferring focus update to item <RCTViewComponentView: 0x791c98f100>. No additional info available.
+2027-01-01 14:59:57.435 A  Dripring[3403:5d79] (CoreSpotlight) end-index-batch
+2027-01-01 14:59:57.435 A  Dripring[3403:5d79] (CoreSpotlight) index-items
+2027-01-01 14:59:57.436 Df Dripring[3403:5d79] [com.apple.corespotlight:index] Submitting donation: <private> (730 bytes with 0 enqueued)
+2027-01-01 14:59:57.436 Df Dripring[3403:5d79] [com.apple.corespotlight:index] Performing donation: <private>
+2027-01-01 14:59:57.442 Df Dripring[3403:5d79] [com.apple.xpc:connection] [0x791f8da440] activating connection: mach=false listener=false peer=false name=com.apple.SetStoreUpdateService
+2027-01-01 14:59:57.444 Df Dripring[3403:5d79] [com.apple.Biome:BiomeCascade] Requesting new set donation <private>
+2027-01-01 14:59:57.468 Df Dripring[3403:5d80] [com.apple.xpc:connection] [0x791f8da440] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2027-01-01 14:59:57.468 Df Dripring[3403:5d80] [com.apple.xpc:connection] [0x791f8da440] invalidated because the current process cancelled the connection by calling xpc_connection_cancel()
+2027-01-01 14:59:57.468 Df Dripring[3403:5d79] [com.apple.Biome:BiomeCascade] Service responded to request for new donation <private> with None
+2027-01-01 14:59:57.469 Df Dripring[3403:5d79] [com.apple.corespotlight:index] Completed donation: <private> result: Error Domain=CSIndexErrorDomain Code=-1000 "Failed to request donation" UserInfo={NSDebugDescription=Failed to request donation, NSUnderlyingError=0x7921a9eb20 {Error Domain=NSCocoaErrorDomain Code=4099 UserInfo={NSDebugDescription=<private>}}}
+2027-01-01 15:00:02.279 A  Dripring[3403:5d79] (RunningBoardServices) observedProcessStatesDidChange
+2027-01-01 15:00:02.279 Df Dripring[3403:5d79] [com.apple.runningboard:monitor] Received state update for 3403 (app<application.com.egzey.dripring.2390116.2390121(501)>, unknown-NotVisible

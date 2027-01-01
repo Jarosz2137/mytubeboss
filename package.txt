@@ -1,0 +1,45 @@
+frameworks:
+   ExpoModulesJSI.framework -> ['ExpoModulesJSI', 'Resources']
+   React.framework -> ['React', 'Resources']
+   ReactNativeDependencies.framework -> ['ReactNativeDependencies', 'Resources']
+   hermesvm.framework -> ['Resources', 'hermesvm']
+added the path to them
+/Users/runner/work/_temp/raw/Dripring.app/Contents/MacOS/Dripring:
+   /usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 2100.43.0)
+   /System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
+   /System/iOSSupport/System/Library/Frameworks/AVKit.framework/Versions/A/AVKit (compatibility version 1.0.0, current version 1.0.0)
+   /System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+   /System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+   /System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1965.5.1)
+   /System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia (compatibility version 1.0.0, current version 3320.8.5)
+	@rpath/ExpoModulesJSI.framework/Versions/A/ExpoModulesJSI (compatibility version 0.0.0, current version 0.0.0)
+   /System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)
+   /System/iOSSupport/System/Library/Frameworks/MetalKit.framework/Versions/A/MetalKit (compatibility version 1.0.0, current version 173.7.0)
+   /System/iOSSupport/System/Library/Frameworks/MobileCoreServices.framework/Versions/A/MobileCoreServices (compatibility version 1.0.0, current version 1226.0.0)
+   /System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1195.14.4)
+	@rpath/React.framework/Versions/A/React (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/ReactNativeDependencies.framework/Versions/A/ReactNativeDependencies (compatibility version 0.0.0, current version 0.0.0)
+   /System/iOSSupport/System/Library/Frameworks/UIKit.framework/Versions/A/UIKit (compatibility version 1.0.0, current version 9126.5.5)
+	@rpath/hermesvm.framework/Versions/1/hermesvm (compatibility version 1.0.0, current version 1.0.0)
+   /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 5026.5.4)
+   /usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+   /usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+   /System/Library/Frameworks/AVFAudio.framework/Versions/A/AVFAudio (compatibility version 1.0.0, current version 1.0.0)
+   /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2685.60.104)
+   /System/Library/Frameworks/Combine.framework/Versions/A/Combine (compatibility version 1.0.0, current version 3023.0.0)
+   /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 5026.5.4)
+   /System/Library/Frameworks/CoreHaptics.framework/Versions/A/CoreHaptics (compatibility version 1.0.0, current version 1.0.0)
+
+--prepared:/Users/runner/work/_temp/raw/Dripring.app/Contents/Frameworks/ExpoModulesJSI.framework/Versions/Current/.
+--validated:/Users/runner/work/_temp/raw/Dripring.app/Contents/Frameworks/ExpoModulesJSI.framework/Versions/Current/.
+--prepared:/Users/runner/work/_temp/raw/Dripring.app/Contents/Frameworks/ReactNativeDependencies.framework/Versions/Current/.
+--prepared:/Users/runner/work/_temp/raw/Dripring.app/Contents/Frameworks/hermesvm.framework/Versions/Current/.
+--validated:/Users/runner/work/_temp/raw/Dripring.app/Contents/Frameworks/ReactNativeDependencies.framework/Versions/Current/.
+--validated:/Users/runner/work/_temp/raw/Dripring.app/Contents/Frameworks/hermesvm.framework/Versions/Current/.
+--prepared:/Users/runner/work/_temp/raw/Dripring.app/Contents/Frameworks/React.framework/Versions/Current/.
+--validated:/Users/runner/work/_temp/raw/Dripring.app/Contents/Frameworks/React.framework/Versions/Current/.
+/Users/runner/work/_temp/raw/Dripring.app: valid on disk
+/Users/runner/work/_temp/raw/Dripring.app: satisfies its Designated Requirement
+
+ 76M	/Users/runner/work/_temp/raw/Dripring.app
+ 22M	/Users/runner/work/mytubeboss/mytubeboss/Dripring-mac.zip
