@@ -66,7 +66,7 @@ edit('ios/Dripring/AppDelegate.swift') do |s|
         builder.insertSibling(UIMenu(title: "Odtwarzanie", children: [
           group([item("Odtwórz / pauza", "space", " ", []), item("Następny utwór", "next", UIKeyCommand.inputRightArrow), item("Poprzedni utwór", "previous", UIKeyCommand.inputLeftArrow)]),
           group([item("10 sekund do przodu", "forward", UIKeyCommand.inputRightArrow, [.command, .shift]), item("10 sekund do tyłu", "back", UIKeyCommand.inputLeftArrow, [.command, .shift])]),
-          group([item("Odtwarzacz", "player", "p"), item("Tekst", "lyrics", "l"), item("Kolejka", "queue", "k"), item("Beat", "beat", "b")]),
+          group([item("Odtwarzacz", "player", "p"), item("Tekst", "lyrics", "l"), item("Kolejka", "queue", "k"), item("Beat", "beat", "b"), item("Włącz radio", "radio", "r")]),
         ]), afterMenu: .edit)
         builder.insertChild(group([item("Główna", "home", "1"), item("Szukaj", "search", "2"), item("Biblioteka", "library", "3"), item("Wstecz", "escape", UIKeyCommand.inputEscape, [])]), atStartOfMenu: .view)
         builder.insertSibling(group([item("Ustawienia…", "settings", ",")]), afterMenu: .about)

@@ -16,6 +16,7 @@ import { tap } from './haptics';
 import { nav } from './nav';
 import Svg, { Path } from 'react-native-svg';
 import { C, sh } from './theme';
+import { isMac } from './wide'; // the Mac stops the app at a pull-to-refresh: it does not know one
 import { usePlayer } from './usePlayer';
 import { countRender } from '../store/prof';
 
@@ -49,7 +50,7 @@ export function Home({ ready, onLoaded, active = true }: { ready: boolean; onLoa
   const pal = usePalette(p.t?.artworkUrl);
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 160 }} refreshControl={<RefreshControl tintColor={C.accent} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
+    <ScrollView contentContainerStyle={{ paddingBottom: 160 }} refreshControl={isMac ? undefined : <RefreshControl tintColor={C.accent} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
       <LinearGradient colors={[mixHex(pal?.c2 || '#3a1450', '#0d0820', .28), 'rgba(13,8,32,0)']}
         style={{ paddingTop: 18, paddingHorizontal: 20, paddingBottom: 22, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, marginBottom: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>

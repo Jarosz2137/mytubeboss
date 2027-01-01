@@ -9,7 +9,10 @@ from pathlib import Path
 
 
 def run(*a, **k):
-    return subprocess.run(a, check=True, text=True, capture_output=True, **k).stdout
+    r = subprocess.run(a, text=True, capture_output=True, **k)
+    if r.returncode:
+        sys.exit(f'{" ".join(a)}\n{r.stdout}{r.stderr}')
+    return r.stdout
 
 
 def versioned(fw: Path):

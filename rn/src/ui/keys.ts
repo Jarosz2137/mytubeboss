@@ -3,7 +3,10 @@
 import { useEffect, useRef } from 'react';
 import { Linking } from 'react-native';
 
+import { MINE, STATIONS } from '../lib/genres';
 import * as player from '../player/player';
+import { readHistory } from '../store/history';
+import { RADIO_NEEDS, radioReady, tuneIn } from '../store/radio';
 import { nav } from './nav';
 import { isMac } from './wide';
 
@@ -22,6 +25,7 @@ export function useMacKeys(own: Record<string, () => void>) {
       else if (name === 'previous' && !live) void player.previous();
       else if (name === 'forward' && !live) void player.seek(Math.min(duration, position + 10));
       else if (name === 'back' && !live) void player.seek(Math.max(0, position - 10));
+      else if (name === 'radio') void tuneIn(radioReady(readHistory()) >= RADIO_NEEDS ? MINE : STATIONS[1].id);
       else if (name === 'beat') player.toggleBeat();
       else if (name === 'home' || name === 'search' || name === 'library') nav.tab(name);
       else if (name === 'settings') nav.open({ type: 'settings', id: 'settings', title: 'Ustawienia' });
