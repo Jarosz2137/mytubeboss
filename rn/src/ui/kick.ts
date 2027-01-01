@@ -9,7 +9,8 @@ import { makeMutable } from 'react-native-reanimated';
 import DripAudio from '../../modules/drip-audio/src/DripAudioModule';
 import * as player from '../player/player';
 import { curves } from '../store/beat';
-import { firstFrom, strikeAt, thudsOf, type Thuds } from '../lib/thuds';
+import { strikeAt, strikesOf, type Strikes } from '../lib/strikes';
+import { firstFrom, thudsOf, type Thuds } from '../lib/thuds';
 import { getFx, speedOf } from '../store/fx';
 import { isQuiet, loopOn, onProf } from '../store/prof';
 
@@ -24,6 +25,7 @@ export const levelsSV = makeMutable<number[]>([0, 0, 0, 0, 0, 0, 0, 0]);
 
 /** The strike of the last bass hit, dying away (0..1): for what has to move on a distorted bass too. */
 export const strikeSV = makeMutable(0);
+let struck: { of: object; hits: Strikes } | null = null;
 
 let armed = true, lastThump = 0;
 // Thuds of an analysed song are known ahead: each tick hands the ones due before the next tick to a timer of their own.
@@ -79,7 +81,8 @@ function tick() {
     } catch { /* */ }
   }
   levelsSV.value = levels.slice();
-  strikeSV.value = c && t ? strikeAt(planOf(t.id, c.env, c.bands[0]), pos) : v;
+  if (c && struck?.of !== c) struck = { of: c, hits: strikesOf(c) };
+  strikeSV.value = c && struck ? strikeAt(struck.hits, pos) : v;
   // Bass in the hand: one thud per hit, on its rising edge.
   if (!getFx().hand) { if (seen >= 0) drop(); }
   else if (c && t) thuds(t.id, c.env, c.bands[0], Math.max(0, pos - .03)); // without the lead the pictures need

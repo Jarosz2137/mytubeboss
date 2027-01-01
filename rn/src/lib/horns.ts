@@ -21,7 +21,7 @@ export function hornsStep(s: Horns, L: number[], env: number, dt: number) {
   s.peak = Math.max(loud, .3, s.peak * Math.pow(.9, dt));
   // Two things on top of each other: a body that stands as long as there is bass (only hits looked as if there was hardly
   // any), and the hit, which takes the rest of the way up to the full length.
-  const full = Math.min(1, loud / s.peak), body = .33 * Math.pow(full, 1.4), size = .45 + .55 * full;
+  const full = Math.min(1, loud / s.peak), body = .24 * Math.pow(full, 1.4), size = .45 + .55 * full;
   const bass = Math.pow(Math.min(1, c[8] * .95 + (c[0] + c[1]) / 2 * .4), .8);
   s.hit = bass * size;
   //            top   up    front  middle  side  low
