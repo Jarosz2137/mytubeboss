@@ -46,7 +46,7 @@ jobs:
           xcodebuild -workspace ios/Dripring.xcworkspace -scheme Dripring -configuration Release \
             -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$RUNNER_TEMP/dd" \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|Undefined|ld: " -A4 "$RUNNER_TEMP/build.log" | head -150; exit 1; }
+            -IDEBuildingContinueBuildingAfterErrors=YES build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|Undefined" -A4 "$RUNNER_TEMP/build.log" | head -150; exit 1; }
       - name: Start it and look
         run: |
           APP=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name Dripring.app | head -1)
@@ -68,7 +68,7 @@ jobs:
         run: |
           O="$RUNNER_TEMP/out"
           tail -n 120 "$RUNNER_TEMP/pods.log" > "$O/pods.txt" 2>/dev/null || true
-          grep -E "error:|Undefined|ld: |warning: .*catalyst" -A4 "$RUNNER_TEMP/build.log" 2>/dev/null | head -400 > "$O/errors.txt" || true
+          grep -E "error:|Undefined|symbol\(s\)|^\s+(CompileC|SwiftCompile|Ld) .*\(in target" -A4 "$RUNNER_TEMP/build.log" 2>/dev/null | grep -v "^ *CompileC\|clang -x" | cut -c1-400 | awk '!seen[$0]++' | head -500 > "$O/errors.txt" || true
           tail -n 60 "$RUNNER_TEMP/build.log" > "$O/build-end.txt" 2>/dev/null || true
           cd "$O" && git init -q && git checkout -q -b mac-ci && git add -A
           git -c user.name=CI -c user.email=noreply@github.com commit -qm "Mac build $GITHUB_RUN_ID"

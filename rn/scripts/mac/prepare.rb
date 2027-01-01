@@ -20,6 +20,11 @@ edit('ios/Podfile') { |s| swap(s, ':mac_catalyst_enabled => false', ':mac_cataly
 props = JSON.parse(File.read('ios/Podfile.properties.json'))
 File.write('ios/Podfile.properties.json', JSON.pretty_generate(props.merge('EXPO_USE_PRECOMPILED_MODULES' => 'false')))
 
+# Reanimated takes AppKit wherever it can be found, which is here too, next to UIKit: its Rect and Point clash with React's.
+edit('node_modules/react-native-reanimated/apple/reanimated/apple/REAReducedMotion.h') do |s|
+  swap(s, "#import <UIKit/UIAccessibility.h>\n#endif\n\n#if __has_include(<AppKit/AppKit.h>)", "#import <UIKit/UIAccessibility.h>\n#elif __has_include(<AppKit/AppKit.h>)")
+end
+
 # The window: dark to the very top, never smaller than a phone, big on the first start.
 edit('ios/Dripring/SceneDelegate.swift') do |s|
   s.sub('internal import Expo', "internal import Expo\nimport UIKit") + <<~SWIFT
