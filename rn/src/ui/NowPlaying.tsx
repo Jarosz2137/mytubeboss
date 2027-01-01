@@ -36,8 +36,10 @@ import { covers, place, type Slots } from './coverSlots';
 import { QueueList } from './QueueList';
 import { RouteButton } from './RouteButton';
 import { Scene, weatherFits } from './Scene';
+import { LinearGradient } from 'expo-linear-gradient';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { BinaryTime } from './BinaryTime';
+import { ResidentTitle } from './ResidentTitle';
 import { ChromeScene, chromeWorks } from './ChromeScene';
 import { ArtistLine, CoverOver, useAtDrop } from './Resident';
 import { toggleBare, useBare, useResident } from '../store/residents';
@@ -148,7 +150,7 @@ function Scrubber({ drop, thin = false }: { drop?: number | null; thin?: boolean
   const active = drag != null;
   return (
     <GestureDetector gesture={pan}>
-    <View collapsable={false} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={thin ? { paddingTop: 20, paddingBottom: 12 } : { marginTop: 14, paddingTop: 12 }} accessibilityRole="adjustable" accessibilityLabel={`Pozycja ${fmt(val)} z ${fmt(duration)}`}>
+    <View collapsable={false} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={thin ? { paddingTop: 8, paddingBottom: 12 } : { marginTop: 14, paddingTop: 12 }} accessibilityRole="adjustable" accessibilityLabel={`Pozycja ${fmt(val)} z ${fmt(duration)}`}>
       {thin && (
         <View style={{ height: 34, marginBottom: 18, alignItems: 'center', justifyContent: 'flex-end' }}>
           {active ? <Text style={{ color: '#fff', fontSize: 26, lineHeight: 32, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{fmt(val)}<Text style={{ color: 'rgba(255,255,255,.5)' }}> / {fmt(duration)}</Text></Text> : <BinaryTime drop={drop ?? null} />}
@@ -566,7 +568,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
             </>
           )}
         </Away>
-        {only && <CleanScreen drop={drop} bottom={ins.bottom} live={live} onLeave={() => setClean(false)} />}
+        {only && <CleanScreen title={t!.title} drop={drop} bottom={ins.bottom} live={live} onLeave={() => setClean(false)} />}
       </View>
      </OnTop>
      </CardSheet>
@@ -588,9 +590,9 @@ function Away({ on, style, children }: { on: boolean; style: React.ComponentProp
   useEffect(() => { Animated.timing(o, { toValue: on ? 0 : 1, duration: on ? 260 : 200, useNativeDriver: true }).start(); }, [on, o]);
   return <Animated.View pointerEvents={on ? 'none' : 'auto'} accessibilityElementsHidden={on} importantForAccessibility={on ? 'no-hide-descendants' : 'auto'} style={[style as any, { opacity: o }]}>{children}</Animated.View>;
 }
-/** Only the figure and the time, for watching and for recording the screen. A tap brings the player back, a swipe
+/** Only the figure, the title and the time, for watching and for recording the screen. A tap brings the player back, a swipe
  *  sideways changes the song. The phone does not go to sleep here. */
-function CleanScreen({ drop, bottom, live, onLeave }: { drop: number | null; bottom: number; live: boolean; onLeave: () => void }) {
+function CleanScreen({ title, drop, bottom, live, onLeave }: { title: string; drop: number | null; bottom: number; live: boolean; onLeave: () => void }) {
   useEffect(() => {
     StatusBar.setHidden(true, 'fade');
     activateKeepAwakeAsync('clean').catch(() => {});
@@ -607,7 +609,11 @@ function CleanScreen({ drop, bottom, live, onLeave }: { drop: number | null; bot
       <GestureDetector gesture={both}>
         <View collapsable={false} accessibilityRole="button" accessibilityLabel="Wróć do odtwarzacza" style={{ flex: 1 }} />
       </GestureDetector>
-      <View style={{ position: 'absolute', left: 24, right: 24, bottom: Math.max(bottom, 10) }}><Scrubber thin drop={drop} /></View>
+      <View style={{ position: 'absolute', left: 24, right: 24, bottom: Math.max(bottom, 10) }}>
+        <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(0,0,0,.72)']} style={{ position: 'absolute', left: -24, right: -24, top: -70, bottom: -Math.max(bottom, 10) }} />
+        <View pointerEvents="none"><ResidentTitle title={title} drop={drop} /></View>
+        <Scrubber thin drop={drop} />
+      </View>
     </FadeIn>
   );
 }
