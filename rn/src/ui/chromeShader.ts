@@ -10,11 +10,14 @@ uniform float4 age;
 uniform float4 power;
 uniform float3 tint;
 uniform float dim;
+uniform float4 smoke;
 
-float height(float2 p) {
+float height(float2 at) {
+  // smoke: the song's own place in the pattern (x, y), and its turn and density (lib/smoke.ts)
+  float2 p = smoke.xy + float2(smoke.z * at.x - smoke.w * at.y, smoke.w * at.x + smoke.z * at.y);
   float2 q = p + 0.45 * float2(sin(p.y * 1.7 + t * 0.31), cos(p.x * 1.5 - t * 0.27));
   q += 0.28 * float2(sin(q.y * 2.9 - t * 0.43), cos(q.x * 3.1 + t * 0.37));
-  float4 x = (float4(length(p)) - 0.5 - age * 1.5) / 0.13;
+  float4 x = (float4(length(at)) - 0.5 - age * 1.5) / 0.13;
   return 0.30 * sin(q.x * 1.9 + q.y * 1.3) + 0.17 * sin(q.y * 3.3 - q.x * 1.4 + t * 0.2)
     + 0.075 * dot(power * exp(-age * 1.6), exp(-x * x));
 }

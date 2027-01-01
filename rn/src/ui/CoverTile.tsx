@@ -21,7 +21,9 @@ export function CoverTile({ uri, slot, at, swing, main, motion, size, step, near
     const d = slot - at.value, a = Math.min(1, Math.abs(d));
     return {
       zIndex: 100 - Math.round(Math.min(9, Math.abs(d)) * 10),
-      transform: [{ perspective: 700 }, { translateX: d * step + (a < 1 ? swing.value * (1 - a) : 0) }, { rotateY: `${-28 * Math.max(-1, Math.min(1, d))}deg` }, { scale: 1 - .46 * a }],
+      // The move sideways stands outside the perspective: with one vanishing point for the whole strip a cover grew wider the
+      // further out it stood (1.15 : 1 on a Mac), instead of narrowing with its turn.
+      transform: [{ translateX: d * step + (a < 1 ? swing.value * (1 - a) : 0) }, { perspective: 700 }, { rotateY: `${-28 * Math.max(-1, Math.min(1, d))}deg` }, { scale: 1 - .46 * a }],
     };
   });
   // Black on top, not opacity: covers overlap, and a see-through one shows the one behind it.
