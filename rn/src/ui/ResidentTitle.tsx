@@ -1,28 +1,22 @@
-// The title on a resident's clean screen: spiked letters in chrome, red at the drop like the eyes and the clock.
+// The title on a resident's clean screen: a thin line of light, red at the drop like the eyes and the clock.
 import { useMemo } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
-import { CAP, coded, outline } from '../lib/spiked';
+import { coded, outline } from '../lib/letters';
 import { useAtDrop } from './Resident';
 
-const CHROME = ['#ffffff', '#c6cedb', '#6f7889', '#eef2f8', '#9aa4b5'], BLOOD = ['#ff8a8f', '#ff2530', '#8d0a12', '#ff3b45', '#c3121c'];
-const AT = [0, .36, .54, .66, 1], H = 74, SIZE = 60 / 512;
+const H = 62, TALL = 27; // of the row, of a letter
 
 export function ResidentTitle({ title, drop }: { title: string; drop: number | null }) {
-  const room = useWindowDimensions().width - 56, hot = useAtDrop(drop);
+  const room = useWindowDimensions().width - 72, color = useAtDrop(drop) ? '#ff2530' : '#f1f4f9';
   const t = useMemo(() => outline(coded(title)), [title]);
-  if (!t) return <View style={{ height: H, justifyContent: 'center' }}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.5} style={{ color: hot ? '#ff2530' : '#e6eaf2', fontSize: 36, fontWeight: '900', textAlign: 'center' }}>{title}</Text></View>;
-  const k = Math.min(SIZE, room / t.width), colors = hot ? BLOOD : CHROME;
+  if (!t) return <View style={{ height: H, justifyContent: 'center' }}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.5} style={{ color, fontSize: 28, fontWeight: '300', letterSpacing: 3, textAlign: 'center' }}>{title}</Text></View>;
+  const k = Math.min(TALL / 100, room / t.width), w = t.width * k + 16;
   return (
     <View accessible accessibilityLabel={title} style={{ height: H, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={t.width * k + 4} height={H}>
-        <Defs>
-          <LinearGradient id="rt" x1="0" y1="0" x2="0" y2="1">
-            {AT.map((o, i) => <Stop key={o} offset={o} stopColor={colors[i]} />)}
-          </LinearGradient>
-        </Defs>
-        <Path d={t.d} fill="url(#rt)" transform={`translate(2 ${H / 2 + CAP * k * .44}) scale(${k})`} />
+      <Svg width={w} height={H}>
+        <Path d={t.d} fill="none" stroke={color} strokeWidth={Math.max(1.5, TALL * .07) / k} strokeLinejoin="round" transform={`translate(8 ${H / 2 - 50 * k}) scale(${k})`} />
       </Svg>
     </View>
   );
