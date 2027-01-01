@@ -12,6 +12,7 @@ import { Cover, ErrorNote, Loading, TrackRow, st } from './bits';
 import { openTrackMenu } from './sheets';
 import { nav } from './nav';
 import { C, sh } from './theme';
+import { HERE } from './wide';
 import { usePlayer } from './usePlayer';
 
 export function Collection({ id, title }: { id: string; title: string }) {
@@ -33,7 +34,7 @@ export function Collection({ id, title }: { id: string; title: string }) {
   };
   const load = async () => {
     setErr('');
-    if (local) { const l = getLocal(id); setData(l ? { title: l.title, subtitle: `${l.tracks.length} utw. · w telefonie`, artworkUrl: l.tracks[0]?.artworkUrl, tracks: l.tracks } : null); return; }
+    if (local) { const l = getLocal(id); setData(l ? { title: l.title, subtitle: `${l.tracks.length} utw. · ${HERE}`, artworkUrl: l.tracks[0]?.artworkUrl, tracks: l.tracks } : null); return; }
     try { setData(await YouTubeSource.playlist(id)); } catch (e: any) { setErr(e?.message || String(e)); }
   };
   useEffect(() => { void load(); }, [id, local ? lists : null]);

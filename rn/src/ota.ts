@@ -2,6 +2,7 @@
 // "rn-ios" in the public OTA repo. On launch we check it in the background, download a newer build
 // for this exact native runtime into Documents/ota/<build>/, and it runs from the next cold start.
 // AppDelegate (plugins/withDripOta.js) falls back to the IPA's bundle if a build crashes twice.
+import { isMac } from './ui/wide';
 import { Directory, File, Paths } from 'expo-file-system';
 import { reloadAppAsync } from 'expo';
 import { useEffect, useState } from 'react';
@@ -14,7 +15,7 @@ import { record } from './store/log';
 // Each platform has its own prerelease channel (rn-ios / rn-android) and, inside it, a manifest per native runtime.
 // Every push lands in the test channel (rn-<platform>-beta) first; only a tested build is promoted to the
 // stable one (workflow "Dripring OTA promote"), per platform. A phone follows stable unless switched to test.
-const channelStore = jsonFile<{ beta: boolean }>('ota-channel.json', { beta: false });
+const channelStore = jsonFile<{ beta: boolean }>('ota-channel.json', { beta: isMac }); // the Mac app is as new as the test channel: there is no stable build of it yet
 export const otaBeta = () => channelStore.get().beta;
 export function setOtaBeta(beta: boolean) { channelStore.set({ beta }, true); setStatus({ ...status, error: undefined, upToDate: false }); void checkOta(); }
 const base = () => `https://github.com/Jarosz2137/mytubeboss-ota/releases/download/rn-${Platform.OS === 'android' ? 'android' : 'ios'}${otaBeta() ? '-beta' : ''}`;

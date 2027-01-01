@@ -20,6 +20,7 @@ import { FeedSection } from './Shelves';
 import { nav } from './nav';
 import { ImportSheet } from './screens/ImportSheet';
 import { C, sh } from './theme';
+import { HERE } from './wide';
 import { newPlaylistPrompt } from './trackMenu';
 import { usePlayer } from './usePlayer';
 
@@ -87,7 +88,7 @@ export function Library({ ready, active = true }: { ready: boolean; active?: boo
         <View style={{ marginHorizontal: 16, marginBottom: 16, backgroundColor: C.card, borderRadius: 16, padding: 22, alignItems: 'center', gap: 14 }}>
           <Text style={{ color: C.sub, lineHeight: 21, textAlign: 'center', fontSize: 15 }}>Zaloguj się swoim kontem Google, a apka pokaże twoje playlisty, polubione i spersonalizowaną główną.</Text>
           <Primary label="Zaloguj przez Google" icon={<GoogleG />} c1={c1} c2={c2} onPress={() => setLogin(true)} />
-          <Text style={{ color: C.dim, fontSize: 12.5, lineHeight: 18, textAlign: 'center' }}>Logujesz się bezpośrednio w Google. Sesja zostaje tylko w tym telefonie, nikt inny jej nie widzi.</Text>
+          <Text style={{ color: C.dim, fontSize: 12.5, lineHeight: 18, textAlign: 'center' }}>Logujesz się bezpośrednio w Google. Sesja zostaje tylko {HERE}, nikt inny jej nie widzi.</Text>
           <Pressable onPress={() => setManual(!manual)}><Text style={{ color: C.sub, fontSize: 14 }}>{manual ? '▾' : '▸'} Zaloguj ręcznie (wklejenie cookies)</Text></Pressable>
           {manual && (
             <View style={{ alignSelf: 'stretch', gap: 10 }}>
@@ -95,7 +96,7 @@ export function Library({ ready, active = true }: { ready: boolean; active?: boo
                 autoCapitalize="none" autoCorrect={false} multiline
                 style={{ minHeight: 88, borderRadius: 12, backgroundColor: C.card2, color: C.text, padding: 12, fontSize: 13 }} />
               <Primary label="Zaloguj" c1={c1} c2={c2} disabled={!cookie.trim()} onPress={() => void signIn(cookie.trim())} />
-              <Text style={{ color: C.dim, fontSize: 12, textAlign: 'center' }}>Cookies zostają tylko w telefonie. Kto je ma, ten ma dostęp do konta.</Text>
+              <Text style={{ color: C.dim, fontSize: 12, textAlign: 'center' }}>Cookies zostają tylko {HERE}. Kto je ma, ten ma dostęp do konta.</Text>
             </View>
           )}
         </View>
@@ -110,9 +111,9 @@ export function Library({ ready, active = true }: { ready: boolean; active?: boo
         onDna={() => nav.open({ type: 'dna', id: 'dna', title: 'Music DNA' })} />
       {lists.length > 0 && (
         <View>
-          <SectionTitle c1={c1} c2={c2}>Playlisty w telefonie</SectionTitle>
+          <SectionTitle c1={c1} c2={c2}>{`Playlisty ${HERE}`}</SectionTitle>
           <FlatList horizontal data={lists} keyExtractor={(l) => l.id} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 16 }}
-            renderItem={({ item }) => <Card t={{ id: item.id, title: item.title, artist: `${item.tracks.length} utw. · w telefonie`, artworkUrl: item.tracks[0]?.artworkUrl, source: 'youtube', kind: 'playlist' }} list={[]} />} />
+            renderItem={({ item }) => <Card t={{ id: item.id, title: item.title, artist: `${item.tracks.length} utw. · ${HERE}`, artworkUrl: item.tracks[0]?.artworkUrl, source: 'youtube', kind: 'playlist' }} list={[]} />} />
         </View>
       )}
       {signedIn && !sections && <Loading />}

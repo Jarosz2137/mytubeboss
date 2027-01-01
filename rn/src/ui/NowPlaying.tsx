@@ -575,7 +575,7 @@ function OpenPlayer({ visible, start = 'art', onClose, onCar }: { visible: boole
           )}
         </Away>
         {beside && t && !only && (
-          <View key={panel} style={{ position: 'absolute', top: ins.top + 16, bottom: ins.bottom + 24, width: sideW, left: (width + 560 - sideW - 24) / 2 + 24, borderRadius: 22, overflow: 'hidden', backgroundColor: 'rgba(10,10,14,.5)', borderWidth: .5, borderColor: 'rgba(255,255,255,.1)', paddingVertical: 8 }}>
+          <View key={panel} style={{ position: 'absolute', top: ins.top + 16, bottom: ins.bottom + 24, width: sideW, left: (width + 560 - sideW - 24) / 2 + 24, borderRadius: 22, overflow: 'hidden', backgroundColor: 'rgba(12,12,16,.9)', borderWidth: .5, borderColor: 'rgba(255,255,255,.1)', paddingVertical: 8 }}>
             {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 20 }}><FxPanel accent={accent} /></FadeIn>}
             {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 20 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
             {panel === 'queue' && <FadeIn style={{ flex: 1 }}><QueueList queue={s.queue} index={s.index} radio={s.radio} width={sideW} fixed={live} header={live ? <View /> : <QueueHeader />} /></FadeIn>}

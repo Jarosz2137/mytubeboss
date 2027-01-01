@@ -4,7 +4,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
-import { useArea } from './wide';
+import { HERE, useArea } from './wide';
 import Svg, { Path } from 'react-native-svg';
 
 import { useDownloads } from '../store/downloads';
@@ -85,14 +85,14 @@ export function LibraryTiles({ signedIn, onLiked, onDownloads, onImport, onNew, 
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, marginTop: 4, marginBottom: 8 }}>
       {signedIn && <Tile wide big title="Polubione" sub="z Twojego konta YouTube" icon={<Heart active={moving} />} onPress={onLiked}><LikedFx width={width - 32} active={moving} /></Tile>}
-      <Tile title="Pobrane" sub={dl.length ? `${dl.length} utw. w telefonie` : 'gra bez internetu'} icon={<DownloadIcon color="#fff" size={26} />} colors={['#1b7a63', '#163e6e']} onPress={onDownloads} />
+      <Tile title="Pobrane" sub={dl.length ? `${dl.length} utw. ${HERE}` : 'gra bez internetu'} icon={<DownloadIcon color="#fff" size={26} />} colors={['#1b7a63', '#163e6e']} onPress={onDownloads} />
       <Tile title="Import" sub="Spotify · Apple Music" icon={<Glyph c="⇄" />} colors={['#1db954', '#1a1a22', '#1a1a22', '#fa2d48']} onPress={onImport} />
-      <Tile dashed title="Nowa playlista" sub="w telefonie" icon={<PlusIcon color="#fff" size={26} />} onPress={onNew} />
+      <Tile dashed title="Nowa playlista" sub={HERE} icon={<PlusIcon color="#fff" size={26} />} onPress={onNew} />
       <Tile title="Dripped" sub="Twoje statystyki" icon={<Glyph c="✦" />} colors={['#ffcf5c', '#ff5e8a', '#7a3cff']} onPress={onDripped} />
       <Tile title="Music DNA" sub="Twój kod muzyczny" icon={<DnaIcon />} colors={['#493875', '#22243f', '#15404b']} onPress={onDna} />
       <View style={{ width: '100%', flexDirection: 'row', alignItems: 'baseline', gap: 10, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 22, backgroundColor: 'rgba(255,255,255,.035)', borderWidth: .5, borderColor: 'rgba(255,255,255,.1)' }}>
         <Text style={{ fontSize: 28, fontWeight: '800', color: c1 }}>{lists.length}</Text>
-        <Text style={{ color: 'rgba(255,255,255,.72)', fontSize: 12.5, fontWeight: '600' }}>{lists.length === 1 ? 'playlista' : 'playlist'} w telefonie</Text>
+        <Text style={{ color: 'rgba(255,255,255,.72)', fontSize: 12.5, fontWeight: '600' }}>{lists.length === 1 ? 'playlista' : 'playlist'} {HERE}</Text>
       </View>
     </View>
   );

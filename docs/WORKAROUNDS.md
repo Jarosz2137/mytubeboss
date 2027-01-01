@@ -11,6 +11,8 @@ Szukaj w kodzie po znaczniku `WORKAROUND(<id>)`.
 | skia-direct | Fala i scena podają każdą klatkę prosto do widoku Skii (`SkiaViewApi.setJsiProperty(id, 'picture')`, wewnętrzne API) zamiast `<Picture picture={sharedValue}/>`; pośrednik Skii na iPhonie nie rysował nic do pierwszego przerysowania playera (24.12, Skia 2.14.0) | `rn/src/ui/directPicture.ts` (`WORKAROUND(skia-direct)`), `Wave.tsx`, `Scene.tsx` | nowsza Skia rysuje falę od pierwszej sekundy po zimnym starcie na iPhonie przez zwykłe `<Picture>`; przy każdej aktualizacji Skii sprawdzić, czy to API jeszcze istnieje |
 | long-heads | Silnik gra tylko całe pliki, więc długi mix (ponad 10 min) dostaje kolejne kopie pobranej części, a potem cały plik (26.12) | `rn/src/player/player.ts`: `startHead`, `grow`, `reach`; `rn/src/engine/download.ts`: `takeHead` | natywny player (następna IPA) sam gra z pliku, który jeszcze się pobiera |
 | residents-file | Lista residentów (znaczek i własne tło) siedzi w pliku na telefonie, wgrywanym ręcznie w Ustawieniach na kanale testowym. Nazwisk i grafik celowo nie ma w kodzie | `rn/src/store/residents.ts`, `rn/src/ui/screens/Settings.tsx`: `Residents` | lista przychodzi z serwera (przed wersją publiczną) |
+| skia-catalyst | Skia nie ma wersji pod Mac Catalyst: przerabiamy jej pliki z iPhone'a, zmieniając w nich numer platformy | `rn/scripts/mac/skia-catalyst.py` | paczka `react-native-skia-apple-ios` ma w `Info.plist` wariant `maccatalyst` |
+| mac-package | Build na Maca: poprawka nagłówka Reanimated (AppKit obok UIKit) oraz własne układanie frameworków i podpis ad hoc zamiast Xcode | `rn/scripts/mac/prepare.rb`, `rn/scripts/mac/package.py` | nowsze Reanimated i React Native budują się na Catalyst bez tego |
 
 ## Usunięte
 

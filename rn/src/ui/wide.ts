@@ -3,6 +3,8 @@
 import { Dimensions, Platform, useWindowDimensions } from 'react-native';
 
 export const isMac = Platform.OS === 'ios' && !!(Platform as { isMacCatalyst?: boolean }).isMacCatalyst;
+/** Where things are kept, in a sentence. */
+export const HERE = isMac ? 'na Macu' : 'w telefonie';
 export const WIDE = 900, SIDE = 232, BAR = 92;
 /** The window, and `area`: the width left for a page beside the menu. */
 export function useArea() {

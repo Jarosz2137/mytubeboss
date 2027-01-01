@@ -15,6 +15,7 @@ import { BigTitle } from '../BigTitle';
 import { tap } from '../haptics';
 import { nav } from '../nav';
 import { C } from '../theme';
+import { isMac } from '../wide';
 
 function Group({ title, about, children }: { title: string; about: string; children: React.ReactNode }) {
   return (
@@ -26,11 +27,17 @@ function Group({ title, about, children }: { title: string; about: string; child
   );
 }
 const line = { borderBottomWidth: .5, borderBottomColor: 'rgba(255,255,255,.08)' } as const;
+/** The Mac turns the system switch into a small checkbox that sits off its line. */
+const Toggle = ({ value, label, onChange }: { value: boolean; label: string; onChange: (v: boolean) => void }) => (
+  <Pressable onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value }} style={{ width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: value ? C.accent : 'rgba(255,255,255,.16)', alignItems: value ? 'flex-end' : 'flex-start' }}>
+    <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff' }} />
+  </Pressable>
+);
 function Row({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: 14, ...line }}>
       <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
-      <Switch value={value} onValueChange={(v) => { tap(); onChange(v); }} accessibilityLabel={label} trackColor={{ true: C.accent }} />
+      {isMac ? <Toggle value={value} label={label} onChange={(v) => { tap(); onChange(v); }} /> : <Switch value={value} onValueChange={(v) => { tap(); onChange(v); }} accessibilityLabel={label} trackColor={{ true: C.accent }} />}
     </View>
   );
 }

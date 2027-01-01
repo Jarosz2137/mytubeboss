@@ -16,7 +16,7 @@ import { tap } from './haptics';
 import { nav } from './nav';
 import Svg, { Path } from 'react-native-svg';
 import { C, sh } from './theme';
-import { isMac } from './wide'; // the Mac stops the app at a pull-to-refresh: it does not know one
+import { isMac, useArea } from './wide'; // the Mac stops the app at a pull-to-refresh: it does not know one
 import { usePlayer } from './usePlayer';
 import { countRender } from '../store/prof';
 
@@ -35,7 +35,7 @@ export function Home({ ready, onLoaded, active = true }: { ready: boolean; onLoa
   const [chip, setChip] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const pins = usePins();
+  const pins = usePins(), { wide } = useArea();
   const load = useCallback(async () => {
     setErr('');
     try {
@@ -61,7 +61,7 @@ export function Home({ ready, onLoaded, active = true }: { ready: boolean; onLoa
                 <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.75)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><Path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.900l.1.1a2 2 0 1 1-2.8 2.800l-.1-.1a1.7 1.7 0 0 0-2.9 1.200V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.200l-.1.1a2 2 0 1 1-2.8-2.800l.1-.1a1.7 1.7 0 0 0-1.2-2.900H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.900l-.1-.1a2 2 0 1 1 2.8-2.800l.1.1a1.7 1.7 0 0 0 2.9-1.200V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.200l.1-.1a2 2 0 1 1 2.8 2.800l-.1.1a1.7 1.7 0 0 0 1.2 2.900H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></Svg>
               </Pressable>
             </View>
-            <Wordmark size={36} />
+            {!wide && <Wordmark size={36} />}
           </View>
           <View style={{ marginRight: -6 }}><Emblem size={112} c1={pal?.c1} c2={pal?.c2} c3={pal?.c3} beat={active && p.playing} /></View>
         </View>
