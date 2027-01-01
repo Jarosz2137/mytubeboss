@@ -1,6 +1,7 @@
 // The residents' own background: liquid chrome, and behind the cover either their mask, whose spikes grow into a crown
 // on the bass, or (no mask of their own) a chrome ball with spikes. One pass: a height field and a studio reflected in it.
-// `dim` darkens it under text (lyrics, queue).
+// `dim` darkens it under text (lyrics, queue); from 1 to 2 it moves into the clean screen: no controls below to make
+// room for, so the figure comes to the middle and the dark lower half goes.
 const COMMON = `
 uniform float2 size;
 uniform float t;
@@ -114,13 +115,14 @@ float3 figure(float3 col, float2 p, float2 s, float px) {
 const MAIN = `
 half4 main(float2 xy) {
   float px = 1.7 / size.x;
-  float2 p = (xy - size * float2(0.5, 0.36)) * px;
+  float clean = clamp(dim - 1.0, 0.0, 1.0);
+  float2 p = (xy - size * float2(0.5, mix(0.36, 0.46, clean))) * px;
   float v = xy.y / size.y;
   float e = 0.008;
   float h = height(p);
   float2 s = float2(height(p + float2(e, 0.0)) - h, height(p + float2(0.0, e)) - h) / e;
   float3 col = figure(studio(normalize(float3(-s * 1.15, 1.0))), p, s, px);
-  col *= mix(0.92, 0.38, smoothstep(0.52, 0.68, v)) * smoothstep(-0.10, 0.14, v) * dim;
+  col *= mix(mix(0.92, 0.38, smoothstep(0.52, 0.68, v)), mix(0.95, 0.45, smoothstep(0.78, 0.94, v)), clean) * smoothstep(-0.10, 0.14, v) * min(dim, 1.0);
   col = col / (1.0 + col * 0.55);
   return half4(half3(col), 1.0);
 }`;

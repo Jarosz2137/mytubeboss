@@ -5,7 +5,7 @@
 // mark, transport, Dripcovery. Drag up or down anywhere on the card to close.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { record } from '../store/log';
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Modal, Pressable, Text, View, useWindowDimensions, StatusBar } from 'react-native';
 import { Marquee, MarqueeGroup, OnTop, setCovered } from './Marquee';
 import { AppState } from 'react-native';
 import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
@@ -36,6 +36,8 @@ import { covers, place, type Slots } from './coverSlots';
 import { QueueList } from './QueueList';
 import { RouteButton } from './RouteButton';
 import { Scene, weatherFits } from './Scene';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { BinaryTime } from './BinaryTime';
 import { ChromeScene, chromeWorks } from './ChromeScene';
 import { ArtistLine, CoverOver, useAtDrop } from './Resident';
 import { toggleBare, useBare, useResident } from '../store/residents';
@@ -112,7 +114,8 @@ function Blob({ color, size, style, dur, delay }: { color: string; size: number;
 
 // Subscribes to the position itself (whole seconds for the labels); the bar moves on the native driver
 // from progress.ts, so playback causes one tiny render per second here and none in the rest of the player.
-function Scrubber({ drop }: { drop?: number | null }) {
+/** `thin`: the clean screen's: the time in zeros and ones over a line; with a finger on it, in plain digits. */
+function Scrubber({ drop, thin = false }: { drop?: number | null; thin?: boolean }) {
   const position = usePlayer((st) => Math.floor(st.position));
   const duration = usePlayer((st) => st.duration);
   const [w, setW] = useState(1);
@@ -145,18 +148,23 @@ function Scrubber({ drop }: { drop?: number | null }) {
   const active = drag != null;
   return (
     <GestureDetector gesture={pan}>
-    <View collapsable={false} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ marginTop: 14, paddingTop: 12 }} accessibilityRole="adjustable" accessibilityLabel={`Pozycja ${fmt(val)} z ${fmt(duration)}`}>
-      <View style={{ height: active ? 12 : 6, borderRadius: active ? 6 : 3, backgroundColor: 'rgba(255,255,255,.22)', overflow: 'hidden', marginTop: active ? -3 : 0 }}>
+    <View collapsable={false} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={thin ? { paddingTop: 20, paddingBottom: 12 } : { marginTop: 14, paddingTop: 12 }} accessibilityRole="adjustable" accessibilityLabel={`Pozycja ${fmt(val)} z ${fmt(duration)}`}>
+      {thin && (
+        <View style={{ height: 34, marginBottom: 18, alignItems: 'center', justifyContent: 'flex-end' }}>
+          {active ? <Text style={{ color: '#fff', fontSize: 26, lineHeight: 32, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{fmt(val)}<Text style={{ color: 'rgba(255,255,255,.5)' }}> / {fmt(duration)}</Text></Text> : <BinaryTime drop={drop ?? null} />}
+        </View>
+      )}
+      <View style={{ height: thin ? (active ? 8 : 2) : active ? 12 : 6, borderRadius: active ? 6 : 3, backgroundColor: 'rgba(255,255,255,.22)', overflow: 'hidden', marginTop: active ? -3 : 0, marginBottom: active && thin ? -3 : 0 }}>
         {active
           ? <View style={{ height: '100%', width: `${(val / max) * 100}%`, backgroundColor: '#fff' }} />
           : <Animated.View style={{ height: '100%', width: w, backgroundColor: 'rgba(255,255,255,.85)', transform: [
               { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-w / 2, 0] }) }, { scaleX: progress }] }} />}
       </View>
-      {!!drop && duration > 0 && <View style={{ position: 'absolute', top: 9, left: `${(drop / max) * 100}%`, width: 4, height: 12, marginLeft: -2, borderRadius: 2, backgroundColor: '#ffe08a', ...sh('#ffe08a', 1, 4) }} />}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+      {!thin && !!drop && duration > 0 && <View style={{ position: 'absolute', top: 9, left: `${(drop / max) * 100}%`, width: 4, height: 12, marginLeft: -2, borderRadius: 2, backgroundColor: '#ffe08a', ...sh('#ffe08a', 1, 4) }} />}
+      {!thin && <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
         <Text style={{ color: active ? '#fff' : 'rgba(255,255,255,.55)', fontSize: 12, fontVariant: ['tabular-nums'] }}>{fmt(val)}</Text>
         <Text style={{ color: active ? '#fff' : 'rgba(255,255,255,.55)', fontSize: 12, fontVariant: ['tabular-nums'] }}>-{fmt(Math.max(0, duration - val))}</Text>
-      </View>
+      </View>}
     </View>
     </GestureDetector>
   );
@@ -164,7 +172,7 @@ function Scrubber({ drop }: { drop?: number | null }) {
 
 // Boss .np-strip: centre cover with reflection, neighbours tilted in 3D, sway while playing. The sideways
 // swipe runs on the native UI thread (gesture handler + Reanimated) like the card drag.
-function ArtStrip({ width, height, c1, resident = false, drop = null }: { width: number; height: number; c1: string; resident?: boolean; drop?: number | null }) {
+function ArtStrip({ width, height, c1, resident = false, drop = null, onClean }: { width: number; height: number; c1: string; resident?: boolean; drop?: number | null; onClean?: () => void }) {
   countRender('ArtStrip');
   const s = usePlayer((st) => ({ queue: st.queue, index: st.index, playing: st.playing, sliding: st.sliding, wraps: st.repeat === 'all', live: !!st.station }));
   const t = s.queue[s.index];
@@ -294,11 +302,11 @@ function ArtStrip({ width, height, c1, resident = false, drop = null }: { width:
     disableReanimated: true, enabled: hasFx, numberOfTaps: 2, maxDelay: 260,
     onActivate: () => { if (getFx().slow) { tap(true); setSlow(0, true, .9); } },
   });
-  // A resident's song: a tap on the cover puts it away, a tap anywhere there brings it back.
+  // A resident's song: a tap on the cover puts it away, the next one leaves only the figure on the screen (CleanScreen).
   const bare = useBare(t?.id || '') && resident;
   const once = useTapGesture({
     disableReanimated: true, enabled: resident, numberOfTaps: 1, maxDuration: 200,
-    onActivate: (e) => { if (t && (bare || Math.abs(e.x - width / 2) < base * .5)) { tap(); toggleBare(t.id); } },
+    onActivate: (e) => { if (t && (bare || Math.abs(e.x - width / 2) < base * .5)) { tap(); toggleBare(t.id); if (bare) onClean?.(); } },
   });
   const gestures = useCompetingGestures(grab, pan, useExclusiveGestures(twice, once));
   if (!t || !slots.current) return null;
@@ -429,6 +437,9 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
   const live = !!s.station;
   // A resident's song has a background of its own instead of everything below.
   const who = useResident(t?.artist), chrome = !!who && s.mode !== 'video' && !calm && !isOff('scene') && chromeWorks();
+  const [clean, setClean] = useState(false);
+  const only = clean && chrome && panel === 'art' && visible;
+  useEffect(() => { if (clean && !only) setClean(false); }, [clean, only]);
   const navLabel = { color: mixHex(c1, '#ffffff', .55), fontSize: 10.5, fontWeight: '800' as const, letterSpacing: 1.3 };
   const W = Math.min(width, 560) - 48;
   return (
@@ -444,11 +455,11 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
         </>}
         {!calm && !chrome && <Mood color={c1} />}
         {fg && !calm && !chrome && <Grain width={width} height={height} />}
-        {t && fg && chrome && <LiveChrome beatInfo={beatInfo} who={who!} playing={s.playing} beat={s.beat} color={accent} dim={panel === 'lyrics' || panel === 'queue' ? .42 : 1} width={width} height={height} />}
+        {t && fg && chrome && <LiveChrome beatInfo={beatInfo} who={who!} playing={s.playing} beat={s.beat} color={accent} dim={only ? 2 : panel === 'lyrics' || panel === 'queue' ? .42 : 1} width={width} height={height} />}
         {t && fg && !chrome && !isOff('scene') && s.mode !== 'video' && <LiveScene key={t.id} beatInfo={beatInfo} id={t.id} weather={sceneWeather} playing={s.playing} beat={s.beat} color={accent} color2={shiftHex(accent, -20, -6)} width={width} height={height} />}
         {panel === 'fx' && !calm && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,.6)' }} />}
         {s.beat && <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: accent, opacity: dropFlash.interpolate({ inputRange: [0, 1], outputRange: [0, .16] }) }} />}
-        <View style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
+        <Away on={only} style={{ flex: 1, paddingTop: ins.top + 6, paddingBottom: ins.bottom + 18, paddingHorizontal: 24, width: Math.min(width, 560), alignSelf: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: .7, height: 46, justifyContent: 'center', paddingBottom: 5 }}><RouteButton size={30} tint="rgba(255,255,255,.62)" /></View>
             <ConsoleKey d={D.song} label="Utwór" on={s.mode === 'audio'} onPress={() => {
@@ -465,7 +476,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
               <View style={{ flex: 1, minHeight: 0, marginHorizontal: -24 }} onLayout={(e) => setArt({ w: e.nativeEvent.layout.width - 48, h: e.nativeEvent.layout.height })}>
                 {/* The clip stays mounted (hidden, paused) under the queue and lyrics: unmounting would swap the clip's audio back to the song's. */}
                 {s.mode === 'video' && <View style={{ flex: 1, display: panel === 'art' ? 'flex' : 'none' }}><VideoPanel id={t.id} isVideo={t.kind === 'video'} isSong={t.kind === 'song'} artwork={t.artworkUrl} visible={panel === 'art'} art={<View style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} /></View>} /></View>}
-                {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} resident={chrome} drop={drop} /></FadeIn>}
+                {panel === 'art' && s.mode !== 'video' && <FadeIn style={{ flex: 1, marginHorizontal: 24 }}><ArtStrip width={art.w} height={art.h} c1={c1} resident={chrome} drop={drop} onClean={() => setClean(true)} /></FadeIn>}
                 {panel === 'fx' && s.mode !== 'video' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><FxPanel accent={accent} /></FadeIn>}
                 {panel === 'lyrics' && <FadeIn style={{ flex: 1, paddingHorizontal: 24 }}><LiveLyrics t={t} accent={accent} /></FadeIn>}
                 {panel === 'queue' && (
@@ -521,7 +532,7 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
                   {hasFx && <ConsoleKey d={D.zzz} label="Spanko" on={calm} onPress={() => { tap(); toggleSpanko(); }} />}
                   {onCar && <ConsoleKey d={D.car} label="WRUUM" onPress={() => { tap(); onCar(); }} />}
                 </View>
-              ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing} c1={accent} c2={shiftHex(accent, -20, -6)} />}
+              ) : s.mode === 'audio' && !isOff('wave') && <Wave width={W} playing={s.playing && !only} c1={accent} c2={shiftHex(accent, -20, -6)} />}
               <View>
                 <Scrubber drop={drop} />
                 {!!s.station && s.joined === t.id && (
@@ -554,7 +565,8 @@ function OpenPlayer({ visible, onClose, onCar }: { visible: boolean; onClose: ()
               {s.mode === 'audio' && !live && <View style={{ marginTop: 6 }}><DiscoveryLink accent={accent} onPress={() => { tap(); openDiscovery(t, true); }} /></View>}
             </>
           )}
-        </View>
+        </Away>
+        {only && <CleanScreen drop={drop} bottom={ins.bottom} live={live} onLeave={() => setClean(false)} />}
       </View>
      </OnTop>
      </CardSheet>
@@ -569,6 +581,35 @@ function LiveScene({ beatInfo, ...p }: Omit<React.ComponentProps<typeof Scene>, 
   const motion = usePlayer((st) => (st.beat ? motionAt(beatInfo, st.position) : 1));
   const speed = useFx((f) => speedOf(f.slow)); // the scene goes with the music: slowed rain, slowed rings
   return <Scene {...p} motion={motion * speed * speed} />;
+}
+/** Everything but the background, faded out and untouchable while the screen is clean. */
+function Away({ on, style, children }: { on: boolean; style: React.ComponentProps<typeof View>['style']; children: React.ReactNode }) {
+  const o = useRef(new Animated.Value(1)).current;
+  useEffect(() => { Animated.timing(o, { toValue: on ? 0 : 1, duration: on ? 260 : 200, useNativeDriver: true }).start(); }, [on, o]);
+  return <Animated.View pointerEvents={on ? 'none' : 'auto'} accessibilityElementsHidden={on} importantForAccessibility={on ? 'no-hide-descendants' : 'auto'} style={[style as any, { opacity: o }]}>{children}</Animated.View>;
+}
+/** Only the figure and the time, for watching and for recording the screen. A tap brings the player back, a swipe
+ *  sideways changes the song. The phone does not go to sleep here. */
+function CleanScreen({ drop, bottom, live, onLeave }: { drop: number | null; bottom: number; live: boolean; onLeave: () => void }) {
+  useEffect(() => {
+    StatusBar.setHidden(true, 'fade');
+    activateKeepAwakeAsync('clean').catch(() => {});
+    return () => { StatusBar.setHidden(false, 'fade'); deactivateKeepAwake('clean').catch(() => {}); };
+  }, []);
+  const swipe = usePanGesture({
+    disableReanimated: true, enabled: !live, activeOffsetX: [-20, 20], failOffsetY: [-14, 14],
+    onDeactivate: (e) => { if (!e.canceled && (Math.abs(e.translationX) > 70 || Math.abs(e.velocityX) > 600)) { const i = player.getState().index; tap(); if (e.translationX < 0) void player.next(); else if (i > 0) void player.jump(i - 1); } },
+  });
+  const leave = useTapGesture({ disableReanimated: true, numberOfTaps: 1, maxDuration: 250, onActivate: () => { tap(); onLeave(); } });
+  const both = useCompetingGestures(swipe, leave);
+  return (
+    <FadeIn style={{ position: 'absolute', inset: 0 }}>
+      <GestureDetector gesture={both}>
+        <View collapsable={false} accessibilityRole="button" accessibilityLabel="Wróć do odtwarzacza" style={{ flex: 1 }} />
+      </GestureDetector>
+      <View style={{ position: 'absolute', left: 24, right: 24, bottom: Math.max(bottom, 10) }}><Scrubber thin drop={drop} /></View>
+    </FadeIn>
+  );
 }
 function LiveChrome({ beatInfo, ...p }: Omit<React.ComponentProps<typeof ChromeScene>, 'motion' | 'drop'> & { beatInfo: ReturnType<typeof useBeat> }) {
   const motion = usePlayer((st) => (st.beat ? motionAt(beatInfo, st.position) : 1));
