@@ -33,17 +33,21 @@ export function coded(title: string) {
   let o = 0, i = 0;
   return t.replace(/[EIO0]/g, (c) => (c === 'E' ? '3' : c === 'I' ? (i++ % 2 ? '1' : '!') : c === '0' ? (o = 1, '0') : o++ % 2 ? 'O' : '0'));
 }
-/** The whole title as one line to stroke; null when a letter is not here (Japanese, emoji). */
-export function outline(title: string) {
-  let x = 0, d = '';
+/** The title as pieces to stroke, each from its own left edge at `x`: letters, or whole words when there are many of them
+ *  (each piece is a view that moves). Null when a letter is not here (Japanese, emoji). */
+export function pieces(title: string) {
+  const out: { d: string; x: number; w: number }[] = [], words = title.replace(/ /g, '').length > 24;
+  let x = 0, fresh = true;
   for (const ch of title) {
-    if (ch === ' ') { x += 46; continue; }
-    const g = SHAPES[ch];
+    if (ch === ' ') { x += 46; fresh = true; continue; }
+    const g = SHAPES[ch], p = out[out.length - 1];
     if (!g) return null;
-    d += shift(g[1], x);
+    if (words && !fresh) { p.d += shift(g[1], x - p.x); p.w = x - p.x + g[0]; } else out.push({ d: g[1], x, w: g[0] });
+    fresh = false;
     x += g[0] + GAP;
   }
-  return d ? { d, width: x - GAP } : null;
+  const end = out[out.length - 1];
+  return end ? { list: out, width: end.x + end.w } : null;
 }
 // Moves a path sideways: every command here is absolute, so only its x's change.
 const shift = (d: string, by: number) => d.replace(/([MLQHVAZ])([^MLQHVAZ]*)/g, (_, c: string, rest: string) => {

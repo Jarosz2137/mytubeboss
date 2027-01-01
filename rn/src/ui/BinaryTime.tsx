@@ -4,6 +4,7 @@ import { memo } from 'react';
 import { View } from 'react-native';
 import Svg, { Ellipse, Path } from 'react-native-svg';
 
+import { Afloat, Beating } from './Afloat';
 import { fmt } from './theme';
 import { useAtDrop } from './Resident';
 import { usePlayer } from './usePlayer';
@@ -22,12 +23,14 @@ export function BinaryTime({ drop, h = 22 }: { drop: number | null; h?: number }
   const s = usePlayer((st) => Math.floor(st.position));
   const long = usePlayer((st) => st.duration >= 16 * 60);
   const color = useAtDrop(drop) ? '#ff2530' : '#e6eaf2';
-  const part = (n: number, places: number) => bits(n, places).map((one, i) => <Bit key={`${places}-${i}`} one={one} color={color} h={h} />);
+  const part = (n: number, places: number, from: number) => bits(n, places).map((one, i) => <Afloat key={`${places}-${i}`} i={from + i} by={2}><Bit one={one} color={color} h={h} /></Afloat>);
   return (
-    <View pointerEvents="none" accessible accessibilityLabel={fmt(s)} style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: h * .3 }}>
-      {part(s / 60, long ? 8 : 4)}
+    <View pointerEvents="none" accessible accessibilityLabel={fmt(s)}>
+     <Beating by={.1} style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: h * .3 }}>
+      {part(s / 60, long ? 8 : 4, 0)}
       <View style={{ width: h * .45 }} />
-      {part(s % 60, 6)}
+      {part(s % 60, 6, long ? 9 : 5)}
+     </Beating>
     </View>
   );
 }

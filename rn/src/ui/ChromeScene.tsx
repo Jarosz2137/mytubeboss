@@ -12,6 +12,7 @@ import { CHROME_BALL, CHROME_MASK, chromeWith } from './chromeShader';
 import { show, useDirectCanvas } from './directPicture';
 import { levelsSV as lv, strikeSV, useKick } from './kick';
 import { skiaStats, visualFrameMs } from './skiaStats';
+import { figureSV } from './Afloat';
 import { useVisualFrames } from './useVisualFrames';
 
 let works: boolean | null = null;
@@ -95,6 +96,7 @@ export function ChromeScene({ who, playing, beat, drop, motion = 1, color, dim, 
       }
       const own = !solid && mask && c.child;
       if (solid) { /* made above */ } else if (own) { if (!c.mask) c.mask = Skia.RuntimeEffect.Make(CHROME_MASK); } else if (!c.ball) c.ball = Skia.RuntimeEffect.Make(CHROME_BALL);
+      figureSV.value = { t: s.t, kick: s.kick };
       const u = [w, h, s.t, s.kick, ...s.age, ...s.power, ...tint.value, s.dim];
       const shader = solid ? c.look.makeShader(look.horns ? [...u, s.rage, ...H.x] : [...u, s.rage]) : own ? c.mask.makeShaderWithChildren([...u, c.img.width() / 2, c.img.height(), s.rage, ...mask.numbers], [c.child]) : c.ball.makeShader(u);
       const rec = Skia.PictureRecorder(), canvas = rec.beginRecording(Skia.XYWHRect(0, 0, w, h)), p = Skia.Paint();
